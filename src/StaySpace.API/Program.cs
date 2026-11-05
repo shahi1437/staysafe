@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StaySpace.API.Middlewares;
@@ -15,6 +17,8 @@ using StaySpace.Application.Features.Search.Services;
 using StaySpace.Infrastructure.Persistence;
 using StaySpace.Infrastructure.Persistence.Seeders;
 using StaySpace.Infrastructure.Services;
+
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -165,7 +169,17 @@ using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<StaySpaceDbContext>();
         logger.LogInformation("Ensuring database schema exists...");
-        await db.Database.EnsureCreatedAsync();
+        try 
+        {
+            var dbCreator = db.Database.GetService<IRelationalDatabaseCreator>();
+            await dbCreator.CreateTablesAsync();
+            logger.LogInformation("Database tables created successfully.");
+        }
+        catch (Exception ex)
+        {
+            logger.LogInformation("CreateTables status: {Message}", ex.Message);
+        }
+
         logger.LogInformation("Running initial seed data...");
         await DatabaseSeeder.SeedAsync(db);
         logger.LogInformation("Database seeded successfully.");
