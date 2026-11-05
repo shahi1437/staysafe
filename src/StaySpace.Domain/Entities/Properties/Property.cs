@@ -1,0 +1,37 @@
+using StaySpace.Domain.Common;
+using StaySpace.Domain.Enums;
+using StaySpace.Domain.Entities.Identity;
+
+namespace StaySpace.Domain.Entities.Properties;
+
+public class Property : BaseEntity
+{
+    public Guid OwnerId { get; set; }
+    public ApplicationUser Owner { get; set; } = null!;
+
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public PropertyType PropertyType { get; set; } = PropertyType.Hostel;
+    public GenderTarget GenderTarget { get; set; } = GenderTarget.Male;
+    public RentalTarget RentalTarget { get; set; } = RentalTarget.PerSeat;
+
+    public string Address { get; set; } = string.Empty;
+    public string Area { get; set; } = string.Empty;
+    public string City { get; set; } = "Dhaka";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
+    public decimal BaseRent { get; set; }
+    public string? CoverImageUrl { get; set; }
+
+    public bool IsApproved { get; set; } = false;
+    public bool IsActive { get; set; } = true;
+    public bool IsVerified { get; set; } = false;
+
+    // Hierarchy navigation
+    public ICollection<Building> Buildings { get; set; } = new List<Building>();
+    public ICollection<Room> Rooms { get; set; } = new List<Room>();
+    public ICollection<PropertyAmenity> PropertyAmenities { get; set; } = new List<PropertyAmenity>();
+    public ICollection<PropertyImage> Images { get; set; } = new List<PropertyImage>();
+}
+

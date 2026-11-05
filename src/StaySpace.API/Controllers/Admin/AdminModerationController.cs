@@ -1,0 +1,53 @@
+using Microsoft.AspNetCore.Mvc;
+using StaySpace.Application.Features.Admin.DTOs;
+using StaySpace.Application.Features.Admin.Services;
+using Swashbuckle.AspNetCore.Annotations;
+
+namespace StaySpace.API.Controllers.Admin;
+
+public record ModerationActionRequest(Guid PropertyId);
+
+[ApiController]
+[Route("api/v1/admin/property-moderation")]
+[Produces("application/json")]
+public class AdminModerationController : ControllerBase
+{
+    private readonly IAdminService _adminService;
+
+    public AdminModerationController(IAdminService adminService)
+    {
+        _adminService = adminService;
+    }
+
+    [HttpGet]
+    [SwaggerOperation(Summary = "List properties awaiting platform compliance moderation")]
+    [ProducesResponseType(typeof(List<PropertyModerationDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPendingModeration(CancellationToken ct)
+    {
+        var list = await _adminService.GetPendingModerationPropertiesAsync(ct);
+        return Ok(list);
+    }
+
+    [HttpPost("approve")]
+    [SwaggerOperation(Summary = "Approve property listing to become searchable and publicly bookable")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ApproveProperty([FromBody] ModerationActionRequest req, CancellationToken ct)
+    {
+        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, true, ct);
+        if (!success) return NotFound(new { message = "Property not found." });
+        return Ok(new { success = true, message = "Property listing approved and published." });
+    }
+
+    [HttpPost("flag")]
+    [SwaggerOperation(Summary = "Flag or unpublish property listing for policy violation")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> FlagProperty([FromBody] ModerationActionRequest req, CancellationToken ct)
+    {
+        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, false, ct);
+        if (!success) return NotFound(new { message = "Property not found." });
+        return Ok(new { success = true, message = "Property flagged and hidden from public search." });
+    }
+}
+

@@ -1,0 +1,29 @@
+using StaySpace.Domain.Enums;
+
+namespace StaySpace.Application.Features.Billing.DTOs;
+
+public class InvoiceDto
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string TenantName { get; set; } = string.Empty;
+    public string TenantPhone { get; set; } = string.Empty;
+
+    public string PropertyTitle { get; set; } = string.Empty;
+    public string RoomSeatInfo { get; set; } = string.Empty;
+
+    public int Month { get; set; }
+    public int Year { get; set; }
+    public string MonthName => new DateTime(Year, Month, 1).ToString("MMMM yyyy");
+
+    public decimal RentAmount { get; set; }
+    public decimal UtilityAmount { get; set; }
+    public decimal PreviousDue { get; set; }
+    public decimal TotalAmount { get; set; }
+
+    public InvoiceStatus Status { get; set; }
+    public DateTime DueDate { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public PaymentMethod? PaymentMethod { get; set; }
+}
+
