@@ -2,20 +2,13 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { X } from 'lucide-react'
+import { X, Loader2 } from 'lucide-react'
 import { Table } from '../../components/ui/Table'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import apiClient from '../../lib/apiClient'
 import type { PropertyModerationItem } from '../../types/admin.types'
-
-const mockData: PropertyModerationItem[] = [
-  { id: '1', title: 'Luxury 3-Bed Flat, Gulshan-2', ownerName: 'Rashed Karim', propertyType: 'Apartment', area: 'Gulshan', city: 'Dhaka', coverImageUrl: 'https://placehold.co/80x60/e2e8f0/64748b?text=Flat', submittedAt: '2026-10-28T11:00:00Z', status: 'Pending' },
-  { id: '2', title: 'Studio Room, Mirpur-10', ownerName: 'Fariha Noor', propertyType: 'Studio', area: 'Mirpur', city: 'Dhaka', coverImageUrl: 'https://placehold.co/80x60/e2e8f0/64748b?text=Studio', submittedAt: '2026-10-27T10:00:00Z', status: 'Pending' },
-  { id: '3', title: 'Shared Room, Uttara Sec-10', ownerName: 'Sohel Rana', propertyType: 'Shared', area: 'Uttara', city: 'Dhaka', coverImageUrl: 'https://placehold.co/80x60/e2e8f0/64748b?text=Room', submittedAt: '2026-10-26T09:00:00Z', status: 'Approved' },
-  { id: '4', title: 'Family House, Chittagong Hill', ownerName: 'Mitu Begum', propertyType: 'House', area: 'Khulshi', city: 'Chittagong', coverImageUrl: 'https://placehold.co/80x60/e2e8f0/64748b?text=House', submittedAt: '2026-10-25T08:00:00Z', status: 'Flagged' },
-]
 
 const statusBadge: Record<PropertyModerationItem['status'], React.ReactNode> = {
   Pending: <Badge variant="warning">Pending</Badge>,
@@ -24,81 +17,179 @@ const statusBadge: Record<PropertyModerationItem['status'], React.ReactNode> = {
 }
 
 async function fetchProperties(): Promise<PropertyModerationItem[]> {
-  try { return (await apiClient.get('/admin/property-moderation')).data }
-  catch { return mockData }
+  try {
+    const res = await apiClient.get('/admin/property-moderation')
+    const list = res.data?.data ?? res.data ?? []
+    return list.map((p: any) => ({
+      id: p.id,
+      title: p.title,
+      ownerName: p.ownerName || 'Property Owner',
+      propertyType: p.propertyType || 'Hostel',
+      area: p.area || 'Dhaka',
+      city: p.city || 'Dhaka',
+      coverImageUrl: p.coverImageUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
+      submittedAt: p.submittedAt || p.createdAt || new Date().toISOString(),
+      status: p.status || (p.isApproved ? 'Approved' : 'Pending'),
+    }))
+  } catch (err) {
+    console.error('Failed to load moderation properties', err)
+    return []
+  }
 }
 
 export default function PropertyModerationPage() {
   const [selected, setSelected] = useState<PropertyModerationItem | null>(null)
   const qc = useQueryClient()
-  const { data = [], isLoading } = useQuery({ queryKey: ['property-moderation'], queryFn: fetchProperties, initialData: mockData })
+  const { data = [], isLoading } = useQuery({ queryKey: ['property-moderation'], queryFn: fetchProperties })
 
   const approveMutation = useMutation({
-    mutationFn: async (id: string) => { try { await apiClient.post('/admin/property-moderation/approve', { propertyId: id }) } catch { /* mock */ } },
-    onSuccess: () => { toast.success('Property approved'); qc.invalidateQueries({ queryKey: ['property-moderation'] }) },
+    mutationFn: async (id: string) => {
+      await apiClient.post('/admin/property-moderation/approve', { propertyId: id })
+    },
+    onSuccess: () => {
+      toast.success('Property approved and published live in Supabase')
+      qc.invalidateQueries({ queryKey: ['property-moderation'] })
+      qc.invalidateQueries({ queryKey: ['analytics'] })
+    },
+    onError: () => toast.error('Failed to approve property'),
   })
 
   const flagMutation = useMutation({
-    mutationFn: async (id: string) => { try { await apiClient.post('/admin/property-moderation/flag', { propertyId: id }) } catch { /* mock */ } },
-    onSuccess: () => { toast.success('Property flagged'); qc.invalidateQueries({ queryKey: ['property-moderation'] }) },
+    mutationFn: async (id: string) => {
+      await apiClient.post('/admin/property-moderation/flag', { propertyId: id })
+    },
+    onSuccess: () => {
+      toast.success('Property flagged and hidden from public search')
+      qc.invalidateQueries({ queryKey: ['property-moderation'] })
+      qc.invalidateQueries({ queryKey: ['analytics'] })
+    },
+    onError: () => toast.error('Failed to flag property'),
   })
 
   const columns = [
-    { key: 'title', label: 'Property', render: (r: PropertyModerationItem) => (
-      <div className="flex items-center gap-3 cursor-pointer" onClick={() => setSelected(r)}>
-        <img src={r.coverImageUrl} alt={r.title} className="h-10 w-14 rounded object-cover bg-slate-100" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/80x60/e2e8f0/64748b?text=IMG' }} />
-        <span className="font-medium text-indigo-600 hover:underline">{r.title}</span>
-      </div>
-    )},
-    { key: 'ownerName', label: 'Owner' },
-    { key: 'propertyType', label: 'Type' },
-    { key: 'location', label: 'Area / City', render: (r: PropertyModerationItem) => `${r.area}, ${r.city}` },
-    { key: 'submittedAt', label: 'Submitted', render: (r: PropertyModerationItem) => format(new Date(r.submittedAt), 'dd MMM yyyy') },
+    {
+      key: 'title',
+      label: 'Property Title',
+      render: (r: PropertyModerationItem) => (
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => setSelected(r)}>
+          <img
+            src={r.coverImageUrl}
+            alt={r.title}
+            className="h-10 w-14 rounded object-cover bg-slate-100 shrink-0"
+            onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70' }}
+          />
+          <div>
+            <span className="font-medium text-indigo-600 hover:underline">{r.title}</span>
+            <p className="text-xs text-slate-400">{r.area}, {r.city}</p>
+          </div>
+        </div>
+      ),
+    },
+    { key: 'ownerName', label: 'Owner', render: (r: PropertyModerationItem) => <span className="text-slate-700">{r.ownerName}</span> },
+    { key: 'propertyType', label: 'Type', render: (r: PropertyModerationItem) => <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">{r.propertyType}</span> },
+    {
+      key: 'submittedAt',
+      label: 'Submitted Date',
+      render: (r: PropertyModerationItem) => (
+        <span className="text-xs text-slate-500">
+          {r.submittedAt ? format(new Date(r.submittedAt), 'dd MMM yyyy') : 'N/A'}
+        </span>
+      ),
+    },
     { key: 'status', label: 'Status', render: (r: PropertyModerationItem) => statusBadge[r.status] },
-    { key: 'actions', label: 'Actions', render: (r: PropertyModerationItem) => (
-      <div className="flex items-center gap-2">
-        {r.status !== 'Approved' && <Button variant="success" size="sm" onClick={() => approveMutation.mutate(r.id)} isLoading={approveMutation.isPending}>Approve</Button>}
-        {r.status !== 'Flagged' && <Button variant="warning" size="sm" onClick={() => flagMutation.mutate(r.id)} isLoading={flagMutation.isPending}>Flag</Button>}
-      </div>
-    )},
+    {
+      key: 'actions',
+      label: 'Moderation Action',
+      render: (r: PropertyModerationItem) => (
+        <div className="flex items-center gap-2">
+          {r.status === 'Pending' && (
+            <Button
+              variant="primary"
+              size="sm"
+              className="bg-emerald-600 hover:bg-emerald-700"
+              onClick={() => approveMutation.mutate(r.id)}
+              disabled={approveMutation.isPending}
+            >
+              Approve
+            </Button>
+          )}
+          {r.status !== 'Flagged' && (
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => flagMutation.mutate(r.id)}
+              disabled={flagMutation.isPending}
+            >
+              Flag
+            </Button>
+          )}
+          {r.status === 'Approved' && (
+            <span className="text-xs text-emerald-600 font-semibold">Live</span>
+          )}
+        </div>
+      ),
+    },
   ]
 
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="text-xl font-bold text-slate-900">Property Moderation</h1>
-      <Table<PropertyModerationItem & Record<string, unknown>>
-        columns={columns as never}
-        data={data as never}
-        loading={isLoading}
-        emptyMessage="No properties to moderate."
-      />
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Property Listing Moderation</h1>
+          <p className="text-xs text-slate-500 mt-1">Audit student residential listings before making them searchable across Dhaka.</p>
+        </div>
+      </div>
 
-      {/* Detail Modal */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
+          <Loader2 className="h-6 w-6 text-indigo-600 animate-spin mr-2" />
+          <span className="text-sm text-slate-500">Loading listings from Supabase...</span>
+        </div>
+      ) : data.length === 0 ? (
+        <div className="py-20 text-center bg-white rounded-2xl border border-slate-100">
+          <p className="text-sm text-slate-500">All properties have been moderated and published.</p>
+        </div>
+      ) : (
+        <Table columns={columns} data={data} />
+      )}
+
+      {/* Modal Inspector */}
       {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={() => setSelected(null)}>
-          <div className="w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
-            <Card>
-              <CardHeader className="flex items-center justify-between">
-                <h2 className="font-semibold text-slate-800">{selected.title}</h2>
-                <button onClick={() => setSelected(null)} className="rounded-full p-1 hover:bg-slate-100"><X className="h-4 w-4 text-slate-500" /></button>
-              </CardHeader>
-              <CardBody className="grid grid-cols-2 gap-3 text-sm">
-                {[
-                  ['Owner', selected.ownerName], ['Type', selected.propertyType],
-                  ['Area', selected.area], ['City', selected.city],
-                  ['Status', selected.status], ['Submitted', format(new Date(selected.submittedAt), 'dd MMM yyyy, HH:mm')],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <p className="text-xs font-medium text-slate-400 uppercase">{label}</p>
-                    <p className="text-slate-800">{value}</p>
-                  </div>
-                ))}
-                <div className="col-span-2">
-                  <img src={selected.coverImageUrl} alt={selected.title} className="w-full rounded-lg object-cover h-40 bg-slate-100" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400x160/e2e8f0/64748b?text=Property' }} />
-                </div>
-              </CardBody>
-            </Card>
-          </div>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <Card className="w-full max-w-lg shadow-xl">
+            <CardHeader className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">{selected.title}</h2>
+              <button onClick={() => setSelected(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-4">
+              <img
+                src={selected.coverImageUrl}
+                alt={selected.title}
+                className="h-48 w-full rounded-xl object-cover bg-slate-100"
+                onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70' }}
+              />
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div><span className="text-xs text-slate-400">Owner</span><p className="font-medium text-slate-800">{selected.ownerName}</p></div>
+                <div><span className="text-xs text-slate-400">Type</span><p className="font-medium text-slate-800">{selected.propertyType}</p></div>
+                <div><span className="text-xs text-slate-400">Location</span><p className="font-medium text-slate-800">{selected.area}, {selected.city}</p></div>
+                <div><span className="text-xs text-slate-400">Current Status</span><p className="mt-0.5">{statusBadge[selected.status]}</p></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button variant="secondary" onClick={() => setSelected(null)}>Close</Button>
+                {selected.status === 'Pending' && (
+                  <Button
+                    variant="primary"
+                    className="bg-emerald-600 hover:bg-emerald-700"
+                    onClick={() => { approveMutation.mutate(selected.id); setSelected(null) }}
+                  >
+                    Approve Listing
+                  </Button>
+                )}
+              </div>
+            </CardBody>
+          </Card>
         </div>
       )}
     </div>

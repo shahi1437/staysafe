@@ -9,13 +9,15 @@ import {
   Phone,
   Mail,
   Filter,
+  Loader2,
 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Modal } from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
 import type { BookingStatus } from '../../types/property.types';
+import apiClient from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 interface BookingEntry {
   id: string;
@@ -32,51 +34,6 @@ interface BookingEntry {
   createdAt: string;
 }
 
-const MOCK_BOOKINGS: BookingEntry[] = [
-  {
-    id: 'BK-1084',
-    applicantName: 'Tanvir Hossain',
-    applicantPhone: '01711-223344',
-    applicantEmail: 'tanvir@student.diu.edu.bd',
-    propertyTitle: 'Dhanmondi Boys Hostel & Mess',
-    roomNumber: '204',
-    seatLabel: 'Bed B',
-    moveInDate: '2026-11-01',
-    depositAmount: 2000,
-    monthlyRent: 6500,
-    status: 'Pending',
-    createdAt: '2026-10-27',
-  },
-  {
-    id: 'BK-1085',
-    applicantName: 'Ashraful Islam',
-    applicantPhone: '01822-334455',
-    applicantEmail: 'ashraful@gmail.com',
-    propertyTitle: 'Bashundhara Student Residence',
-    roomNumber: '102',
-    seatLabel: 'Bed A',
-    moveInDate: '2026-11-05',
-    depositAmount: 2500,
-    monthlyRent: 7200,
-    status: 'Approved',
-    createdAt: '2026-10-26',
-  },
-  {
-    id: 'BK-1070',
-    applicantName: 'Shahidur Rahman',
-    applicantPhone: '01933-445566',
-    applicantEmail: 'shahi@diu.edu.bd',
-    propertyTitle: 'Dhanmondi Boys Hostel & Mess',
-    roomNumber: '204',
-    seatLabel: 'Bed A',
-    moveInDate: '2026-01-01',
-    depositAmount: 2000,
-    monthlyRent: 6500,
-    status: 'CheckedIn',
-    createdAt: '2025-12-20',
-  },
-];
-
 const statusVariant: Record<BookingStatus, 'warning' | 'info' | 'success' | 'danger' | 'neutral'> = {
   Pending: 'warning',
   Approved: 'info',
@@ -86,202 +43,213 @@ const statusVariant: Record<BookingStatus, 'warning' | 'info' | 'success' | 'dan
 };
 
 export const OwnerBookingsPage: React.FC = () => {
-  const [bookings, setBookings] = React.useState(MOCK_BOOKINGS);
+  const { user } = useAuthStore();
+  const [bookings, setBookings] = React.useState<BookingEntry[]>([]);
   const [filter, setFilter] = React.useState<string>('All');
-  const [checkInModal, setCheckInModal] = React.useState<BookingEntry | null>(null);
+  const [loading, setLoading] = React.useState(true);
 
-  const handleStatus = (id: string, newStatus: BookingStatus) => {
-    setBookings((prev) =>
-      prev.map((b) => (b.id === id ? { ...b, status: newStatus } : b))
-    );
-    toast.success(`Booking request marked as ${newStatus}`);
+  const loadBookings = React.useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await apiClient.get(`/client/bookings/owner/${user.id}`);
+      const raw = res.data?.data ?? res.data ?? [];
+      const mapped: BookingEntry[] = raw.map((b: any) => ({
+        id: b.id,
+        applicantName: b.applicantName || 'Applicant (Seeker)',
+        applicantPhone: b.applicantPhone || '01711-XXXXXX',
+        applicantEmail: b.applicantEmail || 'applicant@diu.edu.bd',
+        propertyTitle: b.propertyTitle || 'Property',
+        roomNumber: b.roomNumber || 'N/A',
+        seatLabel: b.seatLabel || 'Whole Unit',
+        moveInDate: b.moveInDate ? new Date(b.moveInDate).toLocaleDateString() : 'N/A',
+        depositAmount: b.bookingFee || 2000,
+        monthlyRent: b.monthlyRent || 6000,
+        status: (b.status || 'Pending') as BookingStatus,
+        createdAt: b.createdAt ? new Date(b.createdAt).toLocaleDateString() : new Date().toLocaleDateString(),
+      }));
+      setBookings(mapped);
+    } catch (err) {
+      console.error('Failed to load owner bookings', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  React.useEffect(() => {
+    loadBookings();
+  }, [loadBookings]);
+
+  const handleUpdateStatus = async (id: string, newStatus: 'Approved' | 'Rejected') => {
+    try {
+      await apiClient.patch(`/client/bookings/${id}/status?status=${newStatus}`);
+      toast.success(`Booking request marked as ${newStatus} in Supabase.`);
+      loadBookings();
+    } catch (err) {
+      toast.error('Failed to update booking status.');
+    }
   };
 
-  const handleConfirmCheckIn = () => {
-    if (!checkInModal) return;
-    setBookings((prev) =>
-      prev.map((b) => (b.id === checkInModal.id ? { ...b, status: 'CheckedIn' as BookingStatus } : b))
-    );
-    toast.success(`Tenant ${checkInModal.applicantName} checked in! Digital Tenancy Agreement generated.`);
-    setCheckInModal(null);
+  const handleCheckIn = async (id: string) => {
+    try {
+      await apiClient.post(`/client/bookings/${id}/check-in`);
+      toast.success('Tenant checked in successfully! Seat marked Occupied in Supabase.');
+      loadBookings();
+    } catch (err) {
+      toast.error('Failed to execute check-in.');
+    }
   };
 
   const filtered = filter === 'All' ? bookings : bookings.filter((b) => b.status === filter);
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Booking Applications & Check-in</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Booking Applications</h1>
           <p className="text-slate-500 mt-1">
-            Approve tenant bookings, allocate rooms/beds, and complete formal check-ins.
+            Review seeker rental requests, approve agreements, and manage tenant onboarding in Supabase.
           </p>
         </div>
 
         {/* Filter Pills */}
-        <div className="flex flex-wrap gap-2">
-          {['All', 'Pending', 'Approved', 'CheckedIn'].map((status) => (
+        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+          {['All', 'Pending', 'Approved', 'CheckedIn', 'Rejected'].map((s) => (
             <button
-              key={status}
-              onClick={() => setFilter(status)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                filter === status
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:border-teal-300'
+              key={s}
+              onClick={() => setFilter(s)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                filter === s
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              {status}
+              {s}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Bookings List */}
-      <div className="space-y-4">
-        {filtered.map((b) => (
-          <Card key={b.id} className="overflow-hidden hover:border-teal-200 transition-all">
-            <CardBody className="py-5">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                {/* Left Profile */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-sm shrink-0">
-                      {b.applicantName[0]}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-slate-800 text-base">{b.applicantName}</h3>
-                        <Badge variant={statusVariant[b.status]}>{b.status}</Badge>
+      {/* List */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
+          <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
+          <p className="text-slate-500 font-medium">Fetching booking applications from Supabase...</p>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
+          <CalendarCheck className="h-12 w-12 text-slate-300 mb-3" />
+          <h3 className="text-lg font-bold text-slate-700">No Applications Found</h3>
+          <p className="text-slate-500 max-w-sm mt-1 text-sm">
+            {filter === 'All'
+              ? 'No student booking requests have been submitted yet.'
+              : `No requests with status '${filter}'.`}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filtered.map((b) => (
+            <Card key={b.id} className="overflow-hidden hover:border-teal-200 transition-all">
+              <CardBody className="p-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  {/* Left: Applicant & Unit */}
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 font-bold">
+                        {b.applicantName.charAt(0)}
                       </div>
-                      <p className="text-xs text-slate-400 font-mono mt-0.5">Booking Ref: {b.id}</p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-slate-800">{b.applicantName}</h3>
+                          <Badge variant={statusVariant[b.status]}>{b.status}</Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-0.5">
+                          <span className="flex items-center gap-1">
+                            <Phone className="h-3 w-3 text-slate-400" />
+                            {b.applicantPhone}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Mail className="h-3 w-3 text-slate-400" />
+                            {b.applicantEmail}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div>
+                        <p className="text-slate-400">Target Property</p>
+                        <p className="font-semibold text-slate-800 mt-0.5">{b.propertyTitle}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Allocated Unit</p>
+                        <p className="font-semibold text-teal-700 mt-0.5">Room {b.roomNumber} ({b.seatLabel})</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Move-In Date</p>
+                        <p className="font-semibold text-slate-700 mt-0.5">{b.moveInDate}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Agreed Rent</p>
+                        <p className="font-semibold text-slate-800 mt-0.5">৳{b.monthlyRent.toLocaleString()} /mo</p>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
-                    <span className="flex items-center gap-1">
-                      <Phone className="h-3 w-3 text-teal-600" /> {b.applicantPhone}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Mail className="h-3 w-3 text-teal-600" /> {b.applicantEmail}
-                    </span>
-                  </div>
-                </div>
+                  {/* Right: Actions */}
+                  <div className="flex flex-row lg:flex-col items-end justify-between gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                    <span className="text-xs text-slate-400">Applied: {b.createdAt}</span>
 
-                {/* Middle Unit Info */}
-                <div className="bg-slate-50/80 rounded-xl p-3 border border-slate-100 text-xs grid grid-cols-2 sm:grid-cols-3 gap-3 min-w-72">
-                  <div>
-                    <span className="text-slate-400 block">Property</span>
-                    <span className="font-semibold text-slate-800 truncate block mt-0.5">{b.propertyTitle}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Assigned Unit</span>
-                    <span className="font-semibold text-teal-700 block mt-0.5">Room {b.roomNumber} ({b.seatLabel})</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block">Move-in Date</span>
-                    <span className="font-semibold text-slate-800 block mt-0.5">{b.moveInDate}</span>
-                  </div>
-                </div>
+                    <div className="flex gap-2">
+                      {b.status === 'Pending' && (
+                        <>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="bg-emerald-600 hover:bg-emerald-700"
+                            onClick={() => handleUpdateStatus(b.id, 'Approved')}
+                          >
+                            <CheckCircle className="h-4 w-4" /> Approve
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-rose-600 hover:bg-rose-50"
+                            onClick={() => handleUpdateStatus(b.id, 'Rejected')}
+                          >
+                            <XCircle className="h-4 w-4" /> Reject
+                          </Button>
+                        </>
+                      )}
 
-                {/* Right Financials & Action Buttons */}
-                <div className="flex flex-col sm:flex-row items-end lg:items-center gap-3">
-                  <div className="text-right sm:mr-3">
-                    <span className="text-xs text-slate-400 block">Monthly Rent</span>
-                    <span className="font-extrabold text-slate-800 text-base">৳{b.monthlyRent.toLocaleString()}</span>
-                    <span className="text-xs text-emerald-600 block">Advance: ৳{b.depositAmount.toLocaleString()}</span>
-                  </div>
-
-                  <div className="flex gap-2">
-                    {b.status === 'Pending' && (
-                      <>
+                      {b.status === 'Approved' && (
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => handleStatus(b.id, 'Approved')}
+                          className="bg-teal-600 hover:bg-teal-700"
+                          onClick={() => handleCheckIn(b.id)}
                         >
-                          <CheckCircle className="h-4 w-4" /> Approve
+                          <UserCheck className="h-4 w-4" /> Complete Check-In
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleStatus(b.id, 'Rejected')}
-                          className="text-rose-600 hover:bg-rose-50"
-                        >
-                          <XCircle className="h-4 w-4" /> Reject
-                        </Button>
-                      </>
-                    )}
+                      )}
 
-                    {b.status === 'Approved' && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => setCheckInModal(b)}
-                        className="bg-emerald-600 hover:bg-emerald-700"
-                      >
-                        <UserCheck className="h-4 w-4" /> Check-In Tenant
-                      </Button>
-                    )}
-
-                    {b.status === 'CheckedIn' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => toast.success('Tenancy agreement downloaded.')}
-                      >
-                        <FileText className="h-4 w-4" /> View Agreement
-                      </Button>
-                    )}
+                      {b.status === 'CheckedIn' && (
+                        <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100 flex items-center gap-1.5">
+                          <CheckCircle className="h-3.5 w-3.5" /> Checked-In & Resident
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </CardBody>
-          </Card>
-        ))}
-      </div>
-
-      {/* Check-In Modal */}
-      {checkInModal && (
-        <Modal
-          isOpen={true}
-          onClose={() => setCheckInModal(null)}
-          title="Complete Tenant Check-in & Sign Agreement"
-          size="md"
-        >
-          <div className="p-6 space-y-4">
-            <div className="rounded-xl bg-teal-50 border border-teal-100 p-4 text-xs space-y-1.5">
-              <p className="font-bold text-teal-900 text-sm">{checkInModal.applicantName}</p>
-              <p className="text-teal-700">{checkInModal.propertyTitle} — Room {checkInModal.roomNumber} ({checkInModal.seatLabel})</p>
-              <p className="text-teal-700">Monthly Rent: ৳{checkInModal.monthlyRent.toLocaleString()} · Security Advance: ৳{checkInModal.depositAmount.toLocaleString()}</p>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-600">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" defaultChecked className="rounded text-teal-600" />
-                <span>Tenant National ID (NID) / University Student ID verified physically.</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" defaultChecked className="rounded text-teal-600" />
-                <span>Security advance deposit received and reconciled in ledger.</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" defaultChecked className="rounded text-teal-600" />
-                <span>Room key handed over and house rules explained.</span>
-              </label>
-            </div>
-
-            <div className="pt-4 flex gap-3 border-t border-slate-100">
-              <Button variant="secondary" className="flex-1" onClick={() => setCheckInModal(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={handleConfirmCheckIn}>
-                Confirm Check-In
-              </Button>
-            </div>
-          </div>
-        </Modal>
+              </CardBody>
+            </Card>
+          ))}
+        </div>
       )}
     </div>
   );
 };
-

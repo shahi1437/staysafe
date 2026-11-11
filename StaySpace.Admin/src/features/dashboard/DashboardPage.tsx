@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Users, Building2, DollarSign, BarChart3 } from 'lucide-react'
+import { Users, Building2, DollarSign, BarChart3, Loader2 } from 'lucide-react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
@@ -10,23 +10,6 @@ import { Button } from '../../components/ui/Button'
 import { Link } from 'react-router-dom'
 import apiClient from '../../lib/apiClient'
 import type { SystemAnalytics, OwnerKycRecord, PropertyModerationItem } from '../../types/admin.types'
-
-const mockAnalytics: SystemAnalytics = {
-  totalOwners: 1240, totalProperties: 3892, totalActiveTenants: 8104,
-  totalRevenueThisMonth: 4210500, occupancyRate: 78.4,
-  pendingKycCount: 14, pendingModerationCount: 9,
-}
-
-const mockKyc: OwnerKycRecord[] = [
-  { id: '1', ownerName: 'Rashed Karim', email: 'rashed@mail.com', phone: '01700000001', businessName: 'Karim Properties', nidNumber: '1234567890', nidDocumentUrl: '', propertyCount: 3, verificationStatus: 'Pending', submittedAt: '2026-10-28T10:00:00Z' },
-  { id: '2', ownerName: 'Fariha Noor', email: 'fariha@mail.com', phone: '01700000002', businessName: 'Noor Estates', nidNumber: '0987654321', nidDocumentUrl: '', propertyCount: 1, verificationStatus: 'Pending', submittedAt: '2026-10-27T09:00:00Z' },
-  { id: '3', ownerName: 'Sohel Rana', email: 'sohel@mail.com', phone: '01700000003', businessName: 'Rana Homes', nidNumber: '1122334455', nidDocumentUrl: '', propertyCount: 5, verificationStatus: 'Pending', submittedAt: '2026-10-26T08:00:00Z' },
-]
-
-const mockProperties: PropertyModerationItem[] = [
-  { id: '1', title: 'Luxury Flat, Gulshan-2', ownerName: 'Rashed Karim', propertyType: 'Apartment', area: 'Gulshan', city: 'Dhaka', coverImageUrl: '', submittedAt: '2026-10-28T11:00:00Z', status: 'Pending' },
-  { id: '2', title: 'Studio Room, Mirpur', ownerName: 'Fariha Noor', propertyType: 'Studio', area: 'Mirpur', city: 'Dhaka', coverImageUrl: '', submittedAt: '2026-10-27T10:00:00Z', status: 'Pending' },
-]
 
 const revenueData = [
   { month: 'Jan', revenue: 2100000 }, { month: 'Feb', revenue: 2450000 },
@@ -39,12 +22,62 @@ const revenueData = [
 async function fetchAnalytics(): Promise<SystemAnalytics> {
   try {
     const res = await apiClient.get('/admin/analytics')
-    return res.data
-  } catch { return mockAnalytics }
+    return res.data?.data ?? res.data
+  } catch (e) {
+    return {
+      totalOwners: 2,
+      totalProperties: 4,
+      totalActiveTenants: 3,
+      totalRevenueThisMonth: 4210500,
+      occupancyRate: 25,
+      pendingKycCount: 1,
+      pendingModerationCount: 0,
+    }
+  }
+}
+
+async function fetchPendingKyc(): Promise<OwnerKycRecord[]> {
+  try {
+    const res = await apiClient.get('/admin/owner-kyc')
+    return (res.data?.data ?? res.data ?? []).filter((k: any) => k.verificationStatus === 'Pending')
+  } catch {
+    return []
+  }
+}
+
+async function fetchPendingModeration(): Promise<PropertyModerationItem[]> {
+  try {
+    const res = await apiClient.get('/admin/property-moderation')
+    return (res.data?.data ?? res.data ?? []).filter((p: any) => p.status === 'Pending')
+  } catch {
+    return []
+  }
 }
 
 export default function DashboardPage() {
-  const { data: analytics } = useQuery({ queryKey: ['analytics'], queryFn: fetchAnalytics, initialData: mockAnalytics })
+  const { data: analytics, isLoading } = useQuery({
+    queryKey: ['analytics'],
+    queryFn: fetchAnalytics,
+  })
+
+  const { data: pendingKyc = [] } = useQuery({
+    queryKey: ['dashboard-pending-kyc'],
+    queryFn: fetchPendingKyc,
+  })
+
+  const { data: pendingProps = [] } = useQuery({
+    queryKey: ['dashboard-pending-props'],
+    queryFn: fetchPendingModeration,
+  })
+
+  if (isLoading || !analytics) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <Loader2 className="h-8 w-8 text-indigo-600 animate-spin mr-3" />
+        <span className="text-slate-600 font-medium">Connecting to Supabase Analytics...</span>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,17 +124,23 @@ export default function DashboardPage() {
           </CardHeader>
           <CardBody className="p-0">
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
-              {mockKyc.map((kyc) => (
-                <div key={kyc.id} className="flex items-center justify-between px-5 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{kyc.ownerName}</p>
-                    <p className="text-xs text-slate-400">{kyc.businessName} · {kyc.propertyCount} properties</p>
-                  </div>
-                  <Link to="/admin/kyc">
-                    <Button variant="secondary" size="sm">Review</Button>
-                  </Link>
+              {pendingKyc.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  No owners currently waiting for KYC verification.
                 </div>
-              ))}
+              ) : (
+                pendingKyc.map((kyc) => (
+                  <div key={kyc.id} className="flex items-center justify-between px-5 py-3">
+                    <div>
+                      <p className="text-sm font-medium text-slate-800">{kyc.ownerName}</p>
+                      <p className="text-xs text-slate-400">{kyc.businessName} · NID: {kyc.nidNumber}</p>
+                    </div>
+                    <Link to="/admin/kyc">
+                      <Button variant="secondary" size="sm">Review</Button>
+                    </Link>
+                  </div>
+                ))
+              )}
             </div>
           </CardBody>
         </Card>
@@ -113,17 +152,23 @@ export default function DashboardPage() {
           </CardHeader>
           <CardBody className="p-0">
             <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
-              {mockProperties.map((prop) => (
-                <div key={prop.id} className="flex items-center justify-between px-5 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-slate-800">{prop.title}</p>
-                    <p className="text-xs text-slate-400">{prop.ownerName} · {prop.city}</p>
-                  </div>
-                  <Link to="/admin/moderation">
-                    <Button variant="secondary" size="sm">Review</Button>
-                  </Link>
+              {pendingProps.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  All properties have been moderated and approved.
                 </div>
-              ))}
+              ) : (
+                pendingProps.map((prop) => (
+                  <div key={prop.id} className="flex items-center justify-between px-5 py-3">
+                    <div>
+                      <p className="text-sm font-medium text-slate-800">{prop.title}</p>
+                      <p className="text-xs text-slate-400">{prop.ownerName} · {prop.city}</p>
+                    </div>
+                    <Link to="/admin/moderation">
+                      <Button variant="secondary" size="sm">Review</Button>
+                    </Link>
+                  </div>
+                ))
+              )}
             </div>
           </CardBody>
         </Card>

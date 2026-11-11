@@ -9,15 +9,6 @@ import { Badge } from '../../components/ui/Badge'
 import apiClient from '../../lib/apiClient'
 import type { AuditLog, PagedResult } from '../../types/admin.types'
 
-const mockLogs: AuditLog[] = [
-  { id: '1', action: 'KYC_VERIFIED', performedBy: 'admin@stayspace.com', targetId: 'owner-1', targetType: 'Owner', timestamp: '2026-10-29T08:00:00Z', details: 'KYC approved for Rashed Karim' },
-  { id: '2', action: 'PROPERTY_APPROVED', performedBy: 'admin@stayspace.com', targetId: 'prop-3', targetType: 'Property', timestamp: '2026-10-28T14:30:00Z', details: 'Approved: Shared Room, Uttara' },
-  { id: '3', action: 'PLAN_UPDATED', performedBy: 'admin@stayspace.com', targetId: 'plan-2', targetType: 'SubscriptionPlan', timestamp: '2026-10-28T12:00:00Z', details: 'Pro plan price changed to ৳1500' },
-  { id: '4', action: 'KYC_REJECTED', performedBy: 'admin@stayspace.com', targetId: 'owner-3', targetType: 'Owner', timestamp: '2026-10-27T10:00:00Z', details: 'KYC rejected for Sohel Rana — invalid NID' },
-  { id: '5', action: 'PROPERTY_FLAGGED', performedBy: 'admin@stayspace.com', targetId: 'prop-4', targetType: 'Property', timestamp: '2026-10-26T09:30:00Z', details: 'Flagged: suspicious listing' },
-  { id: '6', action: 'ADMIN_LOGIN', performedBy: 'admin@stayspace.com', targetId: 'admin-1', targetType: 'Admin', timestamp: '2026-10-25T08:00:00Z', details: 'Admin login from 192.168.1.1' },
-]
-
 const actionBadgeMap: Record<string, 'success' | 'danger' | 'indigo' | 'warning' | 'neutral'> = {
   KYC_VERIFIED: 'success', PROPERTY_APPROVED: 'success',
   KYC_REJECTED: 'danger', PROPERTY_FLAGGED: 'warning',
@@ -29,15 +20,11 @@ const PAGE_SIZE = 5
 async function fetchLogs(page: number, search: string, from: string, to: string): Promise<PagedResult<AuditLog>> {
   try {
     const res = await apiClient.get('/admin/audit-logs', { params: { page, pageSize: PAGE_SIZE, search, from, to } })
-    return res.data
+    const d = res.data?.data ?? res.data
+    if (d && d.items) return d
+    return { items: Array.isArray(d) ? d : [], totalCount: (d?.items || d || []).length, pageNumber: page, pageSize: PAGE_SIZE, totalPages: 1 }
   } catch {
-    const filtered = mockLogs.filter((l) =>
-      (!search || l.action.toLowerCase().includes(search.toLowerCase()) || l.performedBy.includes(search) || l.details.toLowerCase().includes(search.toLowerCase())) &&
-      (!from || new Date(l.timestamp) >= new Date(from)) &&
-      (!to || new Date(l.timestamp) <= new Date(to + 'T23:59:59Z'))
-    )
-    const start = (page - 1) * PAGE_SIZE
-    return { items: filtered.slice(start, start + PAGE_SIZE), totalCount: filtered.length, pageNumber: page, pageSize: PAGE_SIZE, totalPages: Math.ceil(filtered.length / PAGE_SIZE) }
+    return { items: [], totalCount: 0, pageNumber: page, pageSize: PAGE_SIZE, totalPages: 0 }
   }
 }
 
@@ -48,10 +35,9 @@ export default function AuditLogsPage() {
   const [to, setTo] = useState('')
   const [applied, setApplied] = useState({ search: '', from: '', to: '' })
 
-  const { data, isLoading } = useQuery({
+  const { data = { items: [], totalCount: 0, pageNumber: 1, pageSize: PAGE_SIZE, totalPages: 0 }, isLoading } = useQuery({
     queryKey: ['audit-logs', page, applied],
     queryFn: () => fetchLogs(page, applied.search, applied.from, applied.to),
-    initialData: { items: mockLogs.slice(0, PAGE_SIZE), totalCount: mockLogs.length, pageNumber: 1, pageSize: PAGE_SIZE, totalPages: Math.ceil(mockLogs.length / PAGE_SIZE) },
   })
 
   function applyFilters() { setApplied({ search, from, to }); setPage(1) }

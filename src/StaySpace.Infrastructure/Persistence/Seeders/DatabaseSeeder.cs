@@ -43,7 +43,7 @@ public static class DatabaseSeeder
             await context.SaveChangesAsync();
         }
 
-        // 3. User Accounts
+        // 3. User Accounts (Admin, Owners, Tenants, Seekers)
         if (!await context.Users.AnyAsync())
         {
             var admin = new ApplicationUser
@@ -127,19 +127,25 @@ public static class DatabaseSeeder
 
             context.Users.AddRange(admin, owner1, owner2, tenant1, tenant2, seeker);
             await context.SaveChangesAsync();
+        }
 
-            // 4. Properties & Granular Room/Seat Hierarchy
-            var allAmenities = await context.Amenities.ToListAsync();
+        // 4. Properties, Rooms, and Seats
+        if (!await context.Properties.AnyAsync())
+        {
+            var owner1 = await context.Users.FirstAsync(u => u.Email == "karim@stayspace.com");
+            var owner2 = await context.Users.FirstAsync(u => u.Email == "hasan@stayspace.com");
+            var tenant1 = await context.Users.FirstAsync(u => u.Email == "shahi@diu.edu.bd");
+            var tenant2 = await context.Users.FirstAsync(u => u.Email == "mahmud@diu.edu.bd");
 
-            // Property 1: Dhanmondi Hostel
+            // Property 1: Dhanmondi Boys Hostel
             var prop1 = new Property
             {
                 Owner = owner1,
                 Title = "Dhanmondi Executive Boys Hostel & Mess",
-                Description = "Premier student accommodation located right beside Dhanmondi Road 8. Walking distance from DIU, State University, and City College. Includes 100Mbps fiber internet, full IPS generator backup, 3-times hygienic meal service, and 24/7 CCTV.",
+                Description = "Premier student accommodation right beside Dhanmondi Road 8. Walking distance from DIU, State University, and City College. Includes 100Mbps fiber internet, full IPS generator backup, 3-times hygienic meal service, and 24/7 CCTV.",
                 PropertyType = PropertyType.Hostel,
-                GenderTarget = GenderTarget.Male,
                 RentalTarget = RentalTarget.PerSeat,
+                GenderTarget = GenderTarget.Male,
                 Address = "House 15, Road 8/A",
                 Area = "Dhanmondi",
                 City = "Dhaka",
@@ -150,40 +156,37 @@ public static class DatabaseSeeder
                 IsVerified = true
             };
 
-            foreach (var am in allAmenities.Take(6))
-            {
-                prop1.PropertyAmenities.Add(new PropertyAmenity { Property = prop1, Amenity = am });
-            }
+            var r101 = new Room { Property = prop1, RoomNumber = "101", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 6000, MaxCapacity = 3 };
+            var r101_seatA = new Seat { SeatLabel = "Bed A (Window)", SeatRent = 6500, Status = SeatStatus.Occupied, CurrentTenant = tenant2 };
+            var r101_seatB = new Seat { SeatLabel = "Bed B (Middle)", SeatRent = 6000, Status = SeatStatus.Available };
+            var r101_seatC = new Seat { SeatLabel = "Bed C (Door)", SeatRent = 6000, Status = SeatStatus.Available };
+            r101.Seats.Add(r101_seatA);
+            r101.Seats.Add(r101_seatB);
+            r101.Seats.Add(r101_seatC);
 
-            var building1 = new Building { Property = prop1, BuildingName = "Main Hostel Block", TotalFloors = 3 };
-            prop1.Buildings.Add(building1);
-
-            // Room 101 (3 beds)
-            var r101 = new Room { Property = prop1, Building = building1, RoomNumber = "101", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 6000, MaxCapacity = 3, AttachedBath = false };
-            r101.Seats.Add(new Seat { SeatLabel = "Bed A (Window)", SeatRent = 6500, Status = SeatStatus.Occupied, CurrentTenant = tenant2 });
-            r101.Seats.Add(new Seat { SeatLabel = "Bed B (Middle)", SeatRent = 6000, Status = SeatStatus.Available });
-            r101.Seats.Add(new Seat { SeatLabel = "Bed C (Door)", SeatRent = 6000, Status = SeatStatus.Available });
-            prop1.Rooms.Add(r101);
-
-            // Room 204 (4 beds - where Shahi stays)
-            var r204 = new Room { Property = prop1, Building = building1, RoomNumber = "204", FloorNumber = 2, RentalTarget = RentalTarget.PerSeat, BaseRent = 6500, MaxCapacity = 4, AttachedBath = true, Balcony = true };
+            var r204 = new Room { Property = prop1, RoomNumber = "204", FloorNumber = 2, RentalTarget = RentalTarget.PerSeat, BaseRent = 6500, MaxCapacity = 4, AttachedBath = true, Balcony = true };
             var seatA = new Seat { SeatLabel = "Bed A", SeatRent = 6500, Status = SeatStatus.Occupied, CurrentTenant = tenant1 };
+            var seatB = new Seat { SeatLabel = "Bed B", SeatRent = 6500, Status = SeatStatus.Occupied };
+            var seatC = new Seat { SeatLabel = "Bed C", SeatRent = 6500, Status = SeatStatus.Available };
+            var seatD = new Seat { SeatLabel = "Bed D", SeatRent = 6000, Status = SeatStatus.Maintenance };
             r204.Seats.Add(seatA);
-            r204.Seats.Add(new Seat { SeatLabel = "Bed B", SeatRent = 6500, Status = SeatStatus.Occupied });
-            r204.Seats.Add(new Seat { SeatLabel = "Bed C", SeatRent = 6500, Status = SeatStatus.Available });
-            r204.Seats.Add(new Seat { SeatLabel = "Bed D", SeatRent = 6000, Status = SeatStatus.Maintenance });
+            r204.Seats.Add(seatB);
+            r204.Seats.Add(seatC);
+            r204.Seats.Add(seatD);
+
+            prop1.Rooms.Add(r101);
             prop1.Rooms.Add(r204);
 
             // Property 2: Bashundhara Girls Residence
             var prop2 = new Property
             {
-                Owner = owner2,
+                Owner = owner1,
                 Title = "Bashundhara Girls Academic Residence",
-                Description = "Secure girls hostel in Block C, Bashundhara R/A. Walking distance from North South University (NSU) and Independent University (IUB). Modern furnished rooms with study desks and high security.",
+                Description = "Secure female student residence beside NSU and IUB Gate 2. 24/7 security guard, biometric fingerprint access, daily professional room cleaning, and high-speed WiFi.",
                 PropertyType = PropertyType.Hostel,
-                GenderTarget = GenderTarget.Female,
                 RentalTarget = RentalTarget.PerSeat,
-                Address = "Road 4, Block C",
+                GenderTarget = GenderTarget.Female,
+                Address = "Plot 24, Block C, Bashundhara R/A",
                 Area = "Bashundhara R/A",
                 City = "Dhaka",
                 BaseRent = 7200,
@@ -192,15 +195,9 @@ public static class DatabaseSeeder
                 IsActive = true,
                 IsVerified = true
             };
-
-            foreach (var am in allAmenities.Where(a => a.Name is "WiFi" or "AC" or "CCTV" or "Meal" or "Attached Bath"))
-            {
-                prop2.PropertyAmenities.Add(new PropertyAmenity { Property = prop2, Amenity = am });
-            }
-
             var r301 = new Room { Property = prop2, RoomNumber = "301", FloorNumber = 3, RentalTarget = RentalTarget.PerSeat, BaseRent = 7200, MaxCapacity = 2, AttachedBath = true };
-            r301.Seats.Add(new Seat { SeatLabel = "Corner Bed", SeatRent = 7200, Status = SeatStatus.Available });
-            r301.Seats.Add(new Seat { SeatLabel = "Balcony Bed", SeatRent = 7500, Status = SeatStatus.Available });
+            r301.Seats.Add(new Seat { SeatLabel = "Seat 1 (Corner)", SeatRent = 7500, Status = SeatStatus.Available });
+            r301.Seats.Add(new Seat { SeatLabel = "Seat 2 (Balcony side)", SeatRent = 7200, Status = SeatStatus.Available });
             prop2.Rooms.Add(r301);
 
             // Property 3: Mirpur Mess
@@ -208,11 +205,11 @@ public static class DatabaseSeeder
             {
                 Owner = owner1,
                 Title = "Mirpur-2 Executive Bachelor Mess",
-                Description = "Clean, affordable bachelor mess right beside Mirpur Section 2 Sony Square. Ideal for university students and young professionals. Calm study atmosphere.",
+                Description = "Affordable bachelor accommodation close to Mirpur-2 circle and Metro Rail station. Clean environment, generator backup, attached bathroom options.",
                 PropertyType = PropertyType.Mess,
-                GenderTarget = GenderTarget.Male,
                 RentalTarget = RentalTarget.PerSeat,
-                Address = "Plot 42, Block D, Section 2",
+                GenderTarget = GenderTarget.Male,
+                Address = "House 8, Road 4, Block B",
                 Area = "Mirpur",
                 City = "Dhaka",
                 BaseRent = 5200,
@@ -221,21 +218,21 @@ public static class DatabaseSeeder
                 IsActive = true,
                 IsVerified = true
             };
-            var r102 = new Room { Property = prop3, RoomNumber = "102", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 5200, MaxCapacity = 2 };
-            r102.Seats.Add(new Seat { SeatLabel = "Single Bed 1", SeatRent = 5200, Status = SeatStatus.Available });
-            r102.Seats.Add(new Seat { SeatLabel = "Single Bed 2", SeatRent = 5200, Status = SeatStatus.Available });
-            prop3.Rooms.Add(r102);
+            var r1A = new Room { Property = prop3, RoomNumber = "Room 1", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 5200, MaxCapacity = 2 };
+            r1A.Seats.Add(new Seat { SeatLabel = "Bed 1", SeatRent = 5200, Status = SeatStatus.Available });
+            r1A.Seats.Add(new Seat { SeatLabel = "Bed 2", SeatRent = 5200, Status = SeatStatus.Available });
+            prop3.Rooms.Add(r1A);
 
-            // Property 4: Uttara Family Apartment
+            // Property 4: Uttara Family Flat
             var prop4 = new Property
             {
-                Owner = owner1,
+                Owner = owner2,
                 Title = "Uttara Sector 7 Premium 3-BHK Flat",
-                Description = "Spacious 1600 sqft residential flat available for family. Features 3 bedrooms, 3 bathrooms, wide balcony, modern kitchen cabinets, elevator, and car parking space.",
+                Description = "Spacious 1650 sqft family apartment with lift, dedicated car parking, standby generator, and 24/7 security guard. Walking distance to Sector 7 park and market.",
                 PropertyType = PropertyType.Apartment,
-                GenderTarget = GenderTarget.Family,
                 RentalTarget = RentalTarget.WholeFlat,
-                Address = "Sector 7, Road 12",
+                GenderTarget = GenderTarget.Family,
+                Address = "House 42, Road 18, Sector 7",
                 Area = "Uttara",
                 City = "Dhaka",
                 BaseRent = 38000,
@@ -250,85 +247,147 @@ public static class DatabaseSeeder
 
             context.Properties.AddRange(prop1, prop2, prop3, prop4);
             await context.SaveChangesAsync();
+        }
 
-            // 5. Active Tenancy, Agreement & Invoices for Shahidur Rahman Shahi
-            var booking = new Booking
+        // 5. Active Bookings, Digital Rental Agreements, Invoices & Complaints
+        if (!await context.Bookings.AnyAsync())
+        {
+            var tenant1 = await context.Users.FirstAsync(u => u.Email == "shahi@diu.edu.bd");
+            var tenant2 = await context.Users.FirstAsync(u => u.Email == "mahmud@diu.edu.bd");
+            var seeker = await context.Users.FirstAsync(u => u.Email == "tanvir@diu.edu.bd");
+            var owner1 = await context.Users.FirstAsync(u => u.Email == "karim@stayspace.com");
+
+            var prop1 = await context.Properties
+                .Include(p => p.Rooms).ThenInclude(r => r.Seats)
+                .FirstAsync(p => p.Title.Contains("Dhanmondi"));
+
+            var r204 = prop1.Rooms.First(r => r.RoomNumber == "204");
+            var seatA = r204.Seats.First(s => s.SeatLabel == "Bed A");
+
+            var r101 = prop1.Rooms.First(r => r.RoomNumber == "101");
+            var r101_seatA = r101.Seats.First(s => s.SeatLabel.Contains("Bed A"));
+            var r101_seatC = r101.Seats.First(s => s.SeatLabel.Contains("Bed C"));
+
+            // A) Active Tenancy 1: Shahidur Rahman Shahi (Tenant)
+            var booking1 = new Booking
             {
-                Seeker = tenant1,
-                Property = prop1,
-                Room = r204,
-                Seat = seatA,
-                MoveInDate = new DateTime(2026, 1, 1),
+                SeekerId = tenant1.Id,
+                PropertyId = prop1.Id,
+                RoomId = r204.Id,
+                SeatId = seatA.Id,
+                MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
                 BookingFee = 2000,
                 MonthlyRent = 6500,
-                Status = BookingStatus.CheckedIn
+                Status = BookingStatus.CheckedIn,
+                Notes = "Student ID: 0242310005341437 (DIU). Bed A allocated."
             };
-            context.Bookings.Add(booking);
+            context.Bookings.Add(booking1);
             await context.SaveChangesAsync();
 
-            var agreement = new RentalAgreement
+            var agreement1 = new RentalAgreement
             {
-                Booking = booking,
-                Tenant = tenant1,
-                Owner = owner1,
+                BookingId = booking1.Id,
+                TenantId = tenant1.Id,
+                OwnerId = owner1.Id,
                 AgreementNumber = "AGR-2026-0001",
                 MonthlyRent = 6500,
                 SecurityDeposit = 10000,
-                StartDate = new DateTime(2026, 1, 1),
-                EndDate = new DateTime(2026, 12, 31),
+                StartDate = DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
+                EndDate = DateTime.SpecifyKind(new DateTime(2026, 12, 31), DateTimeKind.Utc),
                 IsSigned = true,
-                SignedAt = new DateTime(2025, 12, 28),
-                TermsAndConditions = "1. Rent due by 5th. 2. 30 days notice required. 3. Deposit refundable on move-out."
+                SignedAt = DateTime.SpecifyKind(new DateTime(2025, 12, 28), DateTimeKind.Utc),
+                TermsAndConditions = "1. Rent payable by the 5th of each calendar month. 2. 30 days prior move-out notice required. 3. Security deposit of 10,000 BDT refundable upon clearance."
             };
-            context.RentalAgreements.Add(agreement);
+            context.RentalAgreements.Add(agreement1);
 
-            // Invoices
-            var inv1 = new Invoice
+            // Shahi Invoices
+            var now = DateTime.UtcNow;
+            var invCurrent = new Invoice
             {
-                Tenant = tenant1,
-                Property = prop1,
-                Month = 10,
-                Year = 2026,
+                TenantId = tenant1.Id,
+                PropertyId = prop1.Id,
+                Month = now.Month,
+                Year = now.Year,
                 RentAmount = 6000,
                 UtilityAmount = 500,
                 PreviousDue = 0,
                 TotalAmount = 6500,
                 Status = InvoiceStatus.Pending,
-                DueDate = new DateTime(2026, 11, 5)
+                DueDate = DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 10), DateTimeKind.Utc)
             };
 
-            var inv2 = new Invoice
+            var prevMonth = now.AddMonths(-1);
+            var invPast = new Invoice
             {
-                Tenant = tenant1,
-                Property = prop1,
-                Month = 9,
-                Year = 2026,
+                TenantId = tenant1.Id,
+                PropertyId = prop1.Id,
+                Month = prevMonth.Month,
+                Year = prevMonth.Year,
                 RentAmount = 6000,
                 UtilityAmount = 500,
                 PreviousDue = 0,
                 TotalAmount = 6500,
                 Status = InvoiceStatus.Paid,
-                DueDate = new DateTime(2026, 10, 5),
-                PaidAt = new DateTime(2026, 10, 3),
+                DueDate = DateTime.SpecifyKind(new DateTime(prevMonth.Year, prevMonth.Month, 10), DateTimeKind.Utc),
+                PaidAt = DateTime.SpecifyKind(new DateTime(prevMonth.Year, prevMonth.Month, 3), DateTimeKind.Utc),
                 PaymentMethod = PaymentMethod.bKash
             };
+            context.Invoices.AddRange(invCurrent, invPast);
 
-            context.Invoices.AddRange(inv1, inv2);
-
-            // 6. Maintenance Complaint
-            var complaint = new Complaint
+            // Shahi Maintenance Complaint
+            var complaint1 = new Complaint
             {
-                Tenant = tenant1,
-                Property = prop1,
+                TenantId = tenant1.Id,
+                PropertyId = prop1.Id,
                 Category = "Plumbing",
                 Title = "Bathroom tap leaking continuously",
                 Description = "The cold water tap in Room 204 bathroom has been leaking for 3 days and needs gasket replacement.",
                 Status = ComplaintStatus.InProgress
             };
-            context.Complaints.Add(complaint);
+            context.Complaints.Add(complaint1);
+
+            // B) Active Tenancy 2: Mahmudul Hasan
+            var booking2 = new Booking
+            {
+                SeekerId = tenant2.Id,
+                PropertyId = prop1.Id,
+                RoomId = r101.Id,
+                SeatId = r101_seatA.Id,
+                MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 2, 1), DateTimeKind.Utc),
+                BookingFee = 2000,
+                MonthlyRent = 6500,
+                Status = BookingStatus.CheckedIn,
+                Notes = "Bed 101-A window seat allocated."
+            };
+            context.Bookings.Add(booking2);
+
+            var complaint2 = new Complaint
+            {
+                TenantId = tenant2.Id,
+                PropertyId = prop1.Id,
+                Category = "Internet",
+                Title = "Common WiFi router restart needed",
+                Description = "The second floor repeater is dropping signal intermittently during evening study hours.",
+                Status = ComplaintStatus.Pending
+            };
+            context.Complaints.Add(complaint2);
+
+            // C) Incoming Booking Application: Seeker Tanvir Hossain (Pending Review for Karim)
+            var bookingPending = new Booking
+            {
+                SeekerId = seeker.Id,
+                PropertyId = prop1.Id,
+                RoomId = r101.Id,
+                SeatId = r101_seatC.Id,
+                MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 12, 1), DateTimeKind.Utc),
+                BookingFee = 2000,
+                MonthlyRent = 6000,
+                Status = BookingStatus.Pending,
+                Notes = "DIU CSE student looking for immediate move-in from next semester."
+            };
+            context.Bookings.Add(bookingPending);
 
             await context.SaveChangesAsync();
         }
     }
 }
-

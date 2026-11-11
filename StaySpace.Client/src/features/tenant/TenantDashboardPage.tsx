@@ -1,155 +1,242 @@
 import React from 'react';
-import { BedDouble, CreditCard, FileText, Home, TrendingUp, Wrench } from 'lucide-react';
+import { BedDouble, CreditCard, FileText, Home, TrendingUp, Wrench, Loader2, MapPin } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { useAuthStore } from '../../store/authStore';
 import { Link } from 'react-router-dom';
+import apiClient from '../../lib/apiClient';
 
-const MOCK_TENANCY = {
-  propertyTitle: 'Dhanmondi Boys Hostel',
-  area: 'Dhanmondi, Dhaka',
-  roomNumber: '204',
-  seatLabel: 'Bed B',
-  monthlyRent: 6500,
-  moveInDate: '2026-01-01',
-  nextDueDate: '2026-11-01',
-  pendingDue: 0,
-};
+interface ActiveTenancy {
+  id: string;
+  propertyTitle: string;
+  area: string;
+  roomNumber: string;
+  seatLabel: string;
+  monthlyRent: number;
+  moveInDate: string;
+  status: string;
+}
 
-const RECENT_INVOICES = [
-  { month: 'October 2026', amount: 6500, status: 'Pending' as const, dueDate: '2026-11-01' },
-  { month: 'September 2026', amount: 6500, status: 'Paid' as const, paidAt: '2026-10-05' },
-  { month: 'August 2026', amount: 6500, status: 'Paid' as const, paidAt: '2026-09-03' },
+interface InvoiceSummary {
+  id: string;
+  month: string;
+  amount: number;
+  status: 'Pending' | 'Paid' | 'Overdue';
+  dueDate: string;
+  paidAt?: string;
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 export const TenantDashboardPage: React.FC = () => {
   const { user } = useAuthStore();
+  const [activeTenancy, setActiveTenancy] = React.useState<ActiveTenancy | null>(null);
+  const [invoices, setInvoices] = React.useState<InvoiceSummary[]>([]);
+  const [pendingDue, setPendingDue] = React.useState(0);
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    async function loadDashboard() {
+      if (!user?.id) {
+        setLoading(false);
+        return;
+      }
+      try {
+        setLoading(true);
+        // Load bookings
+        const bRes = await apiClient.get(`/client/bookings/tenant/${user.id}`);
+        const bookings = bRes.data?.data ?? bRes.data ?? [];
+        const active = bookings.find((b: any) => b.status === 'CheckedIn' || b.status === 'Approved') || bookings[0];
+        if (active) {
+          setActiveTenancy({
+            id: active.id,
+            propertyTitle: active.propertyTitle || 'StaySpace Residence',
+            area: active.propertyArea || 'Dhaka',
+            roomNumber: active.roomNumber || 'N/A',
+            seatLabel: active.seatLabel || 'Bed A',
+            monthlyRent: active.monthlyRent || 0,
+            moveInDate: active.moveInDate ? new Date(active.moveInDate).toLocaleDateString() : 'N/A',
+            status: active.status || 'CheckedIn',
+          });
+        }
+
+        // Load invoices
+        const iRes = await apiClient.get(`/client/billing/tenant/${user.id}/invoices`);
+        const rawInvs = iRes.data?.data ?? iRes.data ?? [];
+        const mapped: InvoiceSummary[] = rawInvs.map((inv: any) => ({
+          id: inv.id,
+          month: inv.month && inv.month <= 12 ? `${MONTH_NAMES[inv.month - 1]} ${inv.year}` : `Cycle ${inv.month}/${inv.year}`,
+          amount: inv.totalAmount,
+          status: (inv.status === 1 || inv.status === 'Paid') ? 'Paid' : (inv.status === 2 || inv.status === 'Overdue') ? 'Overdue' : 'Pending',
+          dueDate: inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : 'N/A',
+          paidAt: inv.paidAt ? new Date(inv.paidAt).toLocaleDateString() : undefined,
+        }));
+        setInvoices(mapped);
+        const due = mapped.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.amount, 0);
+        setPendingDue(due);
+      } catch (err) {
+        console.error('Failed to load tenant dashboard', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadDashboard();
+  }, [user?.id]);
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
+        <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
+        <p className="text-slate-500 font-medium">Loading your tenant portal...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Good morning, {user?.fullName?.split(' ')[0]} 👋</h1>
-        <p className="text-slate-500 mt-1">Here's your tenancy overview.</p>
+        <h1 className="text-2xl font-bold text-slate-800">
+          Good morning, {user?.fullName?.split(' ')[0] || 'Tenant'} 👋
+        </h1>
+        <p className="text-slate-500 mt-1">Here is your verified accommodation portal loaded live from Supabase.</p>
       </div>
 
       {/* Current Tenancy Card */}
-      <Card className="overflow-hidden">
-        <div className="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-teal-100 text-sm">Current Tenancy</p>
-              <h2 className="text-xl font-bold text-white mt-1">{MOCK_TENANCY.propertyTitle}</h2>
-              <p className="text-teal-200 text-sm mt-1">{MOCK_TENANCY.area}</p>
+      {activeTenancy ? (
+        <Card className="overflow-hidden">
+          <div className="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-teal-100 text-sm">Current Active Tenancy</p>
+                <h2 className="text-xl font-bold text-white mt-1">{activeTenancy.propertyTitle}</h2>
+                <p className="text-teal-200 text-sm mt-1 flex items-center gap-1">
+                  <MapPin className="h-3 w-3" /> {activeTenancy.area}
+                </p>
+              </div>
+              <Badge variant={activeTenancy.status === 'CheckedIn' ? 'success' : 'info'}>
+                {activeTenancy.status}
+              </Badge>
             </div>
-            <Badge variant="success">Active</Badge>
           </div>
-        </div>
-        <CardBody>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
-            <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Room</p>
-              <p className="font-semibold text-slate-800 mt-1">Room {MOCK_TENANCY.roomNumber}</p>
+          <CardBody>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+              <div>
+                <p className="text-xs text-slate-400 uppercase tracking-wide">Room</p>
+                <p className="font-semibold text-slate-800 mt-1">Room {activeTenancy.roomNumber}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400 uppercase tracking-wide">Seat / Bed</p>
+                <p className="font-semibold text-slate-800 mt-1">{activeTenancy.seatLabel}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400 uppercase tracking-wide">Monthly Rent</p>
+                <p className="font-semibold text-teal-700 mt-1">৳{activeTenancy.monthlyRent.toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400 uppercase tracking-wide">Move-In Date</p>
+                <p className="font-semibold text-slate-800 mt-1">{activeTenancy.moveInDate}</p>
+              </div>
+            </div>
+            <div className="mt-5 flex gap-3">
+              <Link to="/portal/tenant/invoices" className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors">
+                <CreditCard className="h-4 w-4" /> Pay Rent
+              </Link>
+              <Link to="/portal/tenant/complaints" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors">
+                <Wrench className="h-4 w-4" /> Report Issue
+              </Link>
+              <Link to="/portal/tenant/agreement" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors">
+                <FileText className="h-4 w-4" /> View Agreement
+              </Link>
+            </div>
+          </CardBody>
+        </Card>
+      ) : (
+        <Card>
+          <CardBody className="py-10 text-center">
+            <Home className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+            <h3 className="font-bold text-slate-700">No Active Tenancy Found</h3>
+            <p className="text-sm text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+              You are currently registered as a seeker/tenant. Find a hostel or mess and submit a booking request.
+            </p>
+            <Link to="/search" className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700">
+              Find Accommodations
+            </Link>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardBody className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+              <CreditCard className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Seat</p>
-              <p className="font-semibold text-slate-800 mt-1">{MOCK_TENANCY.seatLabel}</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Pending Due</p>
+              <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{pendingDue.toLocaleString()}</p>
+            </div>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardBody className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
+              <TrendingUp className="h-6 w-6" />
             </div>
             <div>
               <p className="text-xs text-slate-400 uppercase tracking-wide">Monthly Rent</p>
-              <p className="font-semibold text-teal-700 mt-1">৳{MOCK_TENANCY.monthlyRent.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{(activeTenancy?.monthlyRent || 0).toLocaleString()}</p>
+            </div>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardBody className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <Home className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Next Due</p>
-              <p className="font-semibold text-slate-800 mt-1">{MOCK_TENANCY.nextDueDate}</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Status</p>
+              <p className="text-lg font-bold text-emerald-700 mt-0.5">{activeTenancy?.status || 'Active Member'}</p>
             </div>
-          </div>
-          <div className="mt-5 flex gap-3">
-            <Link to="/portal/tenant/invoices" className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors">
-              <CreditCard className="h-4 w-4" /> Pay Rent
-            </Link>
-            <Link to="/portal/tenant/agreement" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-              <FileText className="h-4 w-4" /> View Agreement
-            </Link>
-          </div>
-        </CardBody>
-      </Card>
-
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { label: 'Monthly Rent', value: '৳6,500', icon: Home, color: 'bg-teal-50 text-teal-600' },
-          { label: 'Due This Month', value: '৳6,500', icon: CreditCard, color: 'bg-amber-50 text-amber-600' },
-          { label: 'Total Paid (2026)', value: '৳58,500', icon: TrendingUp, color: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Open Complaints', value: '1', icon: Wrench, color: 'bg-rose-50 text-rose-600' },
-        ].map((stat) => (
-          <Card key={stat.label}>
-            <CardBody className="flex items-center gap-4">
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${stat.color}`}>
-                <stat.icon className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400">{stat.label}</p>
-                <p className="font-bold text-slate-800">{stat.value}</p>
-              </div>
-            </CardBody>
-          </Card>
-        ))}
+          </CardBody>
+        </Card>
       </div>
 
       {/* Recent Invoices */}
-      <Card>
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-800">Recent Invoices</h2>
-          <Link to="/portal/tenant/invoices" className="text-sm text-teal-600 hover:underline">View all</Link>
-        </div>
-        <div className="divide-y divide-slate-50">
-          {RECENT_INVOICES.map((inv) => (
-            <div key={inv.month} className="flex items-center justify-between px-6 py-4">
-              <div>
-                <p className="font-medium text-slate-800 text-sm">{inv.month}</p>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  {inv.status === 'Paid' ? `Paid on ${inv.paidAt}` : `Due: ${inv.dueDate}`}
-                </p>
-              </div>
-              <div className="flex items-center gap-4">
-                <span className="font-semibold text-slate-800">৳{inv.amount.toLocaleString()}</span>
-                <Badge variant={inv.status === 'Paid' ? 'success' : 'warning'}>{inv.status}</Badge>
-                {inv.status === 'Pending' && (
-                  <Link
-                    to="/portal/tenant/invoices"
-                    className="rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-700 transition-colors"
-                  >
-                    Pay Now
-                  </Link>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* Quick links */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[
-          { to: '/portal/tenant/bookings', icon: BedDouble, label: 'My Bookings' },
-          { to: '/portal/tenant/invoices', icon: CreditCard, label: 'Pay Rent' },
-          { to: '/portal/tenant/agreement', icon: FileText, label: 'My Agreement' },
-          { to: '/portal/tenant/complaints', icon: Wrench, label: 'Report Issue' },
-        ].map(({ to, icon: Icon, label }) => (
-          <Link
-            key={to}
-            to={to}
-            className="flex flex-col items-center gap-3 rounded-2xl border border-slate-100 bg-white p-6 hover:border-teal-200 hover:shadow-md transition-all text-center"
-          >
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-600">
-              <Icon className="h-6 w-6" />
-            </div>
-            <span className="text-sm font-medium text-slate-700">{label}</span>
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold text-slate-800">Recent Invoices</h2>
+          <Link to="/portal/tenant/invoices" className="text-sm font-medium text-teal-600 hover:text-teal-700">
+            View All →
           </Link>
-        ))}
+        </div>
+        <div className="space-y-3">
+          {invoices.length === 0 ? (
+            <p className="text-sm text-slate-400 py-4">No recent billing activity.</p>
+          ) : (
+            invoices.slice(0, 3).map((inv) => (
+              <Card key={inv.id}>
+                <CardBody className="py-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold text-slate-800">{inv.month}</p>
+                      <p className="text-xs text-slate-400">Due: {inv.dueDate}</p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold text-slate-800">৳{inv.amount.toLocaleString()}</span>
+                      <Badge variant={inv.status === 'Paid' ? 'success' : 'warning'}>{inv.status}</Badge>
+                    </div>
+                  </div>
+                </CardBody>
+              </Card>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
 };
-

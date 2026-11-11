@@ -15,6 +15,8 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import toast from 'react-hot-toast';
+import apiClient from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 interface PropertyForm {
   title: string;
@@ -45,7 +47,9 @@ const AMENITY_OPTIONS = [
 
 export const AddPropertyPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [step, setStep] = React.useState(1);
+  const [submitting, setSubmitting] = React.useState(false);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([
     'WiFi Internet',
     'Generator Backup',
@@ -73,9 +77,36 @@ export const AddPropertyPage: React.FC = () => {
     );
   };
 
-  const onSubmit = async () => {
-    toast.success('Property created successfully! Submitted for SuperAdmin verification.');
-    navigate('/portal/owner/properties');
+  const onSubmit = async (data: PropertyForm) => {
+    if (!user?.id) {
+      toast.error('Please log in as an owner.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      const payload = {
+        title: data.title,
+        description: data.description || `${data.title} located in ${data.area}, ${data.city}. Verified student accommodation with premium facilities.`,
+        propertyType: data.propertyType === 'Hostel' ? 0 : data.propertyType === 'Mess' ? 1 : data.propertyType === 'Apartment' ? 2 : 3,
+        genderTarget: data.genderTarget === 'Male' ? 0 : data.genderTarget === 'Female' ? 1 : 2,
+        rentalTarget: data.rentalTarget === 'PerSeat' ? 0 : data.rentalTarget === 'PerRoom' ? 1 : 2,
+        address: data.address,
+        area: data.area,
+        city: data.city,
+        baseRent: Number(data.baseRent),
+        totalFloors: Number(data.totalFloors),
+        totalRooms: Number(data.totalRooms),
+        amenities: selectedAmenities,
+        coverImageUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800&q=70',
+      };
+      await apiClient.post(`/client/properties?ownerId=${user.id}`, payload);
+      toast.success('Property created successfully! Submitted to Supabase.');
+      navigate('/portal/owner/properties');
+    } catch (err) {
+      toast.error('Failed to create property. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -297,8 +328,8 @@ export const AddPropertyPage: React.FC = () => {
                 <Button type="button" variant="secondary" onClick={() => setStep(2)}>
                   <ArrowLeft className="h-4 w-4" /> Back
                 </Button>
-                <Button type="submit" variant="primary" size="lg">
-                  Submit & Publish Property
+                <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+                  {submitting ? 'Submitting to Supabase...' : 'Submit & Publish Property'}
                 </Button>
               </div>
             </CardBody>

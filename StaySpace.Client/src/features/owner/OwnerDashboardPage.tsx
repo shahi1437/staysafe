@@ -11,11 +11,14 @@ import {
   ArrowUpRight,
   Clock,
   Wrench,
+  Loader2,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import toast from 'react-hot-toast';
+import apiClient from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 interface BookingRequest {
   id: string;
@@ -24,222 +27,262 @@ interface BookingRequest {
   unit: string;
   moveInDate: string;
   depositAmount: number;
-  status: 'Pending' | 'Approved' | 'Rejected';
+  status: 'Pending' | 'Approved' | 'Rejected' | 'CheckedIn';
 }
 
-const INITIAL_REQUESTS: BookingRequest[] = [
-  {
-    id: 'REQ-401',
-    applicantName: 'Tanvir Hossain',
-    propertyTitle: 'Dhanmondi Boys Hostel',
-    unit: 'Room 204 - Bed B',
-    moveInDate: '2026-11-01',
-    depositAmount: 2000,
-    status: 'Pending',
-  },
-  {
-    id: 'REQ-402',
-    applicantName: 'Ashraful Islam',
-    propertyTitle: 'Bashundhara Student Residence',
-    unit: 'Room 102 - Bed A',
-    moveInDate: '2026-11-05',
-    depositAmount: 2500,
-    status: 'Pending',
-  },
-  {
-    id: 'REQ-398',
-    applicantName: 'Fahim Shakil',
-    propertyTitle: 'Mirpur Executive Bachelor Mess',
-    unit: 'Room 305 - Single',
-    moveInDate: '2026-11-10',
-    depositAmount: 3000,
-    status: 'Approved',
-  },
-];
-
 export const OwnerDashboardPage: React.FC = () => {
-  const [requests, setRequests] = React.useState<BookingRequest[]>(INITIAL_REQUESTS);
+  const { user } = useAuthStore();
+  const [requests, setRequests] = React.useState<BookingRequest[]>([]);
+  const [stats, setStats] = React.useState({
+    totalProperties: 0,
+    totalBeds: 0,
+    occupiedBeds: 0,
+    monthlyRevenue: 0,
+    pendingRequests: 0,
+  });
+  const [loading, setLoading] = React.useState(true);
 
-  const handleAction = (id: string, newStatus: 'Approved' | 'Rejected') => {
-    setRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r))
-    );
-    toast.success(`Booking request ${newStatus.toLowerCase()} successfully!`);
+  const loadDashboard = React.useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      // Fetch properties
+      const pRes = await apiClient.get(`/client/properties/owner/${user.id}`);
+      const properties = pRes.data?.data ?? pRes.data ?? [];
+
+      let beds = 0;
+      let occupied = 0;
+      let revenue = 0;
+
+      properties.forEach((p: any) => {
+        const rooms = p.rooms || [];
+        rooms.forEach((r: any) => {
+          (r.seats || []).forEach((s: any) => {
+            beds++;
+            if (s.status === 2 || s.status === 'Occupied') {
+              occupied++;
+              revenue += (s.seatRent || p.baseRent || 0);
+            }
+          });
+        });
+        if (rooms.length === 0) {
+          const t = p.totalSeatCount || 4;
+          const o = Math.max(0, t - (p.availableSeatCount ?? 1));
+          beds += t;
+          occupied += o;
+          revenue += o * (p.baseRent || 6000);
+        }
+      });
+
+      // Fetch bookings
+      const bRes = await apiClient.get(`/client/bookings/owner/${user.id}`);
+      const bookings = bRes.data?.data ?? bRes.data ?? [];
+      const mappedRequests: BookingRequest[] = bookings.map((b: any) => ({
+        id: b.id,
+        applicantName: b.applicantName || 'Seeker Applicant',
+        propertyTitle: b.propertyTitle || 'Property',
+        unit: `Room ${b.roomNumber || 'N/A'} - ${b.seatLabel || 'Seat'}`,
+        moveInDate: b.moveInDate ? new Date(b.moveInDate).toLocaleDateString() : 'Immediate',
+        depositAmount: b.bookingFee || 2000,
+        status: b.status || 'Pending',
+      }));
+
+      const pendingCount = mappedRequests.filter((r) => r.status === 'Pending').length;
+
+      setRequests(mappedRequests);
+      setStats({
+        totalProperties: properties.length,
+        totalBeds: beds,
+        occupiedBeds: occupied,
+        monthlyRevenue: revenue,
+        pendingRequests: pendingCount,
+      });
+    } catch (err) {
+      console.error('Failed to load owner dashboard', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  React.useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const handleUpdateStatus = async (id: string, newStatus: 'Approved' | 'Rejected') => {
+    try {
+      await apiClient.patch(`/client/bookings/${id}/status?status=${newStatus}`);
+      toast.success(`Booking ${newStatus.toLowerCase()} successfully in Supabase.`);
+      loadDashboard();
+    } catch {
+      toast.error('Failed to update booking status.');
+    }
   };
 
+  const occupancyRate = stats.totalBeds > 0 ? Math.round((stats.occupiedBeds / stats.totalBeds) * 100) : 0;
+  const pendingList = requests.filter((r) => r.status === 'Pending');
+
   return (
-    <div className="space-y-8">
-      {/* Top Banner */}
+    <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Owner Operations Dashboard</h1>
+          <h1 className="text-2xl font-bold text-slate-800">
+            Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'} 👋
+          </h1>
           <p className="text-slate-500 mt-1">
-            Real-time management for your rental inventory, bookings, and cash rent ledger.
+            Real-time portfolio management and tenant activity connected to Supabase.
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex items-center gap-3">
           <Link to="/portal/owner/properties/new">
             <Button variant="primary" size="md">
-              <PlusCircle className="h-4 w-4" /> Add New Property
-            </Button>
-          </Link>
-          <Link to="/portal/owner/invoices">
-            <Button variant="outline" size="md">
-              <CreditCard className="h-4 w-4" /> Verify Cash Rent
+              <PlusCircle className="h-4 w-4" /> Add Property
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {[
-          { label: 'Active Properties', value: '4', sub: '2 Hostels, 2 Messes', icon: Building2, color: 'bg-teal-50 text-teal-600' },
-          { label: 'Total Occupancy', value: '88%', sub: '44 of 50 Seats Occupied', icon: BedDouble, color: 'bg-indigo-50 text-indigo-600' },
-          { label: 'Monthly Rent Collected', value: '৳286,000', sub: '92% collection rate', icon: CreditCard, color: 'bg-emerald-50 text-emerald-600' },
-          { label: 'Pending Approvals', value: '2', sub: 'Action required', icon: Clock, color: 'bg-amber-50 text-amber-600' },
-        ].map((kpi) => (
-          <Card key={kpi.label}>
-            <CardBody className="flex items-start justify-between">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card>
+          <CardBody className="p-5">
+            <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">{kpi.label}</p>
-                <p className="text-2xl font-extrabold text-slate-800 mt-1">{kpi.value}</p>
-                <p className="text-xs text-slate-500 mt-1">{kpi.sub}</p>
-              </div>
-              <div className={`flex h-11 w-11 items-center justify-center rounded-xl shrink-0 ${kpi.color}`}>
-                <kpi.icon className="h-6 w-6" />
-              </div>
-            </CardBody>
-          </Card>
-        ))}
-      </div>
-
-      {/* Occupancy Status Bar */}
-      <Card>
-        <CardBody className="py-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-3">
-            <div>
-              <h3 className="font-bold text-slate-800 text-sm">Overall Portfolio Occupancy</h3>
-              <p className="text-xs text-slate-500">44 occupied seats · 6 available seats across 4 properties</p>
-            </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Optimal (88%)
-            </span>
-          </div>
-          <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden flex">
-            <div className="bg-teal-600 h-full rounded-full transition-all duration-500" style={{ width: '88%' }} />
-          </div>
-        </CardBody>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Booking Requests Queue */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-800 text-lg">Booking Requests Queue</h2>
-            <Link to="/portal/owner/bookings" className="text-xs font-medium text-teal-600 hover:underline flex items-center gap-1">
-              View all requests <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          <Card>
-            <div className="divide-y divide-slate-100">
-              {requests.map((req) => (
-                <div key={req.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-semibold text-slate-800 text-sm">{req.applicantName}</h4>
-                      <Badge variant={req.status === 'Approved' ? 'success' : req.status === 'Pending' ? 'warning' : 'danger'}>
-                        {req.status}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1 font-medium">{req.propertyTitle}</p>
-                    <p className="text-xs text-teal-700 mt-0.5">{req.unit} · Move-in: {req.moveInDate}</p>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="text-right sm:mr-2">
-                      <p className="text-xs text-slate-400">Advance Deposit</p>
-                      <p className="font-bold text-slate-800 text-sm">৳{req.depositAmount.toLocaleString()}</p>
-                    </div>
-                    {req.status === 'Pending' && (
-                      <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          onClick={() => handleAction(req.id, 'Approved')}
-                        >
-                          <CheckCircle className="h-3.5 w-3.5" /> Approve
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleAction(req.id, 'Rejected')}
-                          className="text-rose-600 hover:bg-rose-50"
-                        >
-                          <XCircle className="h-3.5 w-3.5" /> Reject
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-
-        {/* Quick Maintenance & Tenant Action */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-800 text-lg">Active Maintenance</h2>
-            <Link to="/portal/owner/complaints" className="text-xs font-medium text-teal-600 hover:underline">
-              View all
-            </Link>
-          </div>
-
-          <Card>
-            <CardBody className="space-y-4">
-              {[
-                { title: 'Bathroom tap leaking', property: 'Dhanmondi Hostel', room: 'Room 204', priority: 'Medium' },
-                { title: 'Common WiFi router restart needed', property: 'Mirpur Mess', room: 'Floor 2', priority: 'High' },
-              ].map((item, i) => (
-                <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <Wrench className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-slate-800 truncate">{item.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">{item.property} · {item.room}</p>
-                  </div>
-                  <span className="text-xs font-medium text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                    {item.priority}
-                  </span>
-                </div>
-              ))}
-              <Link to="/portal/owner/complaints" className="block text-center text-xs font-medium text-teal-600 hover:underline pt-2">
-                Manage all repair requests →
-              </Link>
-            </CardBody>
-          </Card>
-
-          {/* SaaS Plan Badge */}
-          <Card className="bg-gradient-to-br from-slate-900 to-slate-800 text-white">
-            <CardBody>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono uppercase text-teal-400">SaaS Plan</span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">
-                  PRO TIER
+                <p className="text-xs text-slate-400 font-medium">Properties Listed</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">{stats.totalProperties}</p>
+                <span className="text-xs text-emerald-600 font-medium flex items-center gap-0.5 mt-1">
+                  All Active
                 </span>
               </div>
-              <p className="font-bold text-base mt-2">Professional Landlord</p>
-              <p className="text-xs text-slate-300 mt-1">4 of 10 Property listings used</p>
-              <div className="mt-4 pt-3 border-t border-slate-700/60 flex items-center justify-between text-xs">
-                <span className="text-slate-400">Next renewal: Nov 15</span>
-                <span className="text-teal-400 font-medium">Auto-renew</span>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
+                <Building2 className="h-6 w-6" />
               </div>
-            </CardBody>
-          </Card>
-        </div>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-400 font-medium">Bed Occupancy</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">{occupancyRate}%</p>
+                <span className="text-xs text-slate-500 font-medium mt-1 block">
+                  {stats.occupiedBeds} / {stats.totalBeds} beds
+                </span>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
+                <BedDouble className="h-6 w-6" />
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-400 font-medium">Estimated Revenue</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">৳{(stats.monthlyRevenue / 1000).toFixed(0)}k</p>
+                <span className="text-xs text-emerald-600 font-medium flex items-center gap-0.5 mt-1">
+                  Active Leases
+                </span>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                <CreditCard className="h-6 w-6" />
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-400 font-medium">Pending Requests</p>
+                <p className="text-2xl font-bold text-slate-800 mt-1">{stats.pendingRequests}</p>
+                <span className="text-xs text-amber-600 font-medium mt-1 block">
+                  Action Required
+                </span>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                <Clock className="h-6 w-6" />
+              </div>
+            </div>
+          </CardBody>
+        </Card>
       </div>
+
+      {/* Pending Applications Section */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-800">Pending Booking Applications</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Students and tenants waiting for your approval to pay deposit.
+              </p>
+            </div>
+            <Link to="/portal/owner/bookings" className="text-xs font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1">
+              View All ({requests.length}) <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </CardHeader>
+        <CardBody className="p-0">
+          {loading ? (
+            <div className="flex items-center justify-center py-10">
+              <Loader2 className="h-6 w-6 text-teal-600 animate-spin mr-2" />
+              <span className="text-sm text-slate-500">Checking pending requests...</span>
+            </div>
+          ) : pendingList.length === 0 ? (
+            <div className="py-12 text-center text-slate-400 text-sm">
+              <CheckCircle className="h-8 w-8 mx-auto mb-2 text-emerald-500" />
+              No pending applications! All incoming requests have been processed.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {pendingList.map((req) => (
+                <div key={req.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 transition-colors">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-800 text-sm">{req.applicantName}</span>
+                      <Badge variant="warning">Pending</Badge>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {req.propertyTitle} · <span className="font-medium text-teal-700">{req.unit}</span>
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Move-in: {req.moveInDate} · Advance Deposit: ৳{req.depositAmount.toLocaleString()}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700"
+                      onClick={() => handleUpdateStatus(req.id, 'Approved')}
+                    >
+                      <CheckCircle className="h-4 w-4" /> Approve
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-rose-600 hover:bg-rose-50"
+                      onClick={() => handleUpdateStatus(req.id, 'Rejected')}
+                    >
+                      <XCircle className="h-4 w-4" /> Reject
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 };
-

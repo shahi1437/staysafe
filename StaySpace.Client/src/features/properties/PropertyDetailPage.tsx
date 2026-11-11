@@ -11,6 +11,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { useAuthStore } from '../../store/authStore';
+import apiClient from '../../lib/apiClient';
+import toast from 'react-hot-toast';
 import type { Seat } from '../../types/property.types';
 
 const AMENITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -35,10 +37,13 @@ const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0
 export const PropertyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const [selectedSeat, setSelectedSeat] = React.useState<Seat | null>(null);
   const [bookingOpen, setBookingOpen] = React.useState(false);
   const [activeImage, setActiveImage] = React.useState(0);
+  const [moveInDate, setMoveInDate] = React.useState('2026-12-01');
+  const [notes, setNotes] = React.useState('');
+  const [submittingBooking, setSubmittingBooking] = React.useState(false);
 
   const { data: property, isLoading } = useQuery({
     queryKey: ['property', id],
@@ -50,6 +55,31 @@ export const PropertyDetailPage: React.FC = () => {
     if (!isAuthenticated) { navigate('/login'); return; }
     if (seat) setSelectedSeat(seat);
     setBookingOpen(true);
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!user?.id) {
+      navigate('/login');
+      return;
+    }
+    if (!property) return;
+    try {
+      setSubmittingBooking(true);
+      await apiClient.post(`/client/bookings?seekerId=${user.id}`, {
+        propertyId: property.id,
+        roomId: selectedSeat ? undefined : property.rooms?.[0]?.id,
+        seatId: selectedSeat?.id,
+        moveInDate: new Date(moveInDate).toISOString(),
+        notes: notes || 'Student accommodation booking application via StaySpace.',
+      });
+      toast.success('Booking application submitted and saved to Supabase!');
+      setBookingOpen(false);
+      navigate('/portal/tenant/bookings');
+    } catch (err) {
+      toast.error('Failed to submit booking application.');
+    } finally {
+      setSubmittingBooking(false);
+    }
   };
 
   if (isLoading) {
@@ -271,17 +301,33 @@ export const PropertyDetailPage: React.FC = () => {
           </div>
           <div>
             <label className="text-sm font-medium text-slate-700 block mb-1.5">Preferred Move-in Date</label>
-            <input type="date" className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            <input
+              type="date"
+              value={moveInDate}
+              onChange={(e) => setMoveInDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            />
           </div>
           <div>
             <label className="text-sm font-medium text-slate-700 block mb-1.5">Message to Owner (Optional)</label>
-            <textarea rows={3} className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none" placeholder="Introduce yourself..." />
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
+              placeholder="Introduce yourself, student ID, university name..."
+            />
           </div>
           <div className="rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-700">
             A booking fee / advance deposit will be confirmed after the owner approves your request.
           </div>
-          <Button className="w-full" size="lg">
-            Submit Booking Request
+          <Button
+            className="w-full"
+            size="lg"
+            disabled={submittingBooking}
+            onClick={handleConfirmBooking}
+          >
+            {submittingBooking ? 'Submitting to Supabase...' : 'Submit Booking Request'}
           </Button>
         </div>
       </Modal>

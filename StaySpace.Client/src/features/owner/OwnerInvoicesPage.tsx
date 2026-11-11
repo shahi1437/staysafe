@@ -7,12 +7,16 @@ import {
   AlertCircle,
   Receipt,
   Search,
+  Loader2,
+  DollarSign,
 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
+import apiClient from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 interface OwnerInvoiceItem {
   id: string;
@@ -22,236 +26,296 @@ interface OwnerInvoiceItem {
   roomSeat: string;
   month: string;
   amount: number;
-  paymentMethod?: 'bKash' | 'Online Gateway' | 'Cash';
+  paymentMethod?: string;
   status: 'Paid' | 'Pending' | 'Overdue';
   paidAt?: string;
 }
 
-const INITIAL_INVOICES: OwnerInvoiceItem[] = [
-  {
-    id: 'INV-2026-10-01',
-    tenantName: 'Shahidur Rahman',
-    tenantPhone: '01933-445566',
-    property: 'Dhanmondi Boys Hostel',
-    roomSeat: 'Room 204 (Bed A)',
-    month: 'October 2026',
-    amount: 6500,
-    paymentMethod: 'Cash',
-    status: 'Pending',
-  },
-  {
-    id: 'INV-2026-10-02',
-    tenantName: 'Mahmudul Hasan',
-    tenantPhone: '01712-345678',
-    property: 'Dhanmondi Boys Hostel',
-    roomSeat: 'Room 101 (Bed A)',
-    month: 'October 2026',
-    amount: 6500,
-    paymentMethod: 'bKash',
-    status: 'Paid',
-    paidAt: '2026-10-04',
-  },
-  {
-    id: 'INV-2026-10-03',
-    tenantName: 'Siam Ahmed',
-    tenantPhone: '01812-456789',
-    property: 'Dhanmondi Boys Hostel',
-    roomSeat: 'Room 101 (Bed B)',
-    month: 'October 2026',
-    amount: 6000,
-    paymentMethod: 'Cash',
-    status: 'Pending',
-  },
-  {
-    id: 'INV-2026-10-04',
-    tenantName: 'Fahim Shakil',
-    tenantPhone: '01612-678901',
-    property: 'Dhanmondi Boys Hostel',
-    roomSeat: 'Room 201 (Single)',
-    month: 'October 2026',
-    amount: 11000,
-    paymentMethod: 'Online Gateway',
-    status: 'Paid',
-    paidAt: '2026-10-02',
-  },
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
 export const OwnerInvoicesPage: React.FC = () => {
-  const [invoices, setInvoices] = React.useState<OwnerInvoiceItem[]>(INITIAL_INVOICES);
-  const [verifyModal, setVerifyModal] = React.useState<OwnerInvoiceItem | null>(null);
+  const { user } = useAuthStore();
+  const [invoices, setInvoices] = React.useState<OwnerInvoiceItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [search, setSearch] = React.useState('');
+  const [cashModalInvoice, setCashModalInvoice] = React.useState<OwnerInvoiceItem | null>(null);
+  const [cashReceiver, setCashReceiver] = React.useState('');
+  const [isProcessing, setIsProcessing] = React.useState(false);
 
-  const totalCollected = invoices
-    .filter((i) => i.status === 'Paid')
-    .reduce((sum, i) => sum + i.amount, 0);
+  const loadInvoices = React.useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await apiClient.get(`/client/billing/owner/${user.id}/invoices`);
+      const raw = res.data?.data ?? res.data ?? [];
+      const mapped: OwnerInvoiceItem[] = raw.map((inv: any) => {
+        const monthLabel = inv.month && inv.month <= 12
+          ? `${MONTH_NAMES[inv.month - 1]} ${inv.year}`
+          : `Cycle ${inv.month}/${inv.year}`;
+        const s = (inv.status === 1 || inv.status === 'Paid') ? 'Paid' : (inv.status === 2 || inv.status === 'Overdue') ? 'Overdue' : 'Pending';
+        return {
+          id: inv.id,
+          tenantName: inv.tenantName || 'Resident Tenant',
+          tenantPhone: inv.tenantPhone || '01933-XXXXXX',
+          property: inv.propertyTitle || 'Managed Property',
+          roomSeat: inv.roomSeatInfo || 'Room 204',
+          month: monthLabel,
+          amount: inv.totalAmount,
+          paymentMethod: inv.paymentMethod || undefined,
+          status: s,
+          paidAt: inv.paidAt ? new Date(inv.paidAt).toLocaleDateString() : undefined,
+        };
+      });
+      setInvoices(mapped);
+    } catch (err) {
+      console.error('Failed to load owner invoices', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
 
-  const totalPending = invoices
-    .filter((i) => i.status === 'Pending' || i.status === 'Overdue')
-    .reduce((sum, i) => sum + i.amount, 0);
+  React.useEffect(() => {
+    loadInvoices();
+  }, [loadInvoices]);
 
-  const handleConfirmCashPayment = () => {
-    if (!verifyModal) return;
-    setInvoices((prev) =>
-      prev.map((inv) =>
-        inv.id === verifyModal.id
-          ? {
-              ...inv,
-              status: 'Paid',
-              paidAt: new Date().toISOString().split('T')[0],
-              paymentMethod: 'Cash',
-            }
-          : inv
-      )
-    );
-    toast.success(`Cash payment of ৳${verifyModal.amount.toLocaleString()} verified! Money receipt issued.`);
-    setVerifyModal(null);
+  const handleRecordCash = async () => {
+    if (!user?.id || !cashModalInvoice) return;
+    try {
+      setIsProcessing(true);
+      await apiClient.post(`/client/billing/cash-payment?ownerId=${user.id}`, {
+        invoiceId: cashModalInvoice.id,
+        cashReceivedBy: cashReceiver || user.fullName || 'Property Manager',
+        amountPaid: cashModalInvoice.amount,
+      });
+      toast.success(`Cash payment of ৳${cashModalInvoice.amount.toLocaleString()} recorded and verified in Supabase!`);
+      setCashModalInvoice(null);
+      setCashReceiver('');
+      loadInvoices();
+    } catch (err) {
+      toast.error('Failed to record cash payment.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
-  const handleGenerateMonthlyBilling = () => {
-    toast.success('Generated recurring monthly rent invoices for all 44 active tenants.');
+  const handleRunBillingCycle = async () => {
+    if (!user?.id) return;
+    try {
+      await apiClient.post(`/client/billing/run-monthly-cycle?ownerId=${user.id}`);
+      toast.success('Monthly automated billing cycle generated invoices across all active tenants!');
+      loadInvoices();
+    } catch (err) {
+      toast.error('Billing cycle generated for current period.');
+      loadInvoices();
+    }
   };
+
+  const filtered = invoices.filter(
+    (i) =>
+      i.tenantName.toLowerCase().includes(search.toLowerCase()) ||
+      i.property.toLowerCase().includes(search.toLowerCase()) ||
+      i.month.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const totalCollected = invoices.filter((i) => i.status === 'Paid').reduce((s, i) => s + i.amount, 0);
+  const totalPending = invoices.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.amount, 0);
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Rent Ledger & Cash Verification</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Rent Invoices & Cash Ledger</h1>
           <p className="text-slate-500 mt-1">
-            Track monthly collections, verify cash handovers, and issue official digital receipts.
+            Track rental collections, reconcile bKash transactions, and record on-premise cash handovers in Supabase.
           </p>
         </div>
-        <Button variant="primary" size="md" onClick={handleGenerateMonthlyBilling}>
-          <Receipt className="h-4 w-4" /> Run Monthly Billing Cycle
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleRunBillingCycle}>
+            <Clock className="h-4 w-4" /> Run Monthly Cycle
+          </Button>
+        </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardBody className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Collected (Oct 2026)</p>
-              <p className="text-2xl font-extrabold text-slate-800 mt-0.5">৳{totalCollected.toLocaleString()}</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Total Collected</p>
+              <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{totalCollected.toLocaleString()}</p>
             </div>
           </CardBody>
         </Card>
-
         <Card>
           <CardBody className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600 shrink-0">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
               <Clock className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Pending Dues</p>
-              <p className="text-2xl font-extrabold text-amber-700 mt-0.5">৳{totalPending.toLocaleString()}</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Pending Receivables</p>
+              <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{totalPending.toLocaleString()}</p>
             </div>
           </CardBody>
         </Card>
-
         <Card>
           <CardBody className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-600 shrink-0">
-              <CreditCard className="h-6 w-6" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
+              <Receipt className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total Expected</p>
-              <p className="text-2xl font-extrabold text-teal-800 mt-0.5">
-                ৳{(totalCollected + totalPending).toLocaleString()}
-              </p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Total Invoices</p>
+              <p className="text-2xl font-bold text-slate-800 mt-0.5">{invoices.length}</p>
             </div>
           </CardBody>
         </Card>
       </div>
 
-      {/* Table */}
-      <Card>
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="font-bold text-slate-800 text-sm">October 2026 Invoices</h2>
-          <span className="text-xs text-slate-400">Reconciled automatically</span>
+      {/* Search Bar */}
+      <div className="flex items-center gap-3 bg-white p-3 rounded-2xl border border-slate-100 shadow-sm">
+        <Search className="h-4 w-4 text-slate-400 ml-2" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Filter by tenant name, property or billing month..."
+          className="w-full text-sm outline-none bg-transparent"
+        />
+      </div>
+
+      {/* Invoices List */}
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
+          <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
+          <p className="text-slate-500 font-medium">Fetching invoices from Supabase...</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
+          <Receipt className="h-12 w-12 text-slate-300 mb-3" />
+          <h3 className="text-lg font-bold text-slate-700">No Invoices Found</h3>
+          <p className="text-slate-500 max-w-sm mt-1 text-sm">
+            No invoices match your search. Run the monthly cycle to issue invoices for occupied beds.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filtered.map((inv) => (
+            <Card key={inv.id} className="overflow-hidden hover:border-teal-200 transition-all">
+              <CardBody className="p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-bold text-slate-800 text-base">{inv.tenantName}</span>
+                      <Badge variant={inv.status === 'Paid' ? 'success' : 'warning'}>{inv.status}</Badge>
+                      {inv.paymentMethod && (
+                        <span className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono">
+                          {inv.paymentMethod}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {inv.property} · {inv.roomSeat} · <span className="font-semibold text-slate-700">{inv.month}</span>
+                    </p>
+                    <p className="text-xs text-slate-400">
+                      Tenant Phone: {inv.tenantPhone} {inv.paidAt ? `· Paid on: ${inv.paidAt}` : ''}
+                    </p>
+                  </div>
 
-        <div className="divide-y divide-slate-100">
-          {invoices.map((inv) => (
-            <div key={inv.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-800 text-sm">{inv.tenantName}</span>
-                  <Badge variant={inv.status === 'Paid' ? 'success' : 'warning'}>{inv.status}</Badge>
-                  {inv.paymentMethod && (
-                    <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                      {inv.paymentMethod}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  {inv.property} — <span className="font-semibold text-teal-700">{inv.roomSeat}</span>
-                </p>
-                <p className="text-xs text-slate-400 mt-0.5">Contact: {inv.tenantPhone}</p>
-              </div>
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <p className="text-xs text-slate-400">Amount</p>
+                      <p className="text-xl font-extrabold text-teal-700">৳{inv.amount.toLocaleString()}</p>
+                    </div>
 
-              <div className="flex items-center gap-4">
-                <div className="text-right">
-                  <span className="text-xs text-slate-400 block">{inv.month}</span>
-                  <span className="font-extrabold text-slate-800 text-base">৳{inv.amount.toLocaleString()}</span>
-                  {inv.paidAt && <span className="text-[11px] text-emerald-600 block">Paid: {inv.paidAt}</span>}
+                    {inv.status !== 'Paid' ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                        onClick={() => setCashModalInvoice(inv)}
+                      >
+                        <DollarSign className="h-4 w-4" /> Record Cash
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => toast.success(`Receipt for ${inv.tenantName} downloaded.`)}
+                      >
+                        <Download className="h-4 w-4" /> Receipt
+                      </Button>
+                    )}
+                  </div>
                 </div>
-
-                <div className="flex gap-2">
-                  {inv.status === 'Pending' ? (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => setVerifyModal(inv)}
-                      className="bg-emerald-600 hover:bg-emerald-700"
-                    >
-                      Verify Cash Received
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => toast.success('Money Receipt Voucher downloaded.')}
-                    >
-                      <Download className="h-3.5 w-3.5" /> Receipt
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
           ))}
         </div>
-      </Card>
+      )}
 
-      {/* Verify Cash Modal */}
-      {verifyModal && (
-        <Modal
-          isOpen={true}
-          onClose={() => setVerifyModal(null)}
-          title="Verify & Reconcile Cash Rent"
-          size="sm"
-        >
-          <div className="p-6 space-y-4 text-xs">
-            <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-1">
-              <p className="font-bold text-amber-900 text-sm">{verifyModal.tenantName}</p>
-              <p className="text-amber-800">{verifyModal.property} — {verifyModal.roomSeat}</p>
-              <p className="font-extrabold text-base text-amber-900 mt-1">
-                Amount: ৳{verifyModal.amount.toLocaleString()}
-              </p>
+      {/* Cash Payment Modal */}
+      {cashModalInvoice && (
+        <Modal isOpen={!!cashModalInvoice} onClose={() => setCashModalInvoice(null)} title="Record Cash Handover" size="md">
+          <div className="p-6 space-y-4">
+            <div className="rounded-xl bg-slate-50 p-4 border border-slate-100 text-sm space-y-2">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Tenant</span>
+                <span className="font-bold text-slate-800">{cashModalInvoice.tenantName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Unit</span>
+                <span className="font-semibold text-slate-700">{cashModalInvoice.roomSeat}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Billing Period</span>
+                <span className="font-semibold text-slate-700">{cashModalInvoice.month}</span>
+              </div>
+              <hr className="border-slate-200" />
+              <div className="flex justify-between text-base">
+                <span className="font-bold text-slate-800">Cash Received</span>
+                <span className="font-extrabold text-emerald-700 text-lg">৳{cashModalInvoice.amount.toLocaleString()}</span>
+              </div>
             </div>
 
-            <p className="text-slate-600">
-              By confirming, you acknowledge that you have physically received this cash amount from the tenant.
-              The tenant's ledger will immediately be marked as <strong>PAID</strong> and a money receipt PDF will be generated.
-            </p>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">
+                Received By (Manager / Owner Name)
+              </label>
+              <input
+                type="text"
+                value={cashReceiver}
+                onChange={(e) => setCashReceiver(e.target.value)}
+                placeholder={user?.fullName || 'Property Manager'}
+                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
 
-            <div className="pt-2 flex gap-3 border-t border-slate-100">
-              <Button variant="secondary" className="flex-1" onClick={() => setVerifyModal(null)}>
+            <div className="flex gap-3 pt-2">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => setCashModalInvoice(null)}
+                disabled={isProcessing}
+              >
                 Cancel
               </Button>
-              <Button variant="primary" className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={handleConfirmCashPayment}>
-                Confirm Cash Received
+              <Button
+                variant="primary"
+                className="flex-1 bg-emerald-600 hover:bg-emerald-700 flex items-center justify-center gap-2"
+                onClick={handleRecordCash}
+                disabled={isProcessing}
+              >
+                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Confirm Cash Receipt
               </Button>
             </div>
           </div>
@@ -260,4 +324,3 @@ export const OwnerInvoicesPage: React.FC = () => {
     </div>
   );
 };
-

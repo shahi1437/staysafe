@@ -13,7 +13,7 @@ interface TableProps<T> {
   emptyMessage?: string
 }
 
-export function Table<T extends Record<string, unknown>>({
+export function Table<T extends object>({
   columns,
   data,
   loading = false,
@@ -61,7 +61,7 @@ export function Table<T extends Record<string, unknown>>({
               >
                 {columns.map((col) => (
                   <td key={col.key} className="px-4 py-3 text-sm text-slate-700 whitespace-nowrap">
-                    {col.render ? col.render(row) : String(row[col.key] ?? '')}
+                    {col.render ? col.render(row) : String((row as any)[col.key] ?? '')}
                   </td>
                 ))}
               </tr>

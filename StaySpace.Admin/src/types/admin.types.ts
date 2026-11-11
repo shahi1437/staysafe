@@ -7,6 +7,7 @@ export interface AdminUser {
 
 export interface OwnerKycRecord {
   id: string
+  ownerId?: string
   ownerName: string
   email: string
   phone: string

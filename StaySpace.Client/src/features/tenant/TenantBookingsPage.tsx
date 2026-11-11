@@ -1,11 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarCheck, MapPin, BedDouble, ArrowRight, XCircle, CreditCard, Download } from 'lucide-react';
+import { CalendarCheck, MapPin, BedDouble, ArrowRight, XCircle, CreditCard, Download, Loader2 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import toast from 'react-hot-toast';
 import type { BookingStatus } from '../../types/property.types';
+import apiClient from '../../lib/apiClient';
+import { useAuthStore } from '../../store/authStore';
 
 interface BookingItem {
   id: string;
@@ -21,48 +23,6 @@ interface BookingItem {
   createdAt: string;
 }
 
-const MOCK_BOOKINGS: BookingItem[] = [
-  {
-    id: 'BK-1084',
-    propertyTitle: 'Dhanmondi Boys Hostel & Mess',
-    propertyArea: 'Road 8, Dhanmondi, Dhaka',
-    propertyCoverUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
-    roomNumber: '204',
-    seatLabel: 'Bed B',
-    moveInDate: '2026-01-01',
-    status: 'CheckedIn',
-    bookingFee: 2000,
-    monthlyRent: 6500,
-    createdAt: '2025-12-24',
-  },
-  {
-    id: 'BK-1099',
-    propertyTitle: 'Bashundhara Student Residence',
-    propertyArea: 'Block C, Bashundhara R/A, Dhaka',
-    propertyCoverUrl: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=500&q=70',
-    roomNumber: '301',
-    seatLabel: 'Corner Bed',
-    moveInDate: '2026-11-15',
-    status: 'Pending',
-    bookingFee: 1500,
-    monthlyRent: 7200,
-    createdAt: '2026-10-27',
-  },
-  {
-    id: 'BK-0942',
-    propertyTitle: 'Mirpur Executive Bachelor Mess',
-    propertyArea: 'Section 2, Mirpur, Dhaka',
-    propertyCoverUrl: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=500&q=70',
-    roomNumber: '102',
-    seatLabel: 'Single Room',
-    moveInDate: '2025-08-01',
-    status: 'Cancelled',
-    bookingFee: 1000,
-    monthlyRent: 8500,
-    createdAt: '2025-07-20',
-  },
-];
-
 const statusVariant: Record<BookingStatus, 'success' | 'warning' | 'info' | 'danger' | 'neutral'> = {
   CheckedIn: 'success',
   Approved: 'info',
@@ -72,13 +32,52 @@ const statusVariant: Record<BookingStatus, 'success' | 'warning' | 'info' | 'dan
 };
 
 export const TenantBookingsPage: React.FC = () => {
-  const [bookings, setBookings] = React.useState(MOCK_BOOKINGS);
+  const { user } = useAuthStore();
+  const [bookings, setBookings] = React.useState<BookingItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
 
-  const handleCancel = (id: string) => {
-    setBookings((prev) =>
-      prev.map((b) => (b.id === id ? { ...b, status: 'Cancelled' as BookingStatus } : b))
-    );
-    toast.success('Booking request cancelled.');
+  const fetchBookings = React.useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await apiClient.get(`/client/bookings/tenant/${user.id}`);
+      const rawList = res.data?.data ?? res.data ?? [];
+      const mapped: BookingItem[] = rawList.map((b: any) => ({
+        id: b.id,
+        propertyTitle: b.propertyTitle || 'StaySpace Residence',
+        propertyArea: b.propertyArea || 'Dhaka',
+        propertyCoverUrl: b.coverImageUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
+        roomNumber: b.roomNumber || 'N/A',
+        seatLabel: b.seatLabel || 'Whole Unit',
+        moveInDate: b.moveInDate ? new Date(b.moveInDate).toLocaleDateString() : 'Immediate',
+        status: (b.status || 'Pending') as BookingStatus,
+        bookingFee: b.bookingFee || 0,
+        monthlyRent: b.monthlyRent || 0,
+        createdAt: b.createdAt ? new Date(b.createdAt).toLocaleDateString() : new Date().toLocaleDateString(),
+      }));
+      setBookings(mapped);
+    } catch (err) {
+      console.error('Failed to load bookings from API', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  React.useEffect(() => {
+    fetchBookings();
+  }, [fetchBookings]);
+
+  const handleCancel = async (id: string) => {
+    try {
+      await apiClient.patch(`/client/bookings/${id}/status?status=Cancelled`);
+      toast.success('Booking request cancelled.');
+      fetchBookings();
+    } catch {
+      toast.error('Failed to cancel booking.');
+    }
   };
 
   return (
@@ -98,8 +97,25 @@ export const TenantBookingsPage: React.FC = () => {
       </div>
 
       {/* Bookings List */}
-      <div className="space-y-4">
-        {bookings.map((b) => (
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
+          <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
+          <p className="text-slate-500 font-medium">Loading your bookings...</p>
+        </div>
+      ) : bookings.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
+          <CalendarCheck className="h-12 w-12 text-slate-300 mb-3" />
+          <h3 className="text-lg font-bold text-slate-700">No Booking Requests Found</h3>
+          <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
+            You haven't submitted any booking requests yet. Browse verified student hostels, rooms, and flats in Dhaka.
+          </p>
+          <Link to="/search">
+            <Button variant="primary">Browse Accommodations</Button>
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {bookings.map((b) => (
           <Card key={b.id} className="overflow-hidden hover:border-teal-200 transition-all">
             <div className="flex flex-col md:flex-row">
               {/* Thumbnail */}
@@ -193,7 +209,8 @@ export const TenantBookingsPage: React.FC = () => {
             </div>
           </Card>
         ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 };
