@@ -160,6 +160,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/", () => Results.Redirect("/swagger"));
 
 // 8. Auto-migrate schema & seed demo data on initial run
 using (var scope = app.Services.CreateScope())
