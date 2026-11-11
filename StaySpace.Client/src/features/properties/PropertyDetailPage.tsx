@@ -147,17 +147,20 @@ export const PropertyDetailPage: React.FC = () => {
           <div>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="flex gap-2 mb-2">
+                <div className="flex flex-wrap gap-2 mb-2">
                   <Badge variant="teal">{property.propertyType}</Badge>
+                  <span className="rounded-full bg-slate-900/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
+                    {property.city}
+                  </span>
                   <Badge variant={property.genderTarget === 'Female' ? 'danger' : property.genderTarget === 'Male' ? 'info' : 'neutral'}>
                     {property.genderTarget}
                   </Badge>
                   {property.isVerified && <Badge variant="success"><CheckCircle2 className="h-3 w-3" /> Verified</Badge>}
                 </div>
                 <h1 className="text-2xl font-bold text-slate-800">{property.title}</h1>
-                <div className="mt-2 flex items-center gap-1 text-slate-500 text-sm">
-                  <MapPin className="h-4 w-4" />
-                  {property.address}, {property.area}, {property.city}
+                <div className="mt-2 flex items-center gap-1.5 text-slate-600 text-sm font-medium">
+                  <MapPin className="h-4 w-4 text-teal-600 shrink-0" />
+                  <span>{property.address}, {property.area}, {property.city}</span>
                 </div>
               </div>
               <div className="flex gap-2">

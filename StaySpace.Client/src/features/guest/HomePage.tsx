@@ -12,8 +12,17 @@ import {
   BedDouble,
 } from 'lucide-react';
 import { useSearchStore } from '../../store/searchStore';
+import { TOP_CAMPUS_HUBS } from '../../data/bangladeshLocations';
 
-const FEATURED_AREAS = ['Dhanmondi', 'Mirpur', 'Uttara', 'Bashundhara', 'Farmgate', 'Mohammadpur'];
+const FEATURED_AREAS = [
+  'Dhaka',
+  'Chattogram',
+  'Rajshahi (RU)',
+  'Savar / DIU Ashulia',
+  'Sylhet (SUST)',
+  'Khulna (KUET)',
+  'Mymensingh (BAU)',
+];
 
 const PROPERTY_TYPES = [
   { label: 'Hostels', icon: Building2, count: '240+', color: 'bg-teal-50 text-teal-700' },
@@ -23,9 +32,9 @@ const PROPERTY_TYPES = [
 ];
 
 const TESTIMONIALS = [
-  { name: 'Raihan Ahmed', area: 'Mirpur', text: 'Found my hostel room in 10 minutes. The live seat availability is exactly what I needed as a student.', rating: 5 },
-  { name: 'Nusrat Jahan', area: 'Dhanmondi', text: 'As a property owner, managing rent collection online has saved me so much time. The dashboard is fantastic!', rating: 5 },
-  { name: 'Tanvir Hossain', area: 'Uttara', text: 'The digital rental agreement feature is brilliant. No more paper hassle!', rating: 5 },
+  { name: 'Raihan Ahmed', area: 'Ashulia (DIU)', text: 'Found my hostel seat beside Daffodil Smart City in 10 minutes. The live seat availability is exactly what I needed as a student.', rating: 5 },
+  { name: 'Nusrat Jahan', area: 'Nasirabad (Chattogram)', text: 'As a university student living in Chattogram, booking a verified hostel room online has eliminated all house-hunting hassles.', rating: 5 },
+  { name: 'Tanvir Hossain', area: 'Binodpur (Rajshahi)', text: 'The digital rental agreement and bKash rent payment features are brilliant. Perfect for university students!', rating: 5 },
 ];
 
 export const HomePage: React.FC = () => {
@@ -50,15 +59,14 @@ export const HomePage: React.FC = () => {
         <div className="relative mx-auto max-w-4xl px-6 text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-4 py-1.5 text-sm text-teal-300">
             <Shield className="h-3.5 w-3.5" />
-            Verified Properties Across Dhaka
+            Verified Student & Bachelor Living Across Bangladesh 🇧🇩
           </div>
           <h1 className="text-4xl font-extrabold leading-tight text-white sm:text-5xl lg:text-6xl">
             Find Your Perfect{' '}
-            <span className="text-teal-400">Space in Dhaka</span>
+            <span className="text-teal-400">Space Across Bangladesh</span>
           </h1>
           <p className="mt-5 text-lg text-slate-300 max-w-2xl mx-auto">
-            Search hostels, messes, flats, single rooms, and individual seats — with real-time availability,
-            online rent payments, and verified landlords.
+            Search student hostels, bachelor messes, family flats, and individual seats across all 8 divisions and 64 districts — with real-time seat tracking and verified landlords.
           </p>
 
           {/* Search bar */}
@@ -71,7 +79,7 @@ export const HomePage: React.FC = () => {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Area, property name, or location..."
+                placeholder="Search by university, city, or area (e.g. DIU Smart City, Rajshahi, Dhanmondi, CU)..."
                 className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
             </div>
@@ -170,6 +178,55 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* ─── Major Campus & Student Hubs ─── */}
+      <section className="py-16 bg-white border-b border-slate-100">
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
+            <div>
+              <span className="text-xs font-bold text-teal-600 uppercase tracking-widest bg-teal-50 px-3 py-1 rounded-full">
+                Nationwide Coverage
+              </span>
+              <h2 className="text-3xl font-bold text-slate-800 mt-2">Explore Major Campus Hubs in Bangladesh</h2>
+              <p className="mt-1 text-slate-500 text-sm">
+                Student hostels and bachelor mess accommodations around top universities across all 8 divisions.
+              </p>
+            </div>
+            <Link to="/search" className="text-sm font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1">
+              Browse All Regions <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {TOP_CAMPUS_HUBS.map((hub) => (
+              <div
+                key={hub.label}
+                onClick={() => {
+                  setFilter({ query: hub.city });
+                  navigate('/search');
+                }}
+                className="group cursor-pointer rounded-2xl border border-slate-100 bg-slate-50/60 p-5 hover:border-teal-300 hover:bg-teal-50/30 hover:shadow-md transition-all"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-semibold text-teal-700 bg-white border border-teal-100 px-2.5 py-0.5 rounded-md">
+                    {hub.division} Division
+                  </span>
+                  <MapPin className="h-4 w-4 text-teal-600 group-hover:scale-110 transition-transform" />
+                </div>
+                <h3 className="font-bold text-slate-800 text-sm group-hover:text-teal-700 transition-colors">
+                  {hub.label}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Location: <span className="font-medium text-slate-700">{hub.city}</span>
+                </p>
+                <div className="mt-3 flex items-center text-xs font-semibold text-teal-600 group-hover:translate-x-1 transition-transform">
+                  View Accommodations →
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ─── Testimonials ─── */}
       <section className="py-16 bg-gradient-to-br from-teal-50 to-slate-50">
         <div className="mx-auto max-w-7xl px-6">
@@ -191,7 +248,7 @@ export const HomePage: React.FC = () => {
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-slate-800">{t.name}</p>
-                    <p className="text-xs text-slate-400">{t.area}, Dhaka</p>
+                    <p className="text-xs text-slate-400">{t.area}</p>
                   </div>
                 </div>
               </div>

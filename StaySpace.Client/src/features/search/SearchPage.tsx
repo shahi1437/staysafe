@@ -12,6 +12,7 @@ import {
 import { useSearchStore } from '../../store/searchStore';
 import { usePropertySearch } from './hooks/usePropertySearch';
 import { Badge } from '../../components/ui/Badge';
+import { BANGLADESH_DIVISIONS, ALL_DIVISIONS, TOP_CAMPUS_HUBS } from '../../data/bangladeshLocations';
 import type { PropertySearchResult, PropertyType, RentalTarget, GenderTarget } from '../../types/property.types';
 
 const PROPERTY_TYPES: { value: PropertyType; label: string }[] = [
@@ -55,6 +56,9 @@ const PropertyCard: React.FC<{ property: PropertySearchResult }> = ({ property }
         />
         <div className="absolute top-3 left-3 flex gap-2">
           <Badge variant="teal">{property.propertyType}</Badge>
+          <span className="rounded-full bg-slate-900/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
+            {property.city}
+          </span>
           <Badge variant={property.genderTarget === 'Female' ? 'danger' : property.genderTarget === 'Male' ? 'info' : 'neutral'}>
             {property.genderTarget}
           </Badge>
@@ -105,10 +109,21 @@ export const SearchPage: React.FC = () => {
   const { data, isLoading, isFetching } = usePropertySearch();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [searchInput, setSearchInput] = React.useState(filter.query ?? '');
+  const [selectedDivision, setSelectedDivision] = React.useState<string>('All');
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setFilter({ query: searchInput });
+    setFilter({ query: searchInput, pageNumber: 1 });
+  };
+
+  const handleQuickRegion = (region: string) => {
+    if (region === 'All') {
+      setSearchInput('');
+      setFilter({ query: undefined, pageNumber: 1 });
+    } else {
+      setSearchInput(region);
+      setFilter({ query: region, pageNumber: 1 });
+    }
   };
 
   const toggleAmenity = (a: string) => {
@@ -118,16 +133,23 @@ export const SearchPage: React.FC = () => {
     });
   };
 
+  const currentDistricts = React.useMemo(() => {
+    if (selectedDivision === 'All') {
+      return BANGLADESH_DIVISIONS.flatMap((d) => d.districts);
+    }
+    return BANGLADESH_DIVISIONS.find((d) => d.division === selectedDivision)?.districts ?? [];
+  }, [selectedDivision]);
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
       {/* Top search bar */}
-      <div className="mb-6 flex gap-3">
+      <div className="mb-3 flex gap-3">
         <form onSubmit={handleSearch} className="flex flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
           <Search className="h-5 w-5 shrink-0 text-slate-400" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by area, property name..."
+            placeholder="Search by campus, city, area (e.g. DIU Smart City, Rajshahi, Dhanmondi, CU, SUST)..."
             className="flex-1 bg-transparent text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
           />
           {searchInput && (
@@ -146,6 +168,29 @@ export const SearchPage: React.FC = () => {
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600 text-xs text-white">!</span>
           )}
         </button>
+      </div>
+
+      {/* Regional Quick Filter Pills */}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1">
+          <MapPin className="h-3.5 w-3.5 text-teal-600" /> Hubs:
+        </span>
+        {['All', 'Dhaka', 'Chattogram', 'Rajshahi', 'Savar / Ashulia', 'Sylhet', 'Khulna', 'Mymensingh'].map((r) => {
+          const isActive = (r === 'All' && !searchInput) || searchInput === r;
+          return (
+            <button
+              key={r}
+              onClick={() => handleQuickRegion(r)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                isActive
+                  ? 'bg-teal-600 text-white shadow-xs'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-700'
+              }`}
+            >
+              {r}
+            </button>
+          );
+        })}
       </div>
 
       {/* Results header */}
@@ -238,7 +283,64 @@ export const SearchPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="flex-1 px-6 py-6 space-y-8">
+            <div className="flex-1 px-6 py-6 space-y-6">
+              {/* Region & Division */}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700 mb-2">Division (বিভাগ)</h3>
+                <select
+                  value={selectedDivision}
+                  onChange={(e) => {
+                    const div = e.target.value;
+                    setSelectedDivision(div);
+                    if (div === 'All') {
+                      setFilter({ query: undefined });
+                    } else {
+                      setFilter({ query: div });
+                    }
+                  }}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white"
+                >
+                  <option value="All">All 8 Divisions (সারা বাংলাদেশ)</option>
+                  {ALL_DIVISIONS.map((d) => (
+                    <option key={d} value={d}>{d} Division</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* District / City */}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700 mb-2">District / City (জেলা/শহর)</h3>
+                <select
+                  value={filter.query ?? ''}
+                  onChange={(e) => setFilter({ query: e.target.value || undefined, pageNumber: 1 })}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white"
+                >
+                  <option value="">All Districts in {selectedDivision === 'All' ? 'Bangladesh' : selectedDivision}</option>
+                  {currentDistricts.map((dist) => (
+                    <option key={dist} value={dist}>{dist}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Major Campus Hubs */}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700 mb-2">University & Campus Hubs</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOP_CAMPUS_HUBS.map((hub) => (
+                    <button
+                      key={hub.label}
+                      onClick={() => {
+                        setFilter({ query: hub.city, pageNumber: 1 });
+                        setSearchInput(hub.city);
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 transition-all text-left"
+                    >
+                      {hub.tag}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Property Type */}
               <div>
                 <h3 className="text-sm font-semibold text-slate-700 mb-3">Property Type</h3>

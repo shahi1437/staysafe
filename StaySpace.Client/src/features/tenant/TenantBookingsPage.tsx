@@ -107,7 +107,7 @@ export const TenantBookingsPage: React.FC = () => {
           <CalendarCheck className="h-12 w-12 text-slate-300 mb-3" />
           <h3 className="text-lg font-bold text-slate-700">No Booking Requests Found</h3>
           <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-            You haven't submitted any booking requests yet. Browse verified student hostels, rooms, and flats in Dhaka.
+            You haven't submitted any booking requests yet. Browse verified student hostels, rooms, and flats across Bangladesh.
           </p>
           <Link to="/search">
             <Button variant="primary">Browse Accommodations</Button>

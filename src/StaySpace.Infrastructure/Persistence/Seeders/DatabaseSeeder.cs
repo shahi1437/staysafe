@@ -249,6 +249,109 @@ public static class DatabaseSeeder
             await context.SaveChangesAsync();
         }
 
+        // 4b. Nationwide Expansion Properties (Savar/DIU, Rajshahi/RU, Chattogram/CU, Sylhet/SUST)
+        if (!await context.Properties.AnyAsync(p => p.City == "Rajshahi"))
+        {
+            var owner1 = await context.Users.FirstAsync(u => u.Email == "karim@stayspace.com");
+            var owner2 = await context.Users.FirstAsync(u => u.Email == "hasan@stayspace.com");
+
+            // Property 5: Savar / Ashulia (DIU Permanent Campus)
+            var prop5 = new Property
+            {
+                Owner = owner1,
+                Title = "Daffodil Smart City Executive Boys Residency",
+                Description = "Modern student accommodation just 3 minutes walking distance from Daffodil International University (DIU) Permanent Campus Gate. Includes high-speed Wi-Fi, 3-times fresh meal plan, and study lounge.",
+                PropertyType = PropertyType.Hostel,
+                RentalTarget = RentalTarget.PerSeat,
+                GenderTarget = GenderTarget.Male,
+                Address = "Daffodil Road, Dattapara, Ashulia",
+                Area = "Ashulia / Savar",
+                City = "Savar",
+                BaseRent = 5500,
+                CoverImageUrl = "https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?w=800&q=70",
+                IsApproved = true,
+                IsActive = true,
+                IsVerified = true
+            };
+            var rDiu1 = new Room { Property = prop5, RoomNumber = "Room 101", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 5500, MaxCapacity = 3 };
+            rDiu1.Seats.Add(new Seat { SeatLabel = "Bed A (Window)", SeatRent = 5500, Status = SeatStatus.Available });
+            rDiu1.Seats.Add(new Seat { SeatLabel = "Bed B", SeatRent = 5500, Status = SeatStatus.Available });
+            rDiu1.Seats.Add(new Seat { SeatLabel = "Bed C", SeatRent = 5500, Status = SeatStatus.Available });
+            prop5.Rooms.Add(rDiu1);
+
+            // Property 6: Rajshahi University (RU)
+            var prop6 = new Property
+            {
+                Owner = owner2,
+                Title = "Rajshahi University Scholar Residency & Mess",
+                Description = "Located right at Binodpur Gate beside Rajshahi University (RU) Campus. Ideal for RU & RUET students. High-speed broadband, quiet academic environment, clean dining.",
+                PropertyType = PropertyType.Mess,
+                RentalTarget = RentalTarget.PerSeat,
+                GenderTarget = GenderTarget.Male,
+                Address = "Plot 12, Binodpur Bazar Road",
+                Area = "Binodpur",
+                City = "Rajshahi",
+                BaseRent = 4200,
+                CoverImageUrl = "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&q=70",
+                IsApproved = true,
+                IsActive = true,
+                IsVerified = true
+            };
+            var rRu1 = new Room { Property = prop6, RoomNumber = "Unit 201", FloorNumber = 2, RentalTarget = RentalTarget.PerSeat, BaseRent = 4200, MaxCapacity = 2 };
+            rRu1.Seats.Add(new Seat { SeatLabel = "Bed 1", SeatRent = 4200, Status = SeatStatus.Available });
+            rRu1.Seats.Add(new Seat { SeatLabel = "Bed 2", SeatRent = 4200, Status = SeatStatus.Available });
+            prop6.Rooms.Add(rRu1);
+
+            // Property 7: Chattogram (2 No Gate / GEC)
+            var prop7 = new Property
+            {
+                Owner = owner1,
+                Title = "Chattogram Academic Heights Student Living",
+                Description = "Prime location beside GEC circle and 2 No Gate. Direct shuttle connectivity to Chittagong University (CU) and 5 minutes from Chittagong Medical College.",
+                PropertyType = PropertyType.Hostel,
+                RentalTarget = RentalTarget.PerSeat,
+                GenderTarget = GenderTarget.Male,
+                Address = "House 18, Road 2, Nasirabad",
+                Area = "2 No Gate / GEC",
+                City = "Chattogram",
+                BaseRent = 5800,
+                CoverImageUrl = "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800&q=70",
+                IsApproved = true,
+                IsActive = true,
+                IsVerified = true
+            };
+            var rCtg1 = new Room { Property = prop7, RoomNumber = "Room 302", FloorNumber = 3, RentalTarget = RentalTarget.PerSeat, BaseRent = 5800, MaxCapacity = 2 };
+            rCtg1.Seats.Add(new Seat { SeatLabel = "Seat A", SeatRent = 5800, Status = SeatStatus.Available });
+            rCtg1.Seats.Add(new Seat { SeatLabel = "Seat B", SeatRent = 5800, Status = SeatStatus.Available });
+            prop7.Rooms.Add(rCtg1);
+
+            // Property 8: Sylhet (SUST Main Gate)
+            var prop8 = new Property
+            {
+                Owner = owner2,
+                Title = "Sylhet Surma Valley Academic Hostel",
+                Description = "Situated right opposite Shahjalal University of Science & Technology (SUST) Main Gate in Akhalia. 24/7 generator backup, high-speed WiFi, attached bathroom.",
+                PropertyType = PropertyType.Hostel,
+                RentalTarget = RentalTarget.PerSeat,
+                GenderTarget = GenderTarget.Female,
+                Address = "Akhalia Ghat Road",
+                Area = "Akhalia",
+                City = "Sylhet",
+                BaseRent = 5000,
+                CoverImageUrl = "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&q=70",
+                IsApproved = true,
+                IsActive = true,
+                IsVerified = true
+            };
+            var rSyl1 = new Room { Property = prop8, RoomNumber = "Room 105", FloorNumber = 1, RentalTarget = RentalTarget.PerSeat, BaseRent = 5000, MaxCapacity = 2 };
+            rSyl1.Seats.Add(new Seat { SeatLabel = "Bed 1", SeatRent = 5000, Status = SeatStatus.Available });
+            rSyl1.Seats.Add(new Seat { SeatLabel = "Bed 2", SeatRent = 5000, Status = SeatStatus.Available });
+            prop8.Rooms.Add(rSyl1);
+
+            context.Properties.AddRange(prop5, prop6, prop7, prop8);
+            await context.SaveChangesAsync();
+        }
+
         // 5. Active Bookings, Digital Rental Agreements, Invoices & Complaints
         if (!await context.Bookings.AnyAsync())
         {

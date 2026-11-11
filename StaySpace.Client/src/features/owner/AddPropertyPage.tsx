@@ -17,14 +17,17 @@ import { Select } from '../../components/ui/Select';
 import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
+import { BANGLADESH_DIVISIONS, ALL_DIVISIONS } from '../../data/bangladeshLocations';
 
 interface PropertyForm {
   title: string;
   propertyType: string;
   genderTarget: string;
   rentalTarget: string;
+  division: string;
   city: string;
   area: string;
+  nearbyLandmark?: string;
   address: string;
   baseRent: number;
   totalFloors: number;
@@ -40,6 +43,8 @@ const AMENITY_OPTIONS = [
   'Attached Bathroom',
   'Balcony',
   'CCTV Security',
+  'Campus Bus Stoppage',
+  'Walking Distance to Campus',
   'Elevator (Lift)',
   'Refrigerator Access',
   'Daily Cleaning',
@@ -58,9 +63,12 @@ export const AddPropertyPage: React.FC = () => {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<PropertyForm>({
     defaultValues: {
+      division: 'Dhaka',
       city: 'Dhaka',
       propertyType: 'Hostel',
       genderTarget: 'Male',
@@ -70,6 +78,11 @@ export const AddPropertyPage: React.FC = () => {
       baseRent: 6500,
     },
   });
+
+  const selectedDivision = watch('division') || 'Dhaka';
+  const availableDistricts = React.useMemo(() => {
+    return BANGLADESH_DIVISIONS.find((d) => d.division === selectedDivision)?.districts ?? ['Dhaka'];
+  }, [selectedDivision]);
 
   const toggleAmenity = (name: string) => {
     setSelectedAmenities((prev) =>
@@ -84,9 +97,10 @@ export const AddPropertyPage: React.FC = () => {
     }
     try {
       setSubmitting(true);
+      const landmarkNote = data.nearbyLandmark ? ` Near: ${data.nearbyLandmark}.` : '';
       const payload = {
         title: data.title,
-        description: data.description || `${data.title} located in ${data.area}, ${data.city}. Verified student accommodation with premium facilities.`,
+        description: data.description || `${data.title} located in ${data.area}, ${data.city} (${data.division} Division).${landmarkNote} Verified student accommodation with premium facilities.`,
         propertyType: data.propertyType === 'Hostel' ? 0 : data.propertyType === 'Mess' ? 1 : data.propertyType === 'Apartment' ? 2 : 3,
         genderTarget: data.genderTarget === 'Male' ? 0 : data.genderTarget === 'Female' ? 1 : 2,
         rentalTarget: data.rentalTarget === 'PerSeat' ? 0 : data.rentalTarget === 'PerRoom' ? 1 : 2,
@@ -190,25 +204,33 @@ export const AddPropertyPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Select
-                  label="City"
-                  options={[
-                    { value: 'Dhaka', label: 'Dhaka' },
-                    { value: 'Chattogram', label: 'Chattogram' },
-                    { value: 'Sylhet', label: 'Sylhet' },
-                    { value: 'Rajshahi', label: 'Rajshahi' },
-                  ]}
+                  label="Division (বিভাগ)"
+                  options={ALL_DIVISIONS.map((d) => ({ value: d, label: `${d} Division` }))}
+                  {...register('division')}
+                />
+                <Select
+                  label="District / City (জেলা/শহর)"
+                  options={availableDistricts.map((city) => ({ value: city, label: city }))}
                   {...register('city')}
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
                   label="Area / Neighborhood"
-                  placeholder="e.g. Dhanmondi, Mirpur-2, Uttara Sec 7"
+                  placeholder="e.g. Binodpur, Ashulia, GEC, Dhanmondi"
                   {...register('area', { required: 'Area is required' })}
+                />
+                <Input
+                  label="Nearby University / Landmark (Optional)"
+                  placeholder="e.g. 3 mins from DIU Smart City / RU Gate"
+                  {...register('nearbyLandmark')}
                 />
               </div>
 
               <Input
                 label="Full Physical Address"
-                placeholder="e.g. House 14, Road 8/A, Block C"
+                placeholder="e.g. House 14, Road 8/A, Block C / Beside University Bus Stoppage"
                 {...register('address', { required: 'Address is required' })}
               />
 
