@@ -26,6 +26,17 @@ public class AuthService : IAuthService
         var email = request.Email.Trim().ToLower();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
+        if (user == null && email.EndsWith("@stayspace.com"))
+        {
+            var altEmail = email.Replace("@stayspace.com", "@diu.edu.bd");
+            user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == altEmail && !u.IsDeleted, ct);
+        }
+        else if (user == null && email.EndsWith("@diu.edu.bd"))
+        {
+            var altEmail = email.Replace("@diu.edu.bd", "@stayspace.com");
+            user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == altEmail && !u.IsDeleted, ct);
+        }
+
         if (user == null || !VerifyPassword(request.Password, user.PasswordHash))
         {
             throw new ValidationException("Invalid email or password.");

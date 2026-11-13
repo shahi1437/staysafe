@@ -100,3 +100,4 @@ export const TOP_CAMPUS_HUBS = [
   { label: 'Khulna University (KU / KUET)', city: 'Khulna', division: 'Khulna', tag: 'Near KUET' },
   { label: 'BAU Campus (Mymensingh)', city: 'Mymensingh', division: 'Mymensingh', tag: 'Near BAU' },
 ];
+

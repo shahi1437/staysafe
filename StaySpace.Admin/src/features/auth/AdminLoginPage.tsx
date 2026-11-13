@@ -23,6 +23,7 @@ export default function AdminLoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
 
@@ -103,9 +104,23 @@ export default function AdminLoginPage() {
               Sign In
             </Button>
           </form>
-          <p className="mt-6 text-center text-xs text-slate-400">
-            Hint: admin@stayspace.com / admin123
-          </p>
+
+          {/* Quick Demo Fill for Super Admin */}
+          <div className="mt-6 rounded-xl bg-indigo-50/80 border border-indigo-100 p-4 text-center">
+            <p className="text-xs font-bold uppercase tracking-wider text-indigo-900 mb-2">
+              🛡️ Super Administrator Demo Credentials
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setValue('email', 'admin@stayspace.com')
+                setValue('password', 'Admin@12345')
+              }}
+              className="w-full py-2 px-3 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-50 transition-colors"
+            >
+              Click to Auto-Fill: admin@stayspace.com
+            </button>
+          </div>
         </div>
       </div>
     </div>

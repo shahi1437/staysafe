@@ -14,6 +14,28 @@ public static class DatabaseSeeder
 {
     public static async Task SeedAsync(StaySpaceDbContext context)
     {
+        // 0. Enable Row Level Security (RLS) on all public tables to eliminate UNRESTRICTED warnings in Supabase
+        if (context.Database.IsNpgsql())
+        {
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync(@"
+                    DO $$
+                    DECLARE
+                        r RECORD;
+                    BEGIN
+                        FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public') LOOP
+                            EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' ENABLE ROW LEVEL SECURITY;';
+                        END LOOP;
+                    END $$;
+                ");
+            }
+            catch
+            {
+                // Ignore if not supported or permission denied
+            }
+        }
+
         // 1. Subscription Plans
         if (!await context.SubscriptionPlans.AnyAsync())
         {

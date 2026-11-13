@@ -26,6 +26,7 @@ export const LoginPage: React.FC = () => {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
@@ -110,7 +111,51 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          <div className="mt-8 rounded-xl bg-slate-50 border border-slate-100 p-4 text-center text-sm text-slate-500">
+          {/* Quick Demo Credentials for Client / Evaluators */}
+          <div className="mt-6 rounded-2xl bg-teal-50/60 border border-teal-100 p-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-teal-800 mb-2.5">
+              🚀 1-Click Demo Accounts (Supabase Live)
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setValue('email', 'karim@stayspace.com');
+                  setValue('password', 'Owner@12345');
+                }}
+                className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200/80 shadow-xs hover:border-teal-500 hover:bg-teal-50 transition-all text-xs"
+              >
+                <span className="font-bold text-slate-800">Owner</span>
+                <span className="text-[10px] text-teal-600 mt-0.5">Karim Uddin</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setValue('email', 'shahi@diu.edu.bd');
+                  setValue('password', 'Tenant@12345');
+                }}
+                className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200/80 shadow-xs hover:border-teal-500 hover:bg-teal-50 transition-all text-xs"
+              >
+                <span className="font-bold text-slate-800">Tenant</span>
+                <span className="text-[10px] text-teal-600 mt-0.5">Shahi (Active)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setValue('email', 'tanvir@diu.edu.bd');
+                  setValue('password', 'Seeker@12345');
+                }}
+                className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200/80 shadow-xs hover:border-teal-500 hover:bg-teal-50 transition-all text-xs"
+              >
+                <span className="font-bold text-slate-800">Seeker</span>
+                <span className="text-[10px] text-teal-600 mt-0.5">Tanvir Hossain</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 rounded-xl bg-slate-50 border border-slate-100 p-4 text-center text-sm text-slate-500">
             Are you a property owner?{' '}
             <Link to="/register?role=owner" className="font-medium text-teal-600 hover:underline">
               Register as Owner
