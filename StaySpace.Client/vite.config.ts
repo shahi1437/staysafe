@@ -10,4 +10,18 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('lucide-react')) return 'icons';
+            if (id.includes('@tanstack')) return 'query';
+            return 'vendor';
+          }
+        },
+      },
+    },
+  },
 })

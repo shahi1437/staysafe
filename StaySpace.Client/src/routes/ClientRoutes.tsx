@@ -10,6 +10,8 @@ import { SearchPage } from '../features/search/SearchPage';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
+import { CommandCenterPage } from '../features/commandCenter/CommandCenterPage';
+import { SaaSPlansPage } from '../features/pricing/SaaSPlansPage';
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -35,6 +37,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/property/:id" element={<PropertyDetailPage />} />
+        <Route path="/command-center" element={<CommandCenterPage />} />
+        <Route path="/demo" element={<CommandCenterPage />} />
+        <Route path="/pricing" element={<SaaSPlansPage />} />
       </Route>
 
       {/* Auth */}

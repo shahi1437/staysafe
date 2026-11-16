@@ -10,8 +10,10 @@ import {
   Home,
   Users,
   BedDouble,
+  Sparkles,
 } from 'lucide-react';
 import { useSearchStore } from '../../store/searchStore';
+import { useI18nStore } from '../../store/i18nStore';
 import { TOP_CAMPUS_HUBS } from '../../data/bangladeshLocations';
 
 const FEATURED_AREAS = [
@@ -40,6 +42,7 @@ const TESTIMONIALS = [
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const setFilter = useSearchStore((s) => s.setFilter);
+  const { lang, t } = useI18nStore();
   const [query, setQuery] = React.useState('');
 
   const handleSearch = (e: React.FormEvent) => {
@@ -51,54 +54,70 @@ export const HomePage: React.FC = () => {
   return (
     <div>
       {/* ─── Hero Section ─── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-teal-900 py-24 lg:py-32">
+      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-teal-900 py-20 lg:py-28">
         {/* Decorative blobs */}
         <div className="pointer-events-none absolute -top-32 -right-32 h-96 w-96 rounded-full bg-teal-500/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-teal-400/10 blur-3xl" />
 
         <div className="relative mx-auto max-w-4xl px-6 text-center">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-4 py-1.5 text-sm text-teal-300">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-4 py-1.5 text-xs sm:text-sm text-teal-300">
             <Shield className="h-3.5 w-3.5" />
-            Verified Student & Bachelor Living Across Bangladesh 🇧🇩
+            {t('hero.badge', '🇧🇩 সারা বাংলাদেশ জুড়ে মেস, হোস্টেল ও ফ্ল্যাট বুকিং')}
           </div>
-          <h1 className="text-4xl font-extrabold leading-tight text-white sm:text-5xl lg:text-6xl">
-            Find Your Perfect{' '}
-            <span className="text-teal-400">Space Across Bangladesh</span>
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black leading-tight text-white tracking-tight">
+            {lang === 'bn' ? (
+              <>
+                স্মার্ট ও দালালমুক্ত <span className="text-teal-400">একমোডেশন প্ল্যাটফর্ম</span>
+              </>
+            ) : (
+              <>
+                Smart & Broker-Free <span className="text-teal-400">Accommodation Across BD</span>
+              </>
+            )}
           </h1>
-          <p className="mt-5 text-lg text-slate-300 max-w-2xl mx-auto">
-            Search student hostels, bachelor messes, family flats, and individual seats across all 8 divisions and 64 districts — with real-time seat tracking and verified landlords.
+          <p className="mt-5 text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+            {t(
+              'hero.subtitle',
+              'বিশ্ববিদ্যালয় ক্যাম্পাস ও বিভাগীয় শহরের সেরা ছাত্রাবাস, মেস, সিট ও ফ্ল্যাট সহজেই খুঁজুন। ডিজিটাল এগ্রিমেন্ট ও সরাসরি bKash-এ ভাড়া দেওয়ার আধুনিক সুবিধা।'
+            )}
           </p>
 
           {/* Search bar */}
           <form
             onSubmit={handleSearch}
-            className="mt-10 flex max-w-2xl mx-auto rounded-2xl bg-white/10 p-1.5 backdrop-blur border border-white/20"
+            className="mt-8 flex max-w-2xl mx-auto rounded-2xl bg-white/10 p-1.5 backdrop-blur border border-white/20"
           >
             <div className="flex flex-1 items-center gap-3 rounded-xl bg-white px-4 py-3">
               <MapPin className="h-5 w-5 shrink-0 text-teal-500" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by university, city, or area (e.g. DIU Smart City, Rajshahi, Dhanmondi, CU)..."
+                placeholder={t(
+                  'hero.searchPlaceholder',
+                  'ক্যাম্পাস, শহর বা এলাকা দিয়ে সার্চ করুন (যেমন: DIU Smart City, Rajshahi, ধানমন্ডি, CU)...'
+                )}
                 className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="ml-2 flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white hover:bg-teal-700 transition-colors"
+              className="ml-2 flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white hover:bg-teal-700 transition-colors shadow-sm"
             >
               <Search className="h-4 w-4" />
-              Search
+              {t('hero.searchBtn', 'সিট খুঁজুন')}
             </button>
           </form>
 
           {/* Quick area links */}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
+            <span className="text-xs text-slate-400 py-1.5 hidden sm:inline">
+              {t('hero.quickCampuses', 'জনপ্রিয় ক্যাম্পাস হাব:')}
+            </span>
             {FEATURED_AREAS.map((area) => (
               <button
                 key={area}
                 onClick={() => { setFilter({ query: area }); navigate('/search'); }}
-                className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-sm text-slate-300 hover:border-teal-400 hover:text-teal-300 transition-colors"
+                className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs text-slate-200 hover:border-teal-400 hover:text-teal-300 transition-colors"
               >
                 {area}
               </button>

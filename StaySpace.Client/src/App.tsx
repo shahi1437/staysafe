@@ -2,6 +2,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { ClientRoutes } from './routes/ClientRoutes';
+import { StaySpaceAIBot } from './components/ai/StaySpaceAIBot';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,6 +18,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ClientRoutes />
+        <StaySpaceAIBot />
         <Toaster
           position="top-right"
           toastOptions={{

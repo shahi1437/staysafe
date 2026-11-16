@@ -4,6 +4,47 @@
   :root {
     --color-brand: #0d9488; /* teal-600 */
     --color-brand-dark: #0f766e;
+    --bg-page: #f8fafc;
+    --bg-card: #ffffff;
+    --text-primary: #0f172a;
+    --text-secondary: #64748b;
+    --border-main: #e2e8f0;
+  }
+
+  html.theme-dark,
+  html.dark,
+  [data-theme='dark'] {
+    --bg-page: #090d16;
+    --bg-card: #0f172a;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --border-main: #1e293b;
+    color-scheme: dark;
+  }
+
+  html.theme-dark body,
+  html.dark body,
+  [data-theme='dark'] body {
+    background-color: #090d16;
+    color: #f8fafc;
+  }
+
+  html.theme-custom,
+  [data-theme='custom'] {
+    --color-brand: #14b8a6;
+    --color-brand-dark: #0d9488;
+    --bg-page: #042f2e;
+    --bg-card: #115e59;
+    --text-primary: #f0fdfa;
+    --text-secondary: #99f6e4;
+    --border-main: #134e4a;
+    color-scheme: dark;
+  }
+
+  html.theme-custom body,
+  [data-theme='custom'] body {
+    background-color: #042f2e;
+    color: #f0fdfa;
   }
 
   * {
@@ -15,10 +56,11 @@
   }
 
   body {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Bengali', sans-serif;
     background-color: #f8fafc;
-    color: #1e293b;
+    color: #0f172a;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
   /* Custom scrollbar */
@@ -26,4 +68,76 @@
   ::-webkit-scrollbar-track { background: #f1f5f9; }
   ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
   ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+}
+
+/* Theme support utility classes */
+.theme-dark .bg-white,
+[data-theme='dark'] .bg-white {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #1e293b !important;
+}
+
+.theme-dark .bg-slate-50,
+[data-theme='dark'] .bg-slate-50 {
+  background-color: #1e293b !important;
+}
+
+.theme-dark .text-slate-800,
+.theme-dark .text-slate-900,
+.theme-dark .text-slate-700,
+[data-theme='dark'] .text-slate-800,
+[data-theme='dark'] .text-slate-900,
+[data-theme='dark'] .text-slate-700 {
+  color: #f8fafc !important;
+}
+
+.theme-dark .text-slate-500,
+.theme-dark .text-slate-600,
+[data-theme='dark'] .text-slate-500,
+[data-theme='dark'] .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+.theme-dark .border-slate-100,
+.theme-dark .border-slate-200,
+[data-theme='dark'] .border-slate-100,
+[data-theme='dark'] .border-slate-200 {
+  border-color: #1e293b !important;
+}
+
+/* Custom Cyber Teal Theme overrides */
+.theme-custom .bg-white,
+[data-theme='custom'] .bg-white {
+  background-color: #115e59 !important;
+  color: #f0fdfa !important;
+  border-color: #134e4a !important;
+}
+
+.theme-custom .bg-slate-50,
+[data-theme='custom'] .bg-slate-50 {
+  background-color: #0f766e !important;
+}
+
+.theme-custom .text-slate-800,
+.theme-custom .text-slate-900,
+.theme-custom .text-slate-700,
+[data-theme='custom'] .text-slate-800,
+[data-theme='custom'] .text-slate-900,
+[data-theme='custom'] .text-slate-700 {
+  color: #f0fdfa !important;
+}
+
+.theme-custom .text-slate-500,
+.theme-custom .text-slate-600,
+[data-theme='custom'] .text-slate-500,
+[data-theme='custom'] .text-slate-600 {
+  color: #99f6e4 !important;
+}
+
+.theme-custom .border-slate-100,
+.theme-custom .border-slate-200,
+[data-theme='custom'] .border-slate-100,
+[data-theme='custom'] .border-slate-200 {
+  border-color: #134e4a !important;
 }
