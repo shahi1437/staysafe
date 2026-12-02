@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
@@ -6,6 +7,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace StaySpace.API.Controllers.Admin;
 
 [ApiController]
+[Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/analytics")]
 [Produces("application/json")]
 public class AdminAnalyticsController : ControllerBase

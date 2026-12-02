@@ -4,7 +4,7 @@ export type GenderTarget = 'Male' | 'Female' | 'Family' | 'Any';
 export type SeatStatus = 'Available' | 'Reserved' | 'Occupied' | 'Maintenance';
 export type BookingStatus = 'Pending' | 'Approved' | 'Rejected' | 'CheckedIn' | 'Cancelled';
 export type InvoiceStatus = 'Pending' | 'Paid' | 'PartiallyPaid' | 'Overdue';
-export type PaymentMethod = 'Cash' | 'SSLCommerz' | 'bKash' | 'Stripe';
+export type PaymentMethod = 'Cash' | 'SSLCommerz' | 'bKash' | 'Stripe' | 'Nagad' | 'Card';
 
 export interface Amenity {
   id: string;
@@ -39,22 +39,37 @@ export interface PropertyImage {
 
 export interface Property {
   id: string;
+  ownerId?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  ownerEmail?: string;
   title: string;
   description: string;
   propertyType: PropertyType;
   genderTarget: GenderTarget;
+  rentalTarget?: RentalTarget;
   address: string;
   city: string;
   area: string;
+  houseHoldingNumber?: string;
   latitude?: number;
   longitude?: number;
+  flatSizeSqFt?: number;
+  roomCount?: number;
   baseRent: number;
+  gasBill?: number;
+  waterBill?: number;
+  termsAndConditions?: string;
   coverImageUrl?: string;
-  amenities: Amenity[];
-  images: PropertyImage[];
+  amenities: (Amenity | string)[];
+  images: (PropertyImage | string)[];
   rooms: Room[];
   isVerified: boolean;
   isApproved: boolean;
+  isActive?: boolean;
+  isBoosted?: boolean;
+  averageRating?: number;
+  reviewCount?: number;
   availableSeatCount: number;
 }
 
@@ -65,12 +80,18 @@ export interface PropertySearchFilter {
   genderTarget?: GenderTarget;
   minRent?: number;
   maxRent?: number;
+  minFlatSizeSqFt?: number;
+  maxFlatSizeSqFt?: number;
+  minRooms?: number;
   amenities?: string[];
   city?: string;
   area?: string;
+  latitude?: number;
+  longitude?: number;
+  radiusKm?: number;
   pageNumber: number;
   pageSize: number;
-  sortBy?: 'LowestRent' | 'HighestRent' | 'Newest' | 'MostAvailable';
+  sortBy?: 'Nearest' | 'LowestRent' | 'HighestRent' | 'Newest' | 'MostAvailable';
 }
 
 export interface PagedResult<T> {
@@ -79,6 +100,9 @@ export interface PagedResult<T> {
   pageNumber: number;
   pageSize: number;
   totalPages: number;
+  isRelatedFallback?: boolean;
+  relatedSuggestions?: T[];
+  queryElapsedMs?: number;
 }
 
 export interface PropertySearchResult {
@@ -86,11 +110,23 @@ export interface PropertySearchResult {
   title: string;
   area: string;
   city: string;
+  address?: string;
   propertyType: PropertyType;
   genderTarget: GenderTarget;
+  rentalTarget?: RentalTarget;
+  flatSizeSqFt?: number;
+  roomCount?: number;
   baseRent: number;
   coverImageUrl?: string;
   availableSeatCount: number;
+  totalSeatCount?: number;
+  isVerified?: boolean;
+  isBoosted?: boolean;
+  latitude?: number;
+  longitude?: number;
+  distanceKm?: number;
+  averageRating?: number;
+  reviewCount?: number;
   amenities: string[];
 }
 
@@ -106,6 +142,8 @@ export interface Booking {
   moveInDate: string;
   status: BookingStatus;
   bookingFee: number;
+  isDepositPaid?: boolean;
+  depositTransactionId?: string;
   createdAt: string;
 }
 
@@ -132,5 +170,110 @@ export interface Complaint {
   status: 'Pending' | 'InProgress' | 'Resolved';
   createdAt: string;
   resolvedAt?: string;
+}
+
+export interface Advertisement {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  propertyArea: string;
+  propertyCity: string;
+  coverImageUrl?: string;
+  ownerId: string;
+  ownerName: string;
+  title: string;
+  description: string;
+  monthlyRent: number;
+  gasBill: number;
+  waterBill: number;
+  securityDeposit: number;
+  termsAndConditions?: string;
+  durationDays: number;
+  packageFee: number;
+  startDate: string;
+  endDate: string;
+  remainingDays: number;
+  status: string;
+  isApprovedByAdmin: boolean;
+  isBoosted: boolean;
+  boostExpiresAt?: string;
+  boostPriority: number;
+  createdAt: string;
+}
+
+export interface AdvertisementPayment {
+  id: string;
+  advertisementId: string;
+  advertisementTitle: string;
+  paymentType: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  transactionId: string;
+  receiptNumber: string;
+  paidAt: string;
+}
+
+export interface RefundRecord {
+  id: string;
+  advertisementId: string;
+  advertisementTitle: string;
+  ownerId: string;
+  totalPaidAmount: number;
+  totalDays: number;
+  usedDays: number;
+  remainingDays: number;
+  refundAmount: number;
+  status: 'Pending' | 'Processed' | 'Rejected' | string;
+  reason: string;
+  createdAt: string;
+  processedAt?: string;
+  adminNote?: string;
+}
+
+export interface PropertyReview {
+  id: string;
+  propertyId: string;
+  reviewerId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  isVerifiedTenant: boolean;
+  createdAt: string;
+}
+
+export interface PropertyReviewsSummary {
+  averageRating: number;
+  reviewCount: number;
+  canReview: boolean;
+  reviews: PropertyReview[];
+}
+
+export interface SavedSearchItem {
+  id: string;
+  label: string;
+  city?: string;
+  area?: string;
+  maxRent?: number;
+  latitude?: number;
+  longitude?: number;
+  radiusKm: number;
+  createdAt: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  category: string;
+  targetUrl?: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationPreference {
+  nearbyAlertsEnabled: boolean;
+  bookingAlertsEnabled: boolean;
+  paymentAlertsEnabled: boolean;
+  emailDigestEnabled: boolean;
 }
 

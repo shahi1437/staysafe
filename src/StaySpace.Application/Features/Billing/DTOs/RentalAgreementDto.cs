@@ -14,7 +14,9 @@ public class RentalAgreementDto
     public decimal SecurityDeposit { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
-    public DateTime SignedAt { get; set; }
+    public bool IsSignedByOwner { get; set; }
+    public bool IsSignedByTenant { get; set; }
+    public bool IsSigned { get; set; }
+    public DateTime? SignedAt { get; set; }
     public string? TermsAndConditions { get; set; }
 }
-

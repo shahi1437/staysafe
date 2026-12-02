@@ -29,6 +29,11 @@ public class GlobalExceptionMiddleware
         }
     }
 
+    private static readonly JsonSerializerOptions CamelJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     private static Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
         context.Response.ContentType = "application/json";
@@ -38,7 +43,7 @@ public class GlobalExceptionMiddleware
             ValidationException valEx => new ApiResponse<object>
             {
                 IsSuccess = false,
-                Message = "Validation failed.",
+                Message = valEx.Errors.FirstOrDefault() ?? "Validation failed.",
                 Errors = valEx.Errors
             },
             NotFoundException nfEx => new ApiResponse<object>
@@ -46,6 +51,12 @@ public class GlobalExceptionMiddleware
                 IsSuccess = false,
                 Message = nfEx.Message,
                 Errors = new List<string> { nfEx.Message }
+            },
+            UnauthorizedAccessException uaEx => new ApiResponse<object>
+            {
+                IsSuccess = false,
+                Message = string.IsNullOrWhiteSpace(uaEx.Message) ? "Unauthorized access." : uaEx.Message,
+                Errors = new List<string> { uaEx.Message }
             },
             _ => new ApiResponse<object>
             {
@@ -63,7 +74,7 @@ public class GlobalExceptionMiddleware
             _ => (int)HttpStatusCode.InternalServerError
         };
 
-        return context.Response.WriteAsync(JsonSerializer.Serialize(response));
+        return context.Response.WriteAsync(JsonSerializer.Serialize(response, CamelJsonOptions));
     }
 }
 

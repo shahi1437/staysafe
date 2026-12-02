@@ -8,7 +8,7 @@ import {
   DoorOpen,
   DollarSign,
   Eye,
-  Sliders,
+  Pencil,
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
@@ -16,7 +16,7 @@ import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import toast from 'react-hot-toast';
-import apiClient from '../../lib/apiClient';
+import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 
 interface OwnerProperty {
@@ -78,7 +78,9 @@ export const OwnerPropertiesPage: React.FC = () => {
           gender: typeof p.genderTarget === 'string' ? p.genderTarget : 'Male',
           address: p.address || 'Dhaka',
           area: p.area || 'Dhaka',
-          coverImage: p.coverImageUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
+          coverImage:
+            resolveMediaUrl(p.coverImageUrl) ||
+            'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
           totalRooms: rooms.length > 0 ? rooms.length : (p.totalRooms || 4),
           totalSeats: totalSeats,
           occupiedSeats: occupiedSeats,
@@ -163,10 +165,12 @@ export const OwnerPropertiesPage: React.FC = () => {
                     <Badge variant={p.gender === 'Female' ? 'danger' : p.gender === 'Male' ? 'info' : 'neutral'}>
                       {p.gender}
                     </Badge>
-                    {p.isVerified && (
+                    {p.isVerified ? (
                       <Badge variant="success">
                         <CheckCircle2 className="h-3 w-3" /> Verified
                       </Badge>
+                    ) : (
+                      <Badge variant="warning">Pending Moderation</Badge>
                     )}
                   </div>
                   <div className="absolute top-3 right-3">
@@ -229,14 +233,19 @@ export const OwnerPropertiesPage: React.FC = () => {
 
                   {/* Action Buttons */}
                   <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
-                    <Link to={`/properties/${p.id}`} className="flex-1">
+                    <Link to={`/property/${p.id}`} className="flex-1">
                       <Button variant="outline" size="sm" className="w-full">
                         <Eye className="h-4 w-4" /> Preview
                       </Button>
                     </Link>
+                    <Link to={`/portal/owner/properties/${p.id}/edit`} className="flex-1">
+                      <Button variant="outline" size="sm" className="w-full">
+                        <Pencil className="h-4 w-4" /> Edit
+                      </Button>
+                    </Link>
                     <Link to="/portal/owner/allocations" className="flex-1">
                       <Button variant="ghost" size="sm" className="w-full">
-                        <DoorOpen className="h-4 w-4" /> Allocations
+                        <DoorOpen className="h-4 w-4" /> Units
                       </Button>
                     </Link>
                     <Button

@@ -4,16 +4,16 @@ import { useQuery } from '@tanstack/react-query';
 import {
   MapPin, Wifi, Zap, Wind, ShieldCheck, Car, Tv, ChefHat,
   BedDouble, Bath, DoorOpen, CheckCircle2, ArrowLeft, Share2, Heart,
-  Phone, MessageSquare,
+  Phone, MessageSquare, Sparkles, Star, Mail, Send,
 } from 'lucide-react';
 import { getPropertyDetails } from '../search/services/searchApi';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { useAuthStore } from '../../store/authStore';
-import apiClient from '../../lib/apiClient';
+import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
 import toast from 'react-hot-toast';
-import type { Seat } from '../../types/property.types';
+import type { PropertyReviewsSummary, Seat } from '../../types/property.types';
 
 const AMENITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   WiFi: Wifi,
@@ -44,6 +44,11 @@ export const PropertyDetailPage: React.FC = () => {
   const [moveInDate, setMoveInDate] = React.useState('2026-12-01');
   const [notes, setNotes] = React.useState('');
   const [submittingBooking, setSubmittingBooking] = React.useState(false);
+  const [isFavorited, setIsFavorited] = React.useState(false);
+  const [reviewsSummary, setReviewsSummary] = React.useState<PropertyReviewsSummary | null>(null);
+  const [reviewRating, setReviewRating] = React.useState(5);
+  const [reviewComment, setReviewComment] = React.useState('');
+  const [submittingReview, setSubmittingReview] = React.useState(false);
 
   const { data: property, isLoading } = useQuery({
     queryKey: ['property', id],
@@ -51,8 +56,83 @@ export const PropertyDetailPage: React.FC = () => {
     enabled: !!id,
   });
 
+  const loadEngagementData = React.useCallback(async () => {
+    if (!id) return;
+    try {
+      const revRes = await apiClient.get(`/client/engagement/reviews/property/${id}`);
+      setReviewsSummary(revRes.data?.data ?? revRes.data);
+    } catch { }
+    if (isAuthenticated && (user?.role === 'Seeker' || user?.role === 'Tenant' || user?.role === 'SuperAdmin')) {
+      try {
+        const favRes = await apiClient.get('/client/engagement/favorites/ids');
+        const favIds: string[] = favRes.data?.data ?? favRes.data ?? [];
+        setIsFavorited(favIds.includes(id));
+      } catch { }
+    }
+  }, [id, isAuthenticated, user?.role]);
+
+  React.useEffect(() => {
+    loadEngagementData();
+  }, [loadEngagementData]);
+
+  const canBook = !isAuthenticated || user?.role === 'Seeker' || user?.role === 'Tenant';
+
+  const handleToggleFavorite = async () => {
+    if (!isAuthenticated) {
+      toast.error('Please sign in as a Seeker or Tenant to save favorite listings.');
+      navigate('/login');
+      return;
+    }
+    if (!canBook) {
+      toast.error('Only Seeker or Tenant accounts can bookmark listings.');
+      return;
+    }
+    if (!property) return;
+    try {
+      const res = await apiClient.post(`/client/engagement/favorites/${property.id}/toggle`);
+      const nextFav = Boolean(res.data?.data?.isFavorited);
+      setIsFavorited(nextFav);
+      toast.success(nextFav ? 'Saved to Favorites' : 'Removed from Favorites');
+    } catch {
+      toast.error('Failed to update Favorites.');
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success('Property link copied!');
+    } catch {
+      toast('Copy this page URL from your browser address bar.');
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id) return;
+    try {
+      setSubmittingReview(true);
+      await apiClient.post('/client/engagement/reviews', {
+        propertyId: id,
+        rating: reviewRating,
+        comment: reviewComment,
+      });
+      toast.success('Verified tenant review posted!');
+      setReviewComment('');
+      await loadEngagementData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Only checked-in tenants can submit a rating.');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
   const handleBookNow = (seat?: Seat) => {
     if (!isAuthenticated) { navigate('/login'); return; }
+    if (!canBook) {
+      toast.error('Property Owners, Police Officers, and Admin accounts cannot book listings. Switch to a Seeker or Tenant account.');
+      return;
+    }
     if (seat) setSelectedSeat(seat);
     setBookingOpen(true);
   };
@@ -62,21 +142,26 @@ export const PropertyDetailPage: React.FC = () => {
       navigate('/login');
       return;
     }
+    if (!canBook) {
+      toast.error('Only Seeker or Tenant accounts can submit booking requests.');
+      return;
+    }
     if (!property) return;
     try {
       setSubmittingBooking(true);
-      await apiClient.post(`/client/bookings?seekerId=${user.id}`, {
+      await apiClient.post('/client/bookings', {
         propertyId: property.id,
         roomId: selectedSeat ? undefined : property.rooms?.[0]?.id,
         seatId: selectedSeat?.id,
         moveInDate: new Date(moveInDate).toISOString(),
         notes: notes || 'Student accommodation booking application via StaySpace.',
       });
-      toast.success('Booking application submitted and saved to Supabase!');
+      toast.success('Booking application submitted!');
       setBookingOpen(false);
       navigate('/portal/tenant/bookings');
-    } catch (err) {
-      toast.error('Failed to submit booking application.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.errors?.[0] || err?.response?.data?.message || 'Failed to submit booking application.';
+      toast.error(msg);
     } finally {
       setSubmittingBooking(false);
     }
@@ -101,9 +186,11 @@ export const PropertyDetailPage: React.FC = () => {
     );
   }
 
-  const images = property.images?.length > 0
-    ? property.images.map((img: { imageUrl: string }) => img.imageUrl)
-    : [PLACEHOLDER_IMG];
+  const rawImages = property.images?.length > 0
+    ? property.images.map((img: any) => resolveMediaUrl(typeof img === 'string' ? img : img?.imageUrl)).filter(Boolean) as string[]
+    : [];
+  const coverResolved = resolveMediaUrl(property.coverImageUrl);
+  const images = rawImages.length > 0 ? rawImages : [coverResolved || PLACEHOLDER_IMG];
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
@@ -148,6 +235,11 @@ export const PropertyDetailPage: React.FC = () => {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="flex flex-wrap gap-2 mb-2">
+                  {property.isBoosted && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                      <Sparkles className="h-3 w-3" /> Boosted Listing
+                    </span>
+                  )}
                   <Badge variant="teal">{property.propertyType}</Badge>
                   <span className="rounded-full bg-slate-900/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
                     {property.city}
@@ -160,14 +252,33 @@ export const PropertyDetailPage: React.FC = () => {
                 <h1 className="text-2xl font-bold text-slate-800">{property.title}</h1>
                 <div className="mt-2 flex items-center gap-1.5 text-slate-600 text-sm font-medium">
                   <MapPin className="h-4 w-4 text-teal-600 shrink-0" />
-                  <span>{property.address}, {property.area}, {property.city}</span>
+                  <span>
+                    {property.houseHoldingNumber ? `Holding ${property.houseHoldingNumber}, ` : ''}
+                    {property.address}, {property.area}, {property.city}
+                  </span>
                 </div>
               </div>
               <div className="flex gap-2">
-                <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-rose-500 hover:border-rose-200 transition-colors">
-                  <Heart className="h-4 w-4" />
-                </button>
-                <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200 transition-colors">
+                {canBook && (
+                  <button
+                    type="button"
+                    onClick={handleToggleFavorite}
+                    title={isFavorited ? 'Remove from Favorites' : 'Save to Favorites'}
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                      isFavorited
+                        ? 'border-rose-300 bg-rose-50 text-rose-600'
+                        : 'border-slate-200 text-slate-500 hover:text-rose-500 hover:border-rose-200'
+                    }`}
+                  >
+                    <Heart className={`h-4 w-4 ${isFavorited ? 'fill-rose-500' : ''}`} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  title="Copy Link"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200 transition-colors"
+                >
                   <Share2 className="h-4 w-4" />
                 </button>
               </div>
@@ -175,9 +286,45 @@ export const PropertyDetailPage: React.FC = () => {
           </div>
 
           {/* About */}
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800 mb-3">About this Property</h2>
-            <p className="text-sm text-slate-600 leading-relaxed">{property.description}</p>
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-800 mb-3">About this Property</h2>
+              <p className="text-sm text-slate-600 leading-relaxed">{property.description}</p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 text-xs">
+              <div>
+                <p className="text-slate-400">Flat / Unit Size</p>
+                <p className="font-semibold text-slate-800 mt-0.5">
+                  {property.flatSizeSqFt ? `${property.flatSizeSqFt} sq ft` : 'Standard'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400">Rooms</p>
+                <p className="font-semibold text-slate-800 mt-0.5">
+                  {property.roomCount || property.rooms?.length || 1} Rooms
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400">Gas Bill / mo</p>
+                <p className="font-semibold text-slate-800 mt-0.5">
+                  ৳{(property.gasBill ?? 0).toLocaleString()}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-400">Water Bill / mo</p>
+                <p className="font-semibold text-slate-800 mt-0.5">
+                  ৳{(property.waterBill ?? 0).toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            {property.termsAndConditions && (
+              <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4 text-xs text-amber-900">
+                <p className="font-semibold mb-1">House Rules & Terms</p>
+                <p className="leading-relaxed whitespace-pre-line">{property.termsAndConditions}</p>
+              </div>
+            )}
           </div>
 
           {/* Amenities */}
@@ -185,12 +332,14 @@ export const PropertyDetailPage: React.FC = () => {
             <div>
               <h2 className="text-lg font-semibold text-slate-800 mb-4">Amenities</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {property.amenities.map((amenity: any) => {
-                  const Icon = AMENITY_ICONS[amenity.name] ?? CheckCircle2;
+                {property.amenities.map((amenity: any, idx: number) => {
+                  const name = typeof amenity === 'string' ? amenity : amenity?.name;
+                  if (!name) return null;
+                  const Icon = AMENITY_ICONS[name] ?? CheckCircle2;
                   return (
-                    <div key={amenity.id} className="flex items-center gap-2.5 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                    <div key={amenity?.id || `${name}-${idx}`} className="flex items-center gap-2.5 rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-700">
                       <Icon className="h-4 w-4 text-teal-600" />
-                      {amenity.name}
+                      {name}
                     </div>
                   );
                 })}
@@ -253,6 +402,91 @@ export const PropertyDetailPage: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Verified Tenant Ratings & Reviews (0-5 Stars, SRS FR-7) */}
+          <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-800">Verified Tenant Ratings &amp; Reviews</h2>
+                <p className="text-xs text-slate-500">
+                  Average Score:{' '}
+                  <strong className="text-amber-600">
+                    {(reviewsSummary?.averageRating ?? property.averageRating ?? 0).toFixed(1)} / 5.0
+                  </strong>{' '}
+                  ({reviewsSummary?.reviewCount ?? property.reviewCount ?? 0} verified review(s))
+                </p>
+              </div>
+              <div className="flex items-center gap-1 text-amber-500">
+                <Star className="h-5 w-5 fill-amber-400" />
+                <span className="text-xl font-extrabold text-slate-800">
+                  {(reviewsSummary?.averageRating ?? property.averageRating ?? 0).toFixed(1)}
+                </span>
+              </div>
+            </div>
+
+            {reviewsSummary?.canReview ? (
+              <form onSubmit={handleSubmitReview} className="space-y-3 rounded-xl bg-teal-50/70 border border-teal-100 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-teal-900">Your Verified Rating (0–5 Stars):</span>
+                  <div className="flex gap-1.5">
+                    {[0, 1, 2, 3, 4, 5].map((starVal) => (
+                      <button
+                        key={starVal}
+                        type="button"
+                        onClick={() => setReviewRating(starVal)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                          reviewRating === starVal
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
+                        }`}
+                      >
+                        {starVal} ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  rows={2}
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Share your living experience, landlord responsiveness, and utilities..."
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  required
+                />
+                <div className="flex justify-end">
+                  <Button type="submit" size="sm" disabled={submittingReview}>
+                    <Send className="h-3.5 w-3.5" /> {submittingReview ? 'Posting...' : 'Post Verified Review'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <p className="text-xs text-slate-400 bg-slate-50 rounded-xl px-3 py-2">
+                {isAuthenticated
+                  ? 'Rating submission is restricted exclusively to verified checked-in/former tenants of this property (SRS FR-7).'
+                  : 'Sign in as a verified tenant of this property to post a 0–5 star review.'}
+              </p>
+            )}
+
+            <div className="space-y-3">
+              {reviewsSummary?.reviews?.length ? (
+                reviewsSummary.reviews.map((rev) => (
+                  <div key={rev.id} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm text-slate-800">{rev.reviewerName}</span>
+                        {rev.isVerifiedTenant && <Badge variant="success">Verified Tenant</Badge>}
+                      </div>
+                      <span className="text-xs font-bold text-amber-600">{rev.rating} / 5 ★</span>
+                    </div>
+                    <p className="text-xs text-slate-600">{rev.comment}</p>
+                    <p className="text-[11px] text-slate-400">{new Date(rev.createdAt).toLocaleDateString()}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-slate-400">No tenant reviews yet.</p>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Sidebar / Booking Card */}
@@ -276,17 +510,75 @@ export const PropertyDetailPage: React.FC = () => {
                 <span className="text-slate-500">Available Seats</span>
                 <span className="font-semibold text-emerald-600">{property.availableSeatCount}</span>
               </div>
+              {property.ownerName && (
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-slate-500">Host / Owner</span>
+                  <span className="font-medium text-slate-700">{property.ownerName}</span>
+                </div>
+              )}
               <hr className="border-slate-100" />
-              <Button className="w-full" size="lg" onClick={() => handleBookNow()}>
-                Book / Enquire Now
-              </Button>
-              <div className="flex gap-2">
-                <button className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors">
-                  <Phone className="h-4 w-4" /> Call
-                </button>
-                <button className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors">
-                  <MessageSquare className="h-4 w-4" /> Message
-                </button>
+              {canBook ? (
+                <Button className="w-full" size="lg" onClick={() => handleBookNow()}>
+                  Book / Enquire Now
+                </Button>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 font-medium text-center">
+                  Signed in as <strong>{user?.role}</strong>. Booking is strictly reserved for Seeker or Tenant accounts.
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-2">
+                {property.ownerPhone ? (
+                  <>
+                    <a
+                      href={`tel:${property.ownerPhone}`}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                    >
+                      <Phone className="h-3.5 w-3.5" /> Call
+                    </a>
+                    <a
+                      href={`sms:${property.ownerPhone}`}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" /> SMS
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toast('Sign in to call host directly.');
+                        navigate('/login');
+                      }}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                    >
+                      <Phone className="h-3.5 w-3.5" /> Call
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBookNow()}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" /> Enquiry
+                    </button>
+                  </>
+                )}
+                {property.ownerEmail ? (
+                  <a
+                    href={`mailto:${property.ownerEmail}?subject=${encodeURIComponent(`Enquiry: ${property.title}`)}`}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5" /> Email
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleBookNow()}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5" /> Email
+                  </button>
+                )}
               </div>
             </div>
           </div>

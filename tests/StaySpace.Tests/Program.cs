@@ -1,0 +1,263 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using StaySpace.Application.Common.Exceptions;
+using StaySpace.Application.Features.Auth.DTOs;
+using StaySpace.Application.Features.Billing.DTOs;
+using StaySpace.Application.Features.Discovery.DTOs;
+using StaySpace.Application.Features.Marketplace.DTOs;
+using StaySpace.Application.Features.Properties.DTOs;
+using StaySpace.Application.Features.Search.DTOs;
+using StaySpace.Application.Features.Verification.DTOs;
+using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Finances;
+using StaySpace.Domain.Enums;
+using StaySpace.Infrastructure.Persistence;
+using StaySpace.Infrastructure.Persistence.Seeders;
+using StaySpace.Infrastructure.Services;
+
+var config = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
+        ["Jwt:Issuer"] = "StaySpace.Tests",
+        ["Jwt:Audience"] = "StaySpace.Tests",
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!"
+    })
+    .Build();
+
+await using var conn = new SqliteConnection("Data Source=:memory:");
+await conn.OpenAsync();
+
+var options = new DbContextOptionsBuilder<StaySpaceDbContext>()
+    .UseSqlite(conn)
+    .Options;
+
+await using var db = new StaySpaceDbContext(options);
+await db.Database.EnsureCreatedAsync();
+await DatabaseSeeder.SeedAsync(db);
+
+var tokenService = new TokenService(config);
+var authService = new AuthService(db, tokenService);
+var propertyService = new PropertyService(db);
+var searchService = new PropertySearchEngineService(db);
+var engagementService = new EngagementService(db, tokenService);
+var policeService = new PolicePortalService(db);
+var gatewayService = new PaymentGatewayService(db, config);
+var bookingService = new BookingService(db);
+var complaintService = new ComplaintService(db);
+var adService = new AdvertisementService(db);
+
+int passed = 0;
+void Assert(bool condition, string name)
+{
+    if (!condition)
+        throw new Exception($"ASSERTION FAILED: {name}");
+    passed++;
+    Console.WriteLine($"  [PASS] {name}");
+}
+
+async Task AssertThrowsAsync<TException>(Func<Task> action, string name) where TException : Exception
+{
+    try
+    {
+        await action();
+    }
+    catch (TException)
+    {
+        passed++;
+        Console.WriteLine($"  [PASS] {name}");
+        return;
+    }
+    throw new Exception($"ASSERTION FAILED: Expected {typeof(TException).Name} for '{name}', but no exception was thrown.");
+}
+
+Console.WriteLine("Running StaySpace Automated Security & SRS Verification Suite...\n");
+
+// 1. OWASP Privilege Escalation Guard on Public Registration
+var regEscAttempt = await authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Malicious Admin Attempt",
+    Email = "attacker@example.com",
+    Phone = "01700999888",
+    Password = "Password123!",
+    Role = UserRole.SuperAdmin
+});
+Assert(regEscAttempt.User.Role == UserRole.Seeker, "Security-01: Registering with SuperAdmin role downgrades cleanly to Seeker");
+
+// 2. Police Verification Guard & Immutable Audit Logging (FR-12)
+var policeReg = await authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Pending Officer",
+    Email = "pending.police@dmp.gov.bd",
+    Phone = "01711000999",
+    Password = "Police@12345",
+    Role = UserRole.Police,
+    BadgeNumber = "DMP-NEW-901",
+    ThanaName = "Mirpur Model Thana"
+});
+Assert(policeReg.User.Role == UserRole.Police, "Police-01: Public Police registration creates Police account");
+
+await AssertThrowsAsync<ValidationException>(() => policeService.SearchAsync(policeReg.User.Id, new PoliceSearchRequestDto
+{
+    QueryType = "NID",
+    SearchQuery = "19992691234001122",
+    CaseReferenceNumber = "GD-01",
+    Reason = "Check unverified badge denial"
+}), "Security-02: Unverified Police Officer is blocked from searching tenant records");
+
+var admin = await db.Users.FirstAsync(u => u.Role == UserRole.SuperAdmin);
+var pendingOfficerProfile = await db.PoliceOfficerProfiles.FirstAsync(p => p.UserId == policeReg.User.Id);
+await policeService.ModeratePoliceOfficerAsync(pendingOfficerProfile.Id, new ModerateVerificationDto { Status = "Verified" }, admin.Id, admin.Email);
+
+var searchRes = await policeService.SearchAsync(policeReg.User.Id, new PoliceSearchRequestDto
+{
+    QueryType = "NID",
+    SearchQuery = "19992691234001122",
+    CaseReferenceNumber = "GD-2026-TEST",
+    Reason = "Routine campus hostel NID verification"
+});
+Assert(searchRes.TotalMatches >= 1 && await db.PoliceAccessLogs.AnyAsync(l => l.Id == searchRes.AccessLogId),
+    "Police-02: Verified Officer lookup returns tenant/landlord match & writes immutable PoliceAccessLog");
+
+// 3. Unapproved Property Visibility & Privacy Gating (BOLA)
+var owner = await db.Users.FirstAsync(u => u.Email == "karim@stayspace.com");
+var unapprovedPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Unmoderated Secret Building",
+    Description = "Pending moderation visibility check",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Male,
+    RentalTarget = RentalTarget.PerSeat,
+    Address = "Road 9, Block B",
+    Area = "Mirpur",
+    City = "Dhaka",
+    FlatSizeSqFt = 1200,
+    BaseRent = 7000,
+    TotalFloors = 2,
+    TotalRooms = 4
+});
+var anonView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, null, false);
+var otherView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, policeReg.User.Id, false);
+var ownerView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, owner.Id, false);
+Assert(anonView == null && otherView == null && ownerView != null,
+    "Security-03: Unapproved property hidden from anonymous & third parties, visible only to owning Landlord");
+
+// 4. GPS Haversine Search, Related Suggestions Fallback & < 1s NFR Performance (FR-1, FR-2)
+var gpsResult = await searchService.ExecuteSearchAsync(new PropertySearchFilter
+{
+    Latitude = 23.7465,
+    Longitude = 90.3760,
+    RadiusKm = 15,
+    SortBy = "Nearest"
+});
+Assert(gpsResult.Items.Count >= 1 && gpsResult.Items.All(x => (x.DistanceKm ?? 999) <= 15) && gpsResult.QueryElapsedMs <= 1000,
+    $"NFR-Search: GPS Haversine nearby filter returned {gpsResult.Items.Count} properties <= 15km in {gpsResult.QueryElapsedMs}ms (<=1000ms target)");
+
+var fallbackResult = await searchService.ExecuteSearchAsync(new PropertySearchFilter
+{
+    City = "Dhaka",
+    MaxRent = 50,
+    IncludeRelatedFallback = true
+});
+Assert(fallbackResult.Items.Count == 0 && fallbackResult.IsRelatedFallback && fallbackResult.RelatedSuggestions.Count > 0,
+    "FR-02: Zero-match search cleanly returns RelatedSuggestions fallback");
+
+// 5. Verified Tenancy Review Guard (FR-7) & Signed Payment HMAC + Pro-Rata Ad Refund (FR-9, FR-10)
+var seeker = await db.Users.FirstAsync(u => u.Email == "tanvir@diu.edu.bd");
+var shahi = await db.Users.FirstAsync(u => u.Email == "shahi@diu.edu.bd");
+var activeProp = await db.Properties
+    .FirstAsync(p => p.IsApproved && p.IsActive &&
+        db.Bookings.Any(b => b.PropertyId == p.Id && b.SeekerId == shahi.Id && b.Status == BookingStatus.CheckedIn));
+await AssertThrowsAsync<ValidationException>(() => engagementService.SubmitReviewAsync(seeker.Id, new CreateReviewDto
+{
+    PropertyId = activeProp.Id,
+    Rating = 1,
+    Comment = "Never stayed here"
+}), "Security-04: Non-tenant user blocked from submitting fake property rating");
+
+var validReview = await engagementService.SubmitReviewAsync(shahi.Id, new CreateReviewDto
+{
+    PropertyId = activeProp.Id,
+    Rating = 5,
+    Comment = "Verified stay audit pass"
+});
+Assert(validReview.Rating == 5 && validReview.IsVerifiedTenant, "FR-07: Checked-in verified tenant submits valid 5-star review");
+
+var adId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Unit Test Campaign",
+    Description = "Promo test",
+    MonthlyRent = 6500,
+    DurationDays = 30
+});
+var boostId = await adService.CreatePendingBoostAsync(adId, owner.Id, new CreateBoostDto { BoostPlanName = "Featured Banner", BoostDays = 14 });
+var session = await gatewayService.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = boostId,
+    Method = PaymentMethod.bKash
+});
+await AssertThrowsAsync<UnauthorizedAccessException>(() => gatewayService.ProcessSignedWebhookAsync(new PaymentWebhookPayloadDto
+{
+    OrderId = session.OrderId,
+    Amount = session.Amount,
+    Currency = "BDT",
+    GatewayTransactionId = "TAMPERED-1",
+    Status = "SUCCEEDED"
+}, "invalid-hmac-signature"), "Security-05: Tampered webhook HMAC-SHA256 signature rejected cleanly");
+
+var gwOk = await gatewayService.ConfirmSimulatedCheckoutAsync(owner.Id, new ConfirmSimulatedGatewayDto
+{
+    SessionId = session.SessionId,
+    Outcome = "SUCCESS",
+    WalletOrCardNumber = "01711112233",
+    OtpCode = "1234"
+});
+Assert(gwOk.Succeeded && gwOk.Amount == 899m, "Payment-01: Signed checkout settles AdBoost order via HMAC-verified callback");
+
+var refund = await adService.RemoveAdvertisementAndCalculateRefundAsync(adId, owner.Id, new RemoveAdvertisementDto { Reason = "Unit rented early" });
+Assert(refund != null && refund.RefundAmount > 0 && refund.Status == "Pending",
+    $"FR-10: Early ad removal computed pro-rata refund BDT {refund?.RefundAmount} & queued for Admin disbursement");
+
+// 6. Strict Actor Isolation: Owners & Police cannot book ANY property; non-tenants cannot lodge complaints
+var otherApprovedProp = await db.Properties.FirstOrDefaultAsync(p => p.IsApproved && p.IsActive && p.OwnerId != owner.Id)
+                       ?? activeProp;
+await AssertThrowsAsync<ValidationException>(() => bookingService.CreateBookingRequestAsync(owner.Id, new StaySpace.Application.Features.Bookings.DTOs.CreateBookingDto
+{
+    PropertyId = otherApprovedProp.Id,
+    MoveInDate = DateTime.UtcNow.AddDays(5),
+    Notes = "Owner cross-actor booking attempt"
+}), "Security-06: Property Owner blocked from booking any property");
+
+await AssertThrowsAsync<ValidationException>(() => complaintService.SubmitComplaintAsync(owner.Id, new StaySpace.Application.Features.Complaints.DTOs.CreateComplaintDto
+{
+    PropertyId = activeProp.Id,
+    Category = "Water",
+    Title = "Cross-actor complaint",
+    Description = "Owner should not submit tenant maintenance ticket"
+}), "Security-07: Owner blocked from lodging tenant maintenance complaints");
+
+// 7. End-to-End Public New Account Registration (Seeker + Owner) & Re-Login
+var freshSeeker = await authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Nadia Rahman",
+    Email = "nadia.fresh@example.com",
+    Phone = "01799887766",
+    Password = "Password@123",
+    Role = UserRole.Seeker
+});
+var freshOwner = await authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Salam Mia",
+    Email = "salam.owner@example.com",
+    Phone = "01888776655",
+    Password = "Password@123",
+    Role = UserRole.Owner
+});
+var freshLogin = await authService.LoginAsync(new LoginRequest { Email = "salam.owner@example.com", Password = "Password@123" });
+Assert(!string.IsNullOrEmpty(freshSeeker.Token) && freshOwner.User.Role == UserRole.Owner && freshLogin.User.Email == "salam.owner@example.com",
+    "Auth-01: Fresh public Seeker & Owner account creation and PBKDF2 login succeed end-to-end");
+
+Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");

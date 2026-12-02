@@ -24,11 +24,17 @@ const statusIcon = { Pending: Clock, InProgress: AlertCircle, Resolved: CheckCir
 
 const CATEGORIES = ['Plumbing', 'Electrical', 'Cleaning', 'Internet', 'Furniture', 'Security', 'Other'];
 
+interface ActiveResidencyOption {
+  propertyId: string;
+  label: string;
+}
+
 export const TenantComplaintsPage: React.FC = () => {
   const { user } = useAuthStore();
   const [complaints, setComplaints] = React.useState<Complaint[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [propertyId, setPropertyId] = React.useState<string | null>(null);
+  const [residencies, setResidencies] = React.useState<ActiveResidencyOption[]>([]);
   const [modal, setModal] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
 
@@ -53,15 +59,41 @@ export const TenantComplaintsPage: React.FC = () => {
     }
     try {
       setLoading(true);
-      // Fetch bookings to get current active property
-      const bRes = await apiClient.get(`/client/bookings/tenant/${user.id}`);
+      const [bRes, compRes, cRes] = await Promise.all([
+        apiClient.get(`/client/bookings/tenant/${user.id}`).catch(() => ({ data: [] })),
+        apiClient.get('/client/tenant-compliance/me').catch(() => ({ data: null })),
+        apiClient.get(`/client/complaints/tenant/${user.id}`),
+      ]);
+
       const bookings = bRes.data?.data ?? bRes.data ?? [];
-      if (bookings.length > 0) {
-        setPropertyId(bookings[0].propertyId);
+      const compliance = compRes.data?.data ?? compRes.data;
+      const historyList = compliance?.residencyHistory ?? [];
+
+      const activeMap = new Map<string, ActiveResidencyOption>();
+      for (const b of Array.isArray(bookings) ? bookings : []) {
+        if (b.status === 'CheckedIn' && b.propertyId && !activeMap.has(b.propertyId)) {
+          activeMap.set(b.propertyId, {
+            propertyId: b.propertyId,
+            label: `${b.propertyTitle || 'Checked-In Residence'}${b.roomNumber ? ` (Room ${b.roomNumber})` : ''}`,
+          });
+        }
+      }
+      for (const h of Array.isArray(historyList) ? historyList : []) {
+        if (h.status === 'Active' && h.propertyId && !activeMap.has(h.propertyId)) {
+          activeMap.set(h.propertyId, {
+            propertyId: h.propertyId,
+            label: `${h.propertyTitle || 'Active Residence'}${h.roomNumber ? ` (Room ${h.roomNumber})` : ''}`,
+          });
+        }
       }
 
+      const activeList = Array.from(activeMap.values());
+      setResidencies(activeList);
+      setPropertyId((prev) =>
+        prev && activeMap.has(prev) ? prev : activeList[0]?.propertyId ?? null,
+      );
+
       // Fetch complaints
-      const cRes = await apiClient.get(`/client/complaints/tenant/${user.id}`);
       const rawList = cRes.data?.data ?? cRes.data ?? [];
       const mapped: Complaint[] = rawList.map((c: any) => ({
         id: c.id,
@@ -90,7 +122,7 @@ export const TenantComplaintsPage: React.FC = () => {
       return;
     }
     if (!propertyId) {
-      toast.error('No active property tenancy found to report complaint against.');
+      toast.error('Active check-in residency is required before filing a maintenance ticket.');
       return;
     }
     try {
@@ -101,12 +133,16 @@ export const TenantComplaintsPage: React.FC = () => {
         title: data.title,
         description: data.description,
       });
-      toast.success('Complaint submitted to property owner and Supabase!');
+      toast.success('Complaint submitted to property owner!');
       reset();
       setModal(false);
       loadData();
-    } catch (err) {
-      toast.error('Failed to submit complaint. Please try again.');
+    } catch (err: any) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.errors?.[0] ||
+        'Failed to submit complaint. Please try again.';
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -114,18 +150,26 @@ export const TenantComplaintsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Maintenance & Complaints</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Maintenance &amp; Complaints</h1>
           <p className="text-slate-500 mt-1">Report issues and track real-time resolution directly with your owner.</p>
         </div>
         <button
           onClick={() => setModal(true)}
-          className="flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors"
+          disabled={!propertyId}
+          title={!propertyId ? 'Requires an active Checked-In residency' : 'Submit maintenance ticket'}
+          className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors self-start sm:self-auto"
         >
           <PlusCircle className="h-4 w-4" /> Report Issue
         </button>
       </div>
+
+      {!loading && !propertyId && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Maintenance tickets can only be submitted once a property owner marks your tenancy as Checked-In / Active.
+        </div>
+      )}
 
       {/* Complaint List */}
       {loading ? (
@@ -182,6 +226,25 @@ export const TenantComplaintsPage: React.FC = () => {
       {/* New Complaint Modal */}
       <Modal isOpen={modal} onClose={() => setModal(false)} title="Report Maintenance Issue" size="md">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 p-6">
+          {residencies.length > 0 && (
+            <div>
+              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">
+                Active Residence
+              </label>
+              <select
+                value={propertyId ?? ''}
+                onChange={(e) => setPropertyId(e.target.value)}
+                disabled={residencies.length === 1}
+                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-50"
+              >
+                {residencies.map((r) => (
+                  <option key={r.propertyId} value={r.propertyId}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Category</label>

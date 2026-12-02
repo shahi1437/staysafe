@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
@@ -8,6 +9,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace StaySpace.API.Controllers.Admin;
 
 [ApiController]
+[AllowAnonymous]
 [Route("api/v1/admin/auth")]
 [Produces("application/json")]
 public class AdminAuthController : ControllerBase

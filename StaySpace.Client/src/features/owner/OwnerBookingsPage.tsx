@@ -29,6 +29,7 @@ interface BookingEntry {
   seatLabel: string;
   moveInDate: string;
   depositAmount: number;
+  isDepositPaid: boolean;
   monthlyRent: number;
   status: BookingStatus;
   createdAt: string;
@@ -67,6 +68,7 @@ export const OwnerBookingsPage: React.FC = () => {
         seatLabel: b.seatLabel || 'Whole Unit',
         moveInDate: b.moveInDate ? new Date(b.moveInDate).toLocaleDateString() : 'N/A',
         depositAmount: b.bookingFee || 2000,
+        isDepositPaid: Boolean(b.isDepositPaid),
         monthlyRent: b.monthlyRent || 6000,
         status: (b.status || 'Pending') as BookingStatus,
         createdAt: b.createdAt ? new Date(b.createdAt).toLocaleDateString() : new Date().toLocaleDateString(),
@@ -86,20 +88,20 @@ export const OwnerBookingsPage: React.FC = () => {
   const handleUpdateStatus = async (id: string, newStatus: 'Approved' | 'Rejected') => {
     try {
       await apiClient.patch(`/client/bookings/${id}/status?status=${newStatus}`);
-      toast.success(`Booking request marked as ${newStatus} in Supabase.`);
+      toast.success(`Booking request marked as ${newStatus}.`);
       loadBookings();
-    } catch (err) {
-      toast.error('Failed to update booking status.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to update booking status.');
     }
   };
 
   const handleCheckIn = async (id: string) => {
     try {
       await apiClient.post(`/client/bookings/${id}/check-in`);
-      toast.success('Tenant checked in successfully! Seat marked Occupied in Supabase.');
+      toast.success('Tenant checked in successfully! Seat marked Occupied.');
       loadBookings();
-    } catch (err) {
-      toast.error('Failed to execute check-in.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to execute check-in.');
     }
   };
 
@@ -112,12 +114,12 @@ export const OwnerBookingsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Booking Applications</h1>
           <p className="text-slate-500 mt-1">
-            Review seeker rental requests, approve agreements, and manage tenant onboarding in Supabase.
+            Review seeker rental requests, verify deposit payments, approve agreements, and check in tenants.
           </p>
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+        <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
           {['All', 'Pending', 'Approved', 'CheckedIn', 'Rejected'].map((s) => (
             <button
               key={s}
@@ -163,9 +165,12 @@ export const OwnerBookingsPage: React.FC = () => {
                         {b.applicantName.charAt(0)}
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-bold text-slate-800">{b.applicantName}</h3>
                           <Badge variant={statusVariant[b.status]}>{b.status}</Badge>
+                          <Badge variant={b.isDepositPaid ? 'success' : 'warning'}>
+                            {b.isDepositPaid ? 'Deposit Paid' : 'Deposit Unpaid'}
+                          </Badge>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-0.5">
                           <span className="flex items-center gap-1">

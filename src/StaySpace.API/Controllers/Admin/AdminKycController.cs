@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
 using Swashbuckle.AspNetCore.Annotations;
@@ -8,6 +11,7 @@ namespace StaySpace.API.Controllers.Admin;
 public record KycActionRequest(Guid OwnerId, string? Reason);
 
 [ApiController]
+[Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/owner-kyc")]
 [Produces("application/json")]
 public class AdminKycController : ControllerBase
@@ -34,7 +38,9 @@ public class AdminKycController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> VerifyOwner([FromBody] KycActionRequest req, CancellationToken ct)
     {
-        var success = await _adminService.VerifyOwnerKycAsync(req.OwnerId, true, null, ct);
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.VerifyOwnerKycAsync(req.OwnerId, true, null, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Owner KYC record not found." });
         return Ok(new { success = true, message = "Owner identity verified successfully." });
     }
@@ -45,9 +51,10 @@ public class AdminKycController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RejectOwner([FromBody] KycActionRequest req, CancellationToken ct)
     {
-        var success = await _adminService.VerifyOwnerKycAsync(req.OwnerId, false, req.Reason, ct);
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.VerifyOwnerKycAsync(req.OwnerId, false, req.Reason, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Owner KYC record not found." });
         return Ok(new { success = true, message = "Owner KYC rejected." });
     }
 }
-

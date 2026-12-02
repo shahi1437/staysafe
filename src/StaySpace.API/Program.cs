@@ -12,8 +12,11 @@ using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Application.Features.Bookings.Services;
 using StaySpace.Application.Features.Complaints.Services;
+using StaySpace.Application.Features.Discovery.Services;
+using StaySpace.Application.Features.Marketplace.Services;
 using StaySpace.Application.Features.Properties.Services;
 using StaySpace.Application.Features.Search.Services;
+using StaySpace.Application.Features.Verification.Services;
 using StaySpace.Infrastructure.Persistence;
 using StaySpace.Infrastructure.Persistence.Seeders;
 using StaySpace.Infrastructure.Services;
@@ -54,11 +57,20 @@ builder.Services.AddScoped<ISearchEngineService, PropertySearchEngineService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IBillingService, BillingService>();
+builder.Services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
+builder.Services.AddScoped<IAdvertisementService, AdvertisementService>();
 builder.Services.AddScoped<IComplaintService, ComplaintService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<ITenantComplianceService, TenantComplianceService>();
+builder.Services.AddScoped<IPolicePortalService, PolicePortalService>();
+builder.Services.AddScoped<IEngagementService, EngagementService>();
 
 // 4. Authentication & JWT Bearer configuration
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "StaySpace_SuperSecretKey_ProductionGrade_2026_DIU_Accomodation_Platform!";
+var jwtKey = builder.Configuration["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
+if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
+{
+    throw new InvalidOperationException("Jwt:Key configuration is missing or shorter than 32 characters.");
+}
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "StaySpace.API";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "StaySpace.Client";
 
@@ -79,18 +91,29 @@ builder.Services.AddAuthentication(options =>
         ValidIssuer = jwtIssuer,
         ValidateAudience = true,
         ValidAudience = jwtAudience,
+        NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
+        RoleClaimType = System.Security.Claims.ClaimTypes.Role,
         ClockSkew = TimeSpan.Zero
     };
 });
 
 builder.Services.AddAuthorization();
 
-// 5. Cross-Origin Resource Sharing (CORS) for StaySpace.Client & StaySpace.Admin (Localhost & Vercel)
+// 5. Cross-Origin Resource Sharing (CORS) restricted to approved frontend origins
+var allowedOrigins = builder.Configuration.GetSection("CorsOrigins").Get<string[]>()
+    ?? new[]
+    {
+        "http://localhost:5173",
+        "http://localhost:5174",
+        "https://staysafe-bd.vercel.app",
+        "https://staysafe-4ux1.vercel.app"
+    };
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("StaySpaceCorsPolicy", policy =>
     {
-        policy.SetIsOriginAllowed(_ => true)
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -146,6 +169,12 @@ var app = builder.Build();
 // 7. HTTP Pipeline Middlewares
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
+var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+    ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+    : app.Environment.WebRootPath;
+Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "properties"));
+app.UseStaticFiles();
+
 app.UseSwagger();
 app.UseSwaggerUI(c =>
 {
@@ -170,24 +199,29 @@ using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<StaySpaceDbContext>();
         logger.LogInformation("Ensuring database schema exists...");
-        try 
+        try
         {
             var dbCreator = db.Database.GetService<IRelationalDatabaseCreator>();
+            if (!await dbCreator.ExistsAsync())
+            {
+                await dbCreator.CreateAsync();
+            }
             await dbCreator.CreateTablesAsync();
             logger.LogInformation("Database tables created successfully.");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
         {
-            logger.LogInformation("CreateTables status: {Message}", ex.Message);
+            logger.LogInformation("Database tables already exist; checking incremental schema updates.");
         }
 
-        logger.LogInformation("Running initial seed data...");
+        logger.LogInformation("Running schema updates and initial seed data...");
         await DatabaseSeeder.SeedAsync(db);
         logger.LogInformation("Database seeded successfully.");
     }
     catch (Exception ex)
     {
-        logger.LogError(ex, "An error occurred while seeding the database: {Message}", ex.Message);
+        logger.LogCritical(ex, "Fatal database initialization error: {Message}", ex.Message);
+        throw;
     }
 }
 

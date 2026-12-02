@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileText, Download, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
+import { FileText, Download, CheckCircle2, Loader2, AlertCircle, PenLine, Clock } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import toast from 'react-hot-toast';
@@ -19,7 +19,10 @@ interface AgreementData {
   securityDeposit: number;
   startDate: string;
   endDate: string;
-  signedAt: string;
+  isSignedByOwner: boolean;
+  isSignedByTenant: boolean;
+  isSigned: boolean;
+  signedAt?: string;
   termsAndConditions: string;
 }
 
@@ -27,43 +30,64 @@ export const TenantAgreementPage: React.FC = () => {
   const { user } = useAuthStore();
   const [agreement, setAgreement] = React.useState<AgreementData | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [signing, setSigning] = React.useState(false);
+
+  const loadAgreement = React.useCallback(async () => {
+    if (!user?.id) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await apiClient.get(`/client/billing/tenant/${user.id}/agreement`);
+      const d = res.data?.data ?? res.data;
+      if (d && d.agreementNumber) {
+        setAgreement({
+          id: d.id,
+          agreementNumber: d.agreementNumber,
+          propertyName: d.propertyName || d.propertyTitle || 'Managed Property',
+          propertyAddress: d.propertyAddress || 'Bangladesh',
+          tenantName: d.tenantName || user.fullName || 'Tenant',
+          ownerName: d.ownerName || 'Property Owner',
+          roomNumber: d.roomNumber || 'N/A',
+          seatLabel: d.seatLabel || 'Unit',
+          monthlyRent: d.monthlyRent || 0,
+          securityDeposit: d.securityDeposit || 0,
+          startDate: d.startDate ? new Date(d.startDate).toLocaleDateString() : 'N/A',
+          endDate: d.endDate ? new Date(d.endDate).toLocaleDateString() : 'N/A',
+          isSignedByOwner: Boolean(d.isSignedByOwner ?? true),
+          isSignedByTenant: Boolean(d.isSignedByTenant ?? d.isSigned),
+          isSigned: Boolean(d.isSigned),
+          signedAt: d.signedAt ? new Date(d.signedAt).toLocaleDateString() : undefined,
+          termsAndConditions:
+            d.termsAndConditions ||
+            '1. Rent payable by the 5th of each month. 2. 30 days prior move-out notice required. 3. Refundable security deposit upon clearance.',
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load agreement', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id, user?.fullName]);
 
   React.useEffect(() => {
-    async function loadAgreement() {
-      if (!user?.id) {
-        setLoading(false);
-        return;
-      }
-      try {
-        setLoading(true);
-        const res = await apiClient.get(`/client/billing/tenant/${user.id}/agreement`);
-        const d = res.data?.data ?? res.data;
-        if (d && d.agreementNumber) {
-          setAgreement({
-            id: d.id,
-            agreementNumber: d.agreementNumber,
-            propertyName: d.propertyTitle || 'Dhanmondi Executive Boys Hostel & Mess',
-            propertyAddress: d.propertyAddress || 'House 15, Road 8/A, Dhanmondi, Dhaka',
-            tenantName: d.tenantName || user.fullName || 'Tenant',
-            ownerName: d.ownerName || 'Karim Uddin',
-            roomNumber: d.roomNumber || '204',
-            seatLabel: d.seatLabel || 'Bed A',
-            monthlyRent: d.monthlyRent || 6500,
-            securityDeposit: d.securityDeposit || 10000,
-            startDate: d.startDate ? new Date(d.startDate).toLocaleDateString() : '2026-01-01',
-            endDate: d.endDate ? new Date(d.endDate).toLocaleDateString() : '2026-12-31',
-            signedAt: d.signedAt ? new Date(d.signedAt).toLocaleDateString() : '2025-12-28',
-            termsAndConditions: d.termsAndConditions || '1. Rent payable by the 5th of each month. 2. 30 days prior move-out notice required. 3. Refundable security deposit upon clearance.',
-          });
-        }
-      } catch (err) {
-        console.error('Failed to load agreement', err);
-      } finally {
-        setLoading(false);
-      }
-    }
     loadAgreement();
-  }, [user?.id, user?.fullName]);
+  }, [loadAgreement]);
+
+  const handleSignAgreement = async () => {
+    if (!agreement) return;
+    try {
+      setSigning(true);
+      await apiClient.post(`/client/billing/agreements/${agreement.id}/sign`);
+      toast.success('Agreement digitally signed & executed!');
+      await loadAgreement();
+    } catch {
+      toast.error('Failed to digitally sign agreement.');
+    } finally {
+      setSigning(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -80,7 +104,7 @@ export const TenantAgreementPage: React.FC = () => {
         <AlertCircle className="h-12 w-12 text-slate-300 mb-3" />
         <h3 className="text-lg font-bold text-slate-700">No Active Rental Agreement</h3>
         <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-          Once your booking application is approved and you check in, your digital legally-binding tenancy agreement will appear here.
+          Once your booking application is approved and you check in, your digital tenancy agreement will appear here for review and signature.
         </p>
       </div>
     );
@@ -90,27 +114,52 @@ export const TenantAgreementPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Rental Agreement</h1>
-          <p className="text-slate-500 mt-1">Your active tenancy agreement details from Supabase.</p>
+          <p className="text-slate-500 mt-1">Review terms and manage digital consent with your property owner.</p>
         </div>
         <button
-          onClick={() => toast.success(`Agreement ${agreement.agreementNumber} PDF downloading...`)}
+          onClick={() => window.print()}
           className="flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
         >
-          <Download className="h-4 w-4" /> Download PDF
+          <Download className="h-4 w-4" /> Print / Save PDF
         </button>
       </div>
 
-      {/* Agreement Status */}
-      <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-6 py-4">
-        <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
-        <div>
-          <p className="font-semibold text-emerald-800">Agreement Active & Signed</p>
-          <p className="text-sm text-emerald-600 mt-0.5">Signed on {agreement.signedAt} by both parties</p>
+      {/* Agreement Status Banner */}
+      {agreement.isSigned ? (
+        <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-6 py-4">
+          <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
+          <div>
+            <p className="font-semibold text-emerald-800">Agreement Active & Signed</p>
+            <p className="text-sm text-emerald-600 mt-0.5">
+              Digitally executed on {agreement.signedAt || 'file'} by both Owner and Tenant.
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <Clock className="h-6 w-6 text-amber-600 shrink-0" />
+            <div>
+              <p className="font-semibold text-amber-900">Pending Tenant Digital Consent</p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                Please carefully review the rent, deposit, and terms below and sign to activate full execution.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            size="md"
+            loading={signing}
+            onClick={handleSignAgreement}
+            className="shrink-0"
+          >
+            <PenLine className="h-4 w-4" /> Sign & Accept Terms
+          </Button>
+        </div>
+      )}
 
       {/* Agreement Document */}
       <Card>
@@ -192,15 +241,15 @@ export const TenantAgreementPage: React.FC = () => {
           {/* Signature */}
           <div className="mt-6 grid grid-cols-2 gap-6 border-t border-slate-100 pt-6">
             <div className="text-center">
-              <div className="h-12 border-b-2 border-slate-300 mb-2 flex items-center justify-center text-xs font-mono text-slate-400">
-                [Digitally Verified Signature]
+              <div className={`h-12 border-b-2 mb-2 flex items-center justify-center text-xs font-mono ${agreement.isSignedByOwner ? 'border-teal-400 text-teal-600' : 'border-slate-300 text-slate-400'}`}>
+                {agreement.isSignedByOwner ? '[Digitally Verified Signature]' : '[Awaiting Owner Signature]'}
               </div>
               <p className="text-xs text-slate-500">Owner Signature</p>
               <p className="text-sm font-medium text-slate-700 mt-0.5">{agreement.ownerName}</p>
             </div>
             <div className="text-center">
-              <div className="h-12 border-b-2 border-teal-400 mb-2 flex items-center justify-center text-xs font-mono text-teal-600">
-                [Digitally Signed by Tenant]
+              <div className={`h-12 border-b-2 mb-2 flex items-center justify-center text-xs font-mono ${agreement.isSignedByTenant ? 'border-teal-400 text-teal-600' : 'border-amber-300 text-amber-600'}`}>
+                {agreement.isSignedByTenant ? '[Digitally Signed by Tenant]' : '[Pending Tenant Consent]'}
               </div>
               <p className="text-xs text-slate-500">Tenant Signature</p>
               <p className="text-sm font-medium text-slate-700 mt-0.5">{agreement.tenantName}</p>

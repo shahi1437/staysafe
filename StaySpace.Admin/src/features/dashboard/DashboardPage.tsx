@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Users, Building2, DollarSign, BarChart3, Loader2 } from 'lucide-react'
+import { Users, Building2, DollarSign, BarChart3, Loader2, AlertTriangle } from 'lucide-react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
@@ -11,51 +11,23 @@ import { Link } from 'react-router-dom'
 import apiClient from '../../lib/apiClient'
 import type { SystemAnalytics, OwnerKycRecord, PropertyModerationItem } from '../../types/admin.types'
 
-const revenueData = [
-  { month: 'Jan', revenue: 2100000 }, { month: 'Feb', revenue: 2450000 },
-  { month: 'Mar', revenue: 2800000 }, { month: 'Apr', revenue: 3100000 },
-  { month: 'May', revenue: 2900000 }, { month: 'Jun', revenue: 3500000 },
-  { month: 'Jul', revenue: 3800000 }, { month: 'Aug', revenue: 3600000 },
-  { month: 'Sep', revenue: 4000000 }, { month: 'Oct', revenue: 4210500 },
-]
-
 async function fetchAnalytics(): Promise<SystemAnalytics> {
-  try {
-    const res = await apiClient.get('/admin/analytics')
-    return res.data?.data ?? res.data
-  } catch (e) {
-    return {
-      totalOwners: 2,
-      totalProperties: 4,
-      totalActiveTenants: 3,
-      totalRevenueThisMonth: 4210500,
-      occupancyRate: 25,
-      pendingKycCount: 1,
-      pendingModerationCount: 0,
-    }
-  }
+  const res = await apiClient.get('/admin/analytics')
+  return res.data?.data ?? res.data
 }
 
 async function fetchPendingKyc(): Promise<OwnerKycRecord[]> {
-  try {
-    const res = await apiClient.get('/admin/owner-kyc')
-    return (res.data?.data ?? res.data ?? []).filter((k: any) => k.verificationStatus === 'Pending')
-  } catch {
-    return []
-  }
+  const res = await apiClient.get('/admin/owner-kyc')
+  return (res.data?.data ?? res.data ?? []).filter((k: any) => k.verificationStatus === 'Pending')
 }
 
 async function fetchPendingModeration(): Promise<PropertyModerationItem[]> {
-  try {
-    const res = await apiClient.get('/admin/property-moderation')
-    return (res.data?.data ?? res.data ?? []).filter((p: any) => p.status === 'Pending')
-  } catch {
-    return []
-  }
+  const res = await apiClient.get('/admin/property-moderation')
+  return (res.data?.data ?? res.data ?? []).filter((p: any) => p.status === 'Pending')
 }
 
 export default function DashboardPage() {
-  const { data: analytics, isLoading } = useQuery({
+  const { data: analytics, isLoading, isError } = useQuery({
     queryKey: ['analytics'],
     queryFn: fetchAnalytics,
   })
@@ -70,14 +42,26 @@ export default function DashboardPage() {
     queryFn: fetchPendingModeration,
   })
 
-  if (isLoading || !analytics) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 className="h-8 w-8 text-indigo-600 animate-spin mr-3" />
-        <span className="text-slate-600 font-medium">Connecting to Supabase Analytics...</span>
+        <span className="text-slate-600 font-medium">Loading live analytics...</span>
       </div>
     )
   }
+
+  if (isError || !analytics) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <AlertTriangle className="h-10 w-10 text-amber-500 mb-3" />
+        <p className="text-slate-700 font-semibold">Unable to load platform analytics from API.</p>
+        <p className="text-xs text-slate-500 mt-1">Ensure you are authenticated as SuperAdmin and the backend server is reachable.</p>
+      </div>
+    )
+  }
+
+  const chartData = analytics.monthlyRevenueTrend ?? []
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,20 +69,20 @@ export default function DashboardPage() {
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Total Owners" value={analytics.totalOwners.toLocaleString()} change={8.2} icon={<Building2 className="h-5 w-5" />} color="indigo" />
-        <StatCard title="Active Tenants" value={analytics.totalActiveTenants.toLocaleString()} change={5.4} icon={<Users className="h-5 w-5" />} color="emerald" />
-        <StatCard title="Monthly Revenue (BDT)" value={`৳${(analytics.totalRevenueThisMonth / 1000000).toFixed(1)}M`} change={12.7} icon={<DollarSign className="h-5 w-5" />} color="amber" />
-        <StatCard title="Occupancy Rate" value={`${analytics.occupancyRate}%`} change={-2.1} icon={<BarChart3 className="h-5 w-5" />} color="sky" />
+        <StatCard title="Total Owners" value={analytics.totalOwners.toLocaleString()} icon={<Building2 className="h-5 w-5" />} color="indigo" />
+        <StatCard title="Active Tenants" value={analytics.totalActiveTenants.toLocaleString()} icon={<Users className="h-5 w-5" />} color="emerald" />
+        <StatCard title="Monthly Revenue (BDT)" value={`৳${analytics.totalRevenueThisMonth.toLocaleString()}`} icon={<DollarSign className="h-5 w-5" />} color="amber" />
+        <StatCard title="Occupancy Rate" value={`${analytics.occupancyRate}%`} icon={<BarChart3 className="h-5 w-5" />} color="sky" />
       </div>
 
       {/* Revenue Chart */}
       <Card>
         <CardHeader>
-          <h2 className="text-sm font-semibold text-slate-700">Monthly Revenue Trend (BDT)</h2>
+          <h2 className="text-sm font-semibold text-slate-700">6-Month Collected Revenue Trend (BDT)</h2>
         </CardHeader>
         <CardBody>
           <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={revenueData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+            <AreaChart data={chartData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="revGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#6366f1" stopOpacity={0.25} />
@@ -107,7 +91,7 @@ export default function DashboardPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
               <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={(v) => `৳${(v / 1000000).toFixed(1)}M`} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={(v) => `৳${Number(v).toLocaleString()}`} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
               <Tooltip formatter={(v: any) => [`৳${Number(v).toLocaleString()}`, 'Revenue']} />
               <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2} fill="url(#revGradient)" />
             </AreaChart>

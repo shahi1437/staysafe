@@ -76,7 +76,7 @@ export const CommandCenterPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
           {/* 1. Super Admin Card */}
           <div className="flex flex-col justify-between rounded-3xl bg-white border border-slate-200 p-6 shadow-sm hover:shadow-lg hover:border-indigo-300 transition-all">
             <div>
@@ -188,6 +188,34 @@ export const CommandCenterPage: React.FC = () => {
               className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-600 hover:bg-amber-700 py-2.5 text-xs font-bold text-white transition-colors"
             >
               {lang === 'bn' ? 'সিকার সার্চে যান' : 'Switch to Seeker'} <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* 5. Police Officer Card */}
+          <div className="flex flex-col justify-between rounded-3xl bg-white border border-slate-200 p-6 shadow-sm hover:shadow-lg hover:border-indigo-400 transition-all">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-indigo-400">
+                  <ShieldCheck className="h-6 w-6" />
+                </div>
+                <span className="rounded-full bg-slate-900 text-indigo-300 font-bold px-2.5 py-0.5 text-[10px]">
+                  Verification
+                </span>
+              </div>
+              <h3 className="text-lg font-bold text-slate-800">Police Officer</h3>
+              <p className="text-xs text-slate-400 font-mono mt-0.5">inspector.rafiq@dmp.gov.bd</p>
+              <ul className="mt-4 space-y-2 text-xs text-slate-600">
+                <li className="flex items-center gap-2">✓ Audited NID / Phone Lookup</li>
+                <li className="flex items-center gap-2">✓ Property &amp; Landlord Info</li>
+                <li className="flex items-center gap-2">✓ Residency History Inspection</li>
+                <li className="flex items-center gap-2">✓ Immutable Police Access Logs</li>
+              </ul>
+            </div>
+            <button
+              onClick={() => handleRoleSwitch('inspector.rafiq@dmp.gov.bd', 'Police@12345', '/portal/police', 'Police Officer')}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 py-2.5 text-xs font-bold text-white transition-colors"
+            >
+              {lang === 'bn' ? 'পুলিশ পোর্টালে যান' : 'Switch to Police'} <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>

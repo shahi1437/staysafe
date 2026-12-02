@@ -22,8 +22,9 @@ public class RentalAgreement : BaseEntity
     public DateTime EndDate { get; set; }
     public string? TermsAndConditions { get; set; }
 
-    public bool IsSigned { get; set; } = true;
-    public DateTime SignedAt { get; set; } = DateTime.UtcNow;
+    public bool IsSignedByOwner { get; set; } = true;
+    public bool IsSignedByTenant { get; set; } = false;
+    public bool IsSigned { get; set; } = false;
+    public DateTime? SignedAt { get; set; }
     public string? DocumentUrl { get; set; }
 }
-

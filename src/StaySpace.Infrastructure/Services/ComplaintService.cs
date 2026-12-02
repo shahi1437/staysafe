@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Complaints.DTOs;
 using StaySpace.Application.Features.Complaints.Services;
 using StaySpace.Domain.Entities.Maintenance;
@@ -18,6 +19,30 @@ public class ComplaintService : IComplaintService
 
     public async Task<Guid> SubmitComplaintAsync(Guid tenantId, CreateComplaintDto dto, CancellationToken ct = default)
     {
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == tenantId && !u.IsDeleted, ct);
+        if (user == null)
+            throw new NotFoundException("User account not found.");
+
+        if (user.Role != UserRole.Tenant && user.Role != UserRole.SuperAdmin)
+            throw new ValidationException("Only checked-in tenants can lodge maintenance complaints.");
+
+        if (user.Role == UserRole.Tenant)
+        {
+            var hasResidency = await _context.Bookings.AnyAsync(b =>
+                b.SeekerId == tenantId &&
+                b.PropertyId == dto.PropertyId &&
+                b.Status == BookingStatus.CheckedIn &&
+                !b.IsDeleted, ct)
+                || await _context.TenantOccupancyHistories.AnyAsync(h =>
+                    h.TenantUserId == tenantId &&
+                    h.PropertyId == dto.PropertyId &&
+                    h.Status == "Active" &&
+                    !h.IsDeleted, ct);
+
+            if (!hasResidency)
+                throw new ValidationException("You can only file maintenance tickets for a property you actively reside in.");
+        }
+
         var complaint = new Complaint
         {
             TenantId = tenantId,

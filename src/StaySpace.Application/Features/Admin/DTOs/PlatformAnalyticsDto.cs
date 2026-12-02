@@ -1,5 +1,11 @@
 namespace StaySpace.Application.Features.Admin.DTOs;
 
+public class MonthlyRevenuePointDto
+{
+    public string Month { get; set; } = string.Empty;
+    public decimal Revenue { get; set; }
+}
+
 public class PlatformAnalyticsDto
 {
     public int TotalOwners { get; set; }
@@ -9,5 +15,5 @@ public class PlatformAnalyticsDto
     public double OccupancyRate { get; set; }
     public int PendingKycCount { get; set; }
     public int PendingModerationCount { get; set; }
+    public List<MonthlyRevenuePointDto> MonthlyRevenueTrend { get; set; } = new();
 }
-

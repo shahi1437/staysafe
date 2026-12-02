@@ -23,7 +23,8 @@ public class BookingSummaryDto
     public DateTime MoveInDate { get; set; }
     public BookingStatus Status { get; set; }
     public decimal BookingFee { get; set; }
+    public bool IsDepositPaid { get; set; }
+    public string? DepositTransactionId { get; set; }
     public decimal MonthlyRent { get; set; }
     public DateTime CreatedAt { get; set; }
 }
-

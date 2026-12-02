@@ -1,6 +1,8 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
+using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
 
@@ -19,33 +21,58 @@ public class AdminService : IAdminService
     {
         var totalOwners = await _context.Users.CountAsync(u => u.Role == UserRole.Owner && !u.IsDeleted, ct);
         var totalProperties = await _context.Properties.CountAsync(p => !p.IsDeleted, ct);
-        var totalActiveTenants = await _context.Seats.CountAsync(s => s.Status == SeatStatus.Occupied, ct);
-        var totalSeats = await _context.Seats.CountAsync(ct);
+        var totalActiveTenants = await _context.Seats.CountAsync(s => s.Status == SeatStatus.Occupied && !s.IsDeleted, ct);
+        var totalSeats = await _context.Seats.CountAsync(s => !s.IsDeleted, ct);
 
         var now = DateTime.UtcNow;
         var paidAmounts = await _context.Invoices
-            .Where(i => i.Month == now.Month && i.Year == now.Year && i.Status == InvoiceStatus.Paid)
+            .Where(i => i.Month == now.Month && i.Year == now.Year && i.Status == InvoiceStatus.Paid && !i.IsDeleted)
             .Select(i => i.TotalAmount)
             .ToListAsync(ct);
         var totalRevenue = paidAmounts.Sum();
 
         var pendingKyc = await _context.OwnerKycDocuments
-            .CountAsync(k => k.VerificationStatus == "Pending", ct);
+            .CountAsync(k => k.VerificationStatus == "Pending" && !k.IsDeleted, ct);
 
         var pendingModeration = await _context.Properties
             .CountAsync(p => !p.IsApproved && !p.IsDeleted, ct);
 
         double occupancyRate = totalSeats > 0 ? Math.Round(((double)totalActiveTenants / totalSeats) * 100, 1) : 0;
 
+        // Compute real 6-month revenue trend from DB paid invoices/payments
+        var startPeriod = new DateTime(now.Year, now.Month, 1).AddMonths(-5);
+        var paidInvoicesInWindow = await _context.Invoices
+            .AsNoTracking()
+            .Where(i => i.Status == InvoiceStatus.Paid && !i.IsDeleted &&
+                        (i.Year > startPeriod.Year || (i.Year == startPeriod.Year && i.Month >= startPeriod.Month)))
+            .Select(i => new { i.Year, i.Month, i.TotalAmount })
+            .ToListAsync(ct);
+
+        var trend = new List<MonthlyRevenuePointDto>();
+        for (int offset = 5; offset >= 0; offset--)
+        {
+            var dt = now.AddMonths(-offset);
+            var sum = paidInvoicesInWindow
+                .Where(i => i.Year == dt.Year && i.Month == dt.Month)
+                .Sum(i => i.TotalAmount);
+
+            trend.Add(new MonthlyRevenuePointDto
+            {
+                Month = dt.ToString("MMM yyyy", CultureInfo.InvariantCulture),
+                Revenue = sum
+            });
+        }
+
         return new PlatformAnalyticsDto
         {
             TotalOwners = totalOwners,
             TotalProperties = totalProperties,
             TotalActiveTenants = totalActiveTenants,
-            TotalRevenueThisMonth = totalRevenue > 0 ? totalRevenue : 4210500m, // Realistic fallback
-            OccupancyRate = occupancyRate > 0 ? occupancyRate : 78.4,
+            TotalRevenueThisMonth = totalRevenue,
+            OccupancyRate = occupancyRate,
             PendingKycCount = pendingKyc,
-            PendingModerationCount = pendingModeration
+            PendingModerationCount = pendingModeration,
+            MonthlyRevenueTrend = trend
         };
     }
 
@@ -72,7 +99,7 @@ public class AdminService : IAdminService
             .ToListAsync(ct);
     }
 
-    public async Task<bool> VerifyOwnerKycAsync(Guid ownerId, bool isApproved, string? reason = null, CancellationToken ct = default)
+    public async Task<bool> VerifyOwnerKycAsync(Guid ownerId, bool isApproved, string? reason = null, Guid? actorId = null, string? actorEmail = null, CancellationToken ct = default)
     {
         var kyc = await _context.OwnerKycDocuments
             .Include(k => k.User)
@@ -85,6 +112,16 @@ public class AdminService : IAdminService
         kyc.VerifiedAt = DateTime.UtcNow;
         kyc.User.IsVerified = isApproved;
         kyc.UpdatedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = actorEmail ?? "admin",
+            Action = isApproved ? "KYC_VERIFIED" : "KYC_REJECTED",
+            TargetType = "Owner",
+            TargetId = ownerId.ToString(),
+            Details = $"KYC {(isApproved ? "verified" : "rejected")} for {kyc.User.FullName} (NID: {kyc.NidNumber}){(string.IsNullOrWhiteSpace(reason) ? "" : $". Reason: {reason}")}"
+        });
 
         await _context.SaveChangesAsync(ct);
         return true;
@@ -112,13 +149,25 @@ public class AdminService : IAdminService
             .ToListAsync(ct);
     }
 
-    public async Task<bool> ModeratePropertyAsync(Guid propertyId, bool isApproved, CancellationToken ct = default)
+    public async Task<bool> ModeratePropertyAsync(Guid propertyId, bool isApproved, Guid? actorId = null, string? actorEmail = null, CancellationToken ct = default)
     {
         var property = await _context.Properties.FindAsync(new object[] { propertyId }, ct);
         if (property == null) return false;
 
         property.IsApproved = isApproved;
+        property.IsVerified = isApproved;
         property.UpdatedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = actorEmail ?? "admin",
+            Action = isApproved ? "PROPERTY_APPROVED" : "PROPERTY_FLAGGED",
+            TargetType = "Property",
+            TargetId = propertyId.ToString(),
+            Details = $"Property '{property.Title}' ({property.Area}, {property.City}) {(isApproved ? "approved & verified" : "flagged/unpublished")}."
+        });
+
         await _context.SaveChangesAsync(ct);
         return true;
     }
@@ -141,7 +190,7 @@ public class AdminService : IAdminService
             .ToListAsync(ct);
     }
 
-    public async Task<bool> UpdateSubscriptionPlanAsync(Guid planId, SubscriptionPlanDto dto, CancellationToken ct = default)
+    public async Task<bool> UpdateSubscriptionPlanAsync(Guid planId, SubscriptionPlanDto dto, Guid? actorId = null, string? actorEmail = null, CancellationToken ct = default)
     {
         var plan = await _context.SubscriptionPlans.FindAsync(new object[] { planId }, ct);
         if (plan == null) return false;
@@ -151,6 +200,16 @@ public class AdminService : IAdminService
         plan.MaxRooms = dto.MaxRooms;
         plan.PlatformCommissionPct = dto.PlatformCommissionPct;
         plan.UpdatedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = actorEmail ?? "admin",
+            Action = "PLAN_UPDATED",
+            TargetType = "SubscriptionPlan",
+            TargetId = planId.ToString(),
+            Details = $"Updated {plan.Name} Tier: ৳{plan.MonthlyPrice}/mo, Max {plan.MaxProperties} props, {plan.PlatformCommissionPct}% fee."
+        });
 
         await _context.SaveChangesAsync(ct);
         return true;

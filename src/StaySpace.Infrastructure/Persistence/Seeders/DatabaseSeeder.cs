@@ -1,8 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Entities.Identity;
 using StaySpace.Domain.Entities.Maintenance;
+using StaySpace.Domain.Entities.Marketplace;
+using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Entities.Properties;
 using StaySpace.Domain.Entities.Subscriptions;
 using StaySpace.Domain.Enums;
@@ -12,9 +16,632 @@ namespace StaySpace.Infrastructure.Persistence.Seeders;
 
 public static class DatabaseSeeder
 {
+    public static async Task EnsurePhase1SchemaAsync(StaySpaceDbContext context)
+    {
+        if (context.Database.IsNpgsql())
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS ""AuditLogs"" (
+                    ""Id"" uuid NOT NULL,
+                    ""ActorId"" uuid NULL,
+                    ""ActorEmail"" character varying(150) NOT NULL DEFAULT '',
+                    ""Action"" character varying(80) NOT NULL,
+                    ""TargetType"" character varying(60) NOT NULL DEFAULT '',
+                    ""TargetId"" character varying(100) NOT NULL DEFAULT '',
+                    ""Details"" character varying(500) NOT NULL DEFAULT '',
+                    ""Timestamp"" timestamp with time zone NOT NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_AuditLogs"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_AuditLogs_Timestamp"" ON ""AuditLogs"" (""Timestamp"");
+                CREATE INDEX IF NOT EXISTS ""IX_AuditLogs_Action"" ON ""AuditLogs"" (""Action"");
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""IsSignedByOwner"" boolean NOT NULL DEFAULT true;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""IsSignedByTenant"" boolean NOT NULL DEFAULT false;
+                ALTER TABLE ""RentalAgreements"" ALTER COLUMN ""SignedAt"" DROP NOT NULL;
+                UPDATE ""RentalAgreements"" SET ""IsSignedByOwner"" = true, ""IsSignedByTenant"" = ""IsSigned"" WHERE ""IsSigned"" = true AND ""IsSignedByTenant"" = false;
+                ALTER TABLE ""Bookings"" ADD COLUMN IF NOT EXISTS ""IsDepositPaid"" boolean NOT NULL DEFAULT false;
+                ALTER TABLE ""Bookings"" ADD COLUMN IF NOT EXISTS ""DepositPaidAt"" timestamp with time zone NULL;
+                ALTER TABLE ""Bookings"" ADD COLUMN IF NOT EXISTS ""DepositTransactionId"" text NULL;
+                UPDATE ""Bookings"" SET ""IsDepositPaid"" = true WHERE ""Status"" = 3 AND ""IsDepositPaid"" = false;
+                CREATE TABLE IF NOT EXISTS ""PaymentSessions"" (
+                    ""Id"" uuid NOT NULL,
+                    ""OrderId"" character varying(80) NOT NULL,
+                    ""SessionToken"" character varying(120) NOT NULL,
+                    ""PayerId"" uuid NOT NULL,
+                    ""Purpose"" character varying(40) NOT NULL,
+                    ""ReferenceId"" uuid NOT NULL,
+                    ""ExpectedAmount"" numeric(18,2) NOT NULL,
+                    ""Currency"" character varying(10) NOT NULL DEFAULT 'BDT',
+                    ""GatewayProvider"" integer NOT NULL,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'Pending',
+                    ""GatewayTransactionId"" text NULL,
+                    ""ReceiptNumber"" text NULL,
+                    ""FailureReason"" text NULL,
+                    ""ExpiresAt"" timestamp with time zone NOT NULL,
+                    ""CompletedAt"" timestamp with time zone NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_PaymentSessions"" PRIMARY KEY (""Id"")
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PaymentSessions_OrderId"" ON ""PaymentSessions"" (""OrderId"");
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PaymentSessions_SessionToken"" ON ""PaymentSessions"" (""SessionToken"");
+                CREATE INDEX IF NOT EXISTS ""IX_PaymentSessions_Purpose_ReferenceId_Status"" ON ""PaymentSessions"" (""Purpose"", ""ReferenceId"", ""Status"");
+
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""HouseHoldingNumber"" text NULL;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""FlatSizeSqFt"" integer NULL;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""RoomCount"" integer NOT NULL DEFAULT 1;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""GasBill"" numeric(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""WaterBill"" numeric(18,2) NOT NULL DEFAULT 0;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""TermsAndConditions"" text NULL;
+
+                CREATE TABLE IF NOT EXISTS ""Advertisements"" (
+                    ""Id"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""Title"" character varying(200) NOT NULL,
+                    ""Description"" text NOT NULL DEFAULT '',
+                    ""MonthlyRent"" numeric(18,2) NOT NULL,
+                    ""GasBill"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""WaterBill"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""SecurityDeposit"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""TermsAndConditions"" text NULL,
+                    ""DurationDays"" integer NOT NULL DEFAULT 30,
+                    ""PackageFee"" numeric(18,2) NOT NULL DEFAULT 500,
+                    ""StartDate"" timestamp with time zone NOT NULL,
+                    ""EndDate"" timestamp with time zone NOT NULL,
+                    ""Status"" character varying(40) NOT NULL DEFAULT 'PendingModeration',
+                    ""IsApprovedByAdmin"" boolean NOT NULL DEFAULT false,
+                    ""IsBoosted"" boolean NOT NULL DEFAULT false,
+                    ""BoostExpiresAt"" timestamp with time zone NULL,
+                    ""BoostPriority"" integer NOT NULL DEFAULT 0,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_Advertisements"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_Advertisements_Properties_PropertyId"" FOREIGN KEY (""PropertyId"") REFERENCES ""Properties"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_Advertisements_Status_IsApprovedByAdmin_IsBoosted_EndDate"" ON ""Advertisements"" (""Status"", ""IsApprovedByAdmin"", ""IsBoosted"", ""EndDate"");
+
+                CREATE TABLE IF NOT EXISTS ""AdvertisementBoosts"" (
+                    ""Id"" uuid NOT NULL,
+                    ""AdvertisementId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""BoostPlanName"" character varying(100) NOT NULL,
+                    ""BoostDays"" integer NOT NULL,
+                    ""PriorityScore"" integer NOT NULL,
+                    ""TotalCost"" numeric(18,2) NOT NULL,
+                    ""StartDate"" timestamp with time zone NOT NULL,
+                    ""EndDate"" timestamp with time zone NOT NULL,
+                    ""IsPaid"" boolean NOT NULL DEFAULT false,
+                    ""IsActive"" boolean NOT NULL DEFAULT false,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_AdvertisementBoosts"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_AdvertisementBoosts_Advertisements_AdvertisementId"" FOREIGN KEY (""AdvertisementId"") REFERENCES ""Advertisements"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""AdvertisementPayments"" (
+                    ""Id"" uuid NOT NULL,
+                    ""AdvertisementId"" uuid NOT NULL,
+                    ""AdvertisementBoostId"" uuid NULL,
+                    ""PayerId"" uuid NOT NULL,
+                    ""PaymentType"" character varying(40) NOT NULL,
+                    ""Amount"" numeric(18,2) NOT NULL,
+                    ""PaymentMethod"" integer NOT NULL,
+                    ""TransactionId"" character varying(100) NOT NULL,
+                    ""ReceiptNumber"" character varying(60) NOT NULL,
+                    ""PaidAt"" timestamp with time zone NOT NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_AdvertisementPayments"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_AdvertisementPayments_Advertisements_AdvertisementId"" FOREIGN KEY (""AdvertisementId"") REFERENCES ""Advertisements"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""Refunds"" (
+                    ""Id"" uuid NOT NULL,
+                    ""AdvertisementId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""TotalPaidAmount"" numeric(18,2) NOT NULL,
+                    ""TotalDays"" integer NOT NULL,
+                    ""UsedDays"" integer NOT NULL,
+                    ""RemainingDays"" integer NOT NULL,
+                    ""RefundAmount"" numeric(18,2) NOT NULL,
+                    ""Status"" character varying(40) NOT NULL DEFAULT 'Pending',
+                    ""Reason"" character varying(300) NOT NULL DEFAULT '',
+                    ""ProcessedByAdminId"" uuid NULL,
+                    ""ProcessedAt"" timestamp with time zone NULL,
+                    ""AdminNote"" text NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_Refunds"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_Refunds_Advertisements_AdvertisementId"" FOREIGN KEY (""AdvertisementId"") REFERENCES ""Advertisements"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""TenantProfiles"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""NidNumber"" character varying(40) NOT NULL DEFAULT '',
+                    ""FatherOrMotherName"" character varying(150) NOT NULL DEFAULT '',
+                    ""PermanentAddress"" character varying(400) NOT NULL DEFAULT '',
+                    ""EmergencyContactName"" character varying(120) NOT NULL DEFAULT '',
+                    ""EmergencyContactPhone"" character varying(30) NOT NULL DEFAULT '',
+                    ""OccupationOrInstitution"" character varying(150) NOT NULL DEFAULT '',
+                    ""DateOfBirth"" timestamp with time zone NULL,
+                    ""VerificationStatus"" character varying(30) NOT NULL DEFAULT 'Unverified',
+                    ""AdminNote"" text NULL,
+                    ""VerifiedAt"" timestamp with time zone NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_TenantProfiles"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_TenantProfiles_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_TenantProfiles_UserId"" ON ""TenantProfiles"" (""UserId"");
+                CREATE INDEX IF NOT EXISTS ""IX_TenantProfiles_NidNumber"" ON ""TenantProfiles"" (""NidNumber"");
+
+                CREATE TABLE IF NOT EXISTS ""TenantDocuments"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""DocumentType"" character varying(40) NOT NULL,
+                    ""FileUrl"" character varying(500) NOT NULL,
+                    ""DocumentNumber"" character varying(60) NULL,
+                    ""VerificationStatus"" character varying(30) NOT NULL DEFAULT 'Pending',
+                    ""AdminNote"" text NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_TenantDocuments"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_TenantDocuments_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""TenantOccupancyHistories"" (
+                    ""Id"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""RoomId"" uuid NULL,
+                    ""SeatId"" uuid NULL,
+                    ""RoomNumber"" character varying(40) NULL,
+                    ""SeatLabel"" character varying(60) NULL,
+                    ""TenantUserId"" uuid NULL,
+                    ""TenantFullName"" character varying(150) NOT NULL,
+                    ""TenantPhone"" character varying(30) NOT NULL DEFAULT '',
+                    ""TenantEmail"" character varying(150) NULL,
+                    ""TenantNidNumber"" character varying(40) NOT NULL DEFAULT '',
+                    ""PermanentAddress"" text NULL,
+                    ""EmergencyContactPhone"" text NULL,
+                    ""MonthlyRent"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""MoveInDate"" timestamp with time zone NOT NULL,
+                    ""MoveOutDate"" timestamp with time zone NULL,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'Active',
+                    ""Notes"" text NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_TenantOccupancyHistories"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_TenantOccupancyHistories_Properties_PropertyId"" FOREIGN KEY (""PropertyId"") REFERENCES ""Properties"" (""Id"") ON DELETE CASCADE,
+                    CONSTRAINT ""FK_TenantOccupancyHistories_Users_TenantUserId"" FOREIGN KEY (""TenantUserId"") REFERENCES ""Users"" (""Id"") ON DELETE SET NULL
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_TenantOccupancyHistories_TenantNidNumber"" ON ""TenantOccupancyHistories"" (""TenantNidNumber"");
+                CREATE INDEX IF NOT EXISTS ""IX_TenantOccupancyHistories_TenantPhone"" ON ""TenantOccupancyHistories"" (""TenantPhone"");
+
+                CREATE TABLE IF NOT EXISTS ""PoliceOfficerProfiles"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""BadgeNumber"" character varying(60) NOT NULL,
+                    ""Rank"" character varying(80) NOT NULL DEFAULT 'Sub-Inspector',
+                    ""ThanaName"" character varying(150) NOT NULL,
+                    ""District"" character varying(80) NOT NULL DEFAULT 'Dhaka',
+                    ""VerificationStatus"" character varying(30) NOT NULL DEFAULT 'Pending',
+                    ""VerifiedByAdminId"" uuid NULL,
+                    ""VerifiedAt"" timestamp with time zone NULL,
+                    ""AdminNote"" text NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_PoliceOfficerProfiles"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_PoliceOfficerProfiles_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PoliceOfficerProfiles_UserId"" ON ""PoliceOfficerProfiles"" (""UserId"");
+
+                CREATE TABLE IF NOT EXISTS ""PoliceAccessRequests"" (
+                    ""Id"" uuid NOT NULL,
+                    ""OfficerUserId"" uuid NOT NULL,
+                    ""CaseReferenceNumber"" character varying(80) NOT NULL DEFAULT '',
+                    ""Reason"" character varying(400) NOT NULL,
+                    ""QueryType"" character varying(30) NOT NULL DEFAULT 'All',
+                    ""SearchQuery"" character varying(150) NOT NULL DEFAULT '',
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_PoliceAccessRequests"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_PoliceAccessRequests_Users_OfficerUserId"" FOREIGN KEY (""OfficerUserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""PoliceAccessLogs"" (
+                    ""Id"" uuid NOT NULL,
+                    ""AccessRequestId"" uuid NOT NULL,
+                    ""OfficerUserId"" uuid NOT NULL,
+                    ""OfficerEmail"" character varying(150) NOT NULL DEFAULT '',
+                    ""BadgeNumber"" character varying(60) NOT NULL DEFAULT '',
+                    ""ThanaName"" character varying(150) NOT NULL DEFAULT '',
+                    ""QueryType"" character varying(30) NOT NULL DEFAULT '',
+                    ""SearchQuery"" character varying(150) NOT NULL DEFAULT '',
+                    ""Reason"" character varying(400) NOT NULL DEFAULT '',
+                    ""MatchedCount"" integer NOT NULL DEFAULT 0,
+                    ""AccessedAt"" timestamp with time zone NOT NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_PoliceAccessLogs"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_PoliceAccessLogs_PoliceAccessRequests_AccessRequestId"" FOREIGN KEY (""AccessRequestId"") REFERENCES ""PoliceAccessRequests"" (""Id"") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS ""Favorites"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_Favorites"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_Favorites_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE,
+                    CONSTRAINT ""FK_Favorites_Properties_PropertyId"" FOREIGN KEY (""PropertyId"") REFERENCES ""Properties"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Favorites_UserId_PropertyId"" ON ""Favorites"" (""UserId"", ""PropertyId"");
+
+                CREATE TABLE IF NOT EXISTS ""PropertyReviews"" (
+                    ""Id"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""ReviewerId"" uuid NOT NULL,
+                    ""Rating"" integer NOT NULL,
+                    ""Comment"" character varying(1000) NOT NULL DEFAULT '',
+                    ""IsVerifiedTenant"" boolean NOT NULL DEFAULT true,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_PropertyReviews"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_PropertyReviews_Properties_PropertyId"" FOREIGN KEY (""PropertyId"") REFERENCES ""Properties"" (""Id"") ON DELETE CASCADE,
+                    CONSTRAINT ""FK_PropertyReviews_Users_ReviewerId"" FOREIGN KEY (""ReviewerId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PropertyReviews_PropertyId_ReviewerId"" ON ""PropertyReviews"" (""PropertyId"", ""ReviewerId"");
+
+                CREATE TABLE IF NOT EXISTS ""Notifications"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""Title"" character varying(160) NOT NULL,
+                    ""Message"" character varying(500) NOT NULL,
+                    ""Category"" character varying(40) NOT NULL DEFAULT 'System',
+                    ""TargetUrl"" character varying(200) NULL,
+                    ""IsRead"" boolean NOT NULL DEFAULT false,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_Notifications"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_Notifications_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_Notifications_UserId_IsRead_CreatedAt"" ON ""Notifications"" (""UserId"", ""IsRead"", ""CreatedAt"");
+
+                CREATE TABLE IF NOT EXISTS ""NotificationPreferences"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""NearbyAlertsEnabled"" boolean NOT NULL DEFAULT true,
+                    ""BookingAlertsEnabled"" boolean NOT NULL DEFAULT true,
+                    ""PaymentAlertsEnabled"" boolean NOT NULL DEFAULT true,
+                    ""EmailDigestEnabled"" boolean NOT NULL DEFAULT false,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_NotificationPreferences"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_NotificationPreferences_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_NotificationPreferences_UserId"" ON ""NotificationPreferences"" (""UserId"");
+
+                CREATE TABLE IF NOT EXISTS ""SavedSearches"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""Label"" character varying(120) NOT NULL,
+                    ""City"" character varying(80) NULL,
+                    ""Area"" character varying(80) NULL,
+                    ""MaxRent"" numeric(18,2) NULL,
+                    ""Latitude"" double precision NULL,
+                    ""Longitude"" double precision NULL,
+                    ""RadiusKm"" double precision NOT NULL DEFAULT 10,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_SavedSearches"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_SavedSearches_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_Properties_Search_Perf"" ON ""Properties"" (""IsApproved"", ""IsActive"", ""IsDeleted"", ""City"", ""BaseRent"");
+            ");
+        }
+        else if (context.Database.IsSqlite())
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                CREATE TABLE IF NOT EXISTS ""AuditLogs"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""ActorId"" TEXT NULL,
+                    ""ActorEmail"" TEXT NOT NULL DEFAULT '',
+                    ""Action"" TEXT NOT NULL,
+                    ""TargetType"" TEXT NOT NULL DEFAULT '',
+                    ""TargetId"" TEXT NOT NULL DEFAULT '',
+                    ""Details"" TEXT NOT NULL DEFAULT '',
+                    ""Timestamp"" TEXT NOT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""PaymentSessions"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""OrderId"" TEXT NOT NULL UNIQUE,
+                    ""SessionToken"" TEXT NOT NULL UNIQUE,
+                    ""PayerId"" TEXT NOT NULL,
+                    ""Purpose"" TEXT NOT NULL,
+                    ""ReferenceId"" TEXT NOT NULL,
+                    ""ExpectedAmount"" TEXT NOT NULL,
+                    ""Currency"" TEXT NOT NULL DEFAULT 'BDT',
+                    ""GatewayProvider"" INTEGER NOT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'Pending',
+                    ""GatewayTransactionId"" TEXT NULL,
+                    ""ReceiptNumber"" TEXT NULL,
+                    ""FailureReason"" TEXT NULL,
+                    ""ExpiresAt"" TEXT NOT NULL,
+                    ""CompletedAt"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""Advertisements"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""Title"" TEXT NOT NULL,
+                    ""Description"" TEXT NOT NULL DEFAULT '',
+                    ""MonthlyRent"" TEXT NOT NULL,
+                    ""GasBill"" TEXT NOT NULL DEFAULT '0',
+                    ""WaterBill"" TEXT NOT NULL DEFAULT '0',
+                    ""SecurityDeposit"" TEXT NOT NULL DEFAULT '0',
+                    ""TermsAndConditions"" TEXT NULL,
+                    ""DurationDays"" INTEGER NOT NULL DEFAULT 30,
+                    ""PackageFee"" TEXT NOT NULL DEFAULT '500',
+                    ""StartDate"" TEXT NOT NULL,
+                    ""EndDate"" TEXT NOT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'PendingModeration',
+                    ""IsApprovedByAdmin"" INTEGER NOT NULL DEFAULT 0,
+                    ""IsBoosted"" INTEGER NOT NULL DEFAULT 0,
+                    ""BoostExpiresAt"" TEXT NULL,
+                    ""BoostPriority"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""AdvertisementBoosts"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""AdvertisementId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""BoostPlanName"" TEXT NOT NULL,
+                    ""BoostDays"" INTEGER NOT NULL,
+                    ""PriorityScore"" INTEGER NOT NULL,
+                    ""TotalCost"" TEXT NOT NULL,
+                    ""StartDate"" TEXT NOT NULL,
+                    ""EndDate"" TEXT NOT NULL,
+                    ""IsPaid"" INTEGER NOT NULL DEFAULT 0,
+                    ""IsActive"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""AdvertisementPayments"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""AdvertisementId"" TEXT NOT NULL,
+                    ""AdvertisementBoostId"" TEXT NULL,
+                    ""PayerId"" TEXT NOT NULL,
+                    ""PaymentType"" TEXT NOT NULL,
+                    ""Amount"" TEXT NOT NULL,
+                    ""PaymentMethod"" INTEGER NOT NULL,
+                    ""TransactionId"" TEXT NOT NULL,
+                    ""ReceiptNumber"" TEXT NOT NULL,
+                    ""PaidAt"" TEXT NOT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""Refunds"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""AdvertisementId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""TotalPaidAmount"" TEXT NOT NULL,
+                    ""TotalDays"" INTEGER NOT NULL,
+                    ""UsedDays"" INTEGER NOT NULL,
+                    ""RemainingDays"" INTEGER NOT NULL,
+                    ""RefundAmount"" TEXT NOT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'Pending',
+                    ""Reason"" TEXT NOT NULL DEFAULT '',
+                    ""ProcessedByAdminId"" TEXT NULL,
+                    ""ProcessedAt"" TEXT NULL,
+                    ""AdminNote"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""TenantProfiles"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL UNIQUE,
+                    ""NidNumber"" TEXT NOT NULL DEFAULT '',
+                    ""FatherOrMotherName"" TEXT NOT NULL DEFAULT '',
+                    ""PermanentAddress"" TEXT NOT NULL DEFAULT '',
+                    ""EmergencyContactName"" TEXT NOT NULL DEFAULT '',
+                    ""EmergencyContactPhone"" TEXT NOT NULL DEFAULT '',
+                    ""OccupationOrInstitution"" TEXT NOT NULL DEFAULT '',
+                    ""DateOfBirth"" TEXT NULL,
+                    ""VerificationStatus"" TEXT NOT NULL DEFAULT 'Unverified',
+                    ""AdminNote"" TEXT NULL,
+                    ""VerifiedAt"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""TenantDocuments"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""DocumentType"" TEXT NOT NULL,
+                    ""FileUrl"" TEXT NOT NULL,
+                    ""DocumentNumber"" TEXT NULL,
+                    ""VerificationStatus"" TEXT NOT NULL DEFAULT 'Pending',
+                    ""AdminNote"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""TenantOccupancyHistories"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""RoomId"" TEXT NULL,
+                    ""SeatId"" TEXT NULL,
+                    ""RoomNumber"" TEXT NULL,
+                    ""SeatLabel"" TEXT NULL,
+                    ""TenantUserId"" TEXT NULL,
+                    ""TenantFullName"" TEXT NOT NULL,
+                    ""TenantPhone"" TEXT NOT NULL DEFAULT '',
+                    ""TenantEmail"" TEXT NULL,
+                    ""TenantNidNumber"" TEXT NOT NULL DEFAULT '',
+                    ""PermanentAddress"" TEXT NULL,
+                    ""EmergencyContactPhone"" TEXT NULL,
+                    ""MonthlyRent"" TEXT NOT NULL DEFAULT '0',
+                    ""MoveInDate"" TEXT NOT NULL,
+                    ""MoveOutDate"" TEXT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'Active',
+                    ""Notes"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""PoliceOfficerProfiles"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL UNIQUE,
+                    ""BadgeNumber"" TEXT NOT NULL,
+                    ""Rank"" TEXT NOT NULL DEFAULT 'Sub-Inspector',
+                    ""ThanaName"" TEXT NOT NULL,
+                    ""District"" TEXT NOT NULL DEFAULT 'Dhaka',
+                    ""VerificationStatus"" TEXT NOT NULL DEFAULT 'Pending',
+                    ""VerifiedByAdminId"" TEXT NULL,
+                    ""VerifiedAt"" TEXT NULL,
+                    ""AdminNote"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""PoliceAccessRequests"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""OfficerUserId"" TEXT NOT NULL,
+                    ""CaseReferenceNumber"" TEXT NOT NULL DEFAULT '',
+                    ""Reason"" TEXT NOT NULL,
+                    ""QueryType"" TEXT NOT NULL DEFAULT 'All',
+                    ""SearchQuery"" TEXT NOT NULL DEFAULT '',
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""PoliceAccessLogs"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""AccessRequestId"" TEXT NOT NULL,
+                    ""OfficerUserId"" TEXT NOT NULL,
+                    ""OfficerEmail"" TEXT NOT NULL DEFAULT '',
+                    ""BadgeNumber"" TEXT NOT NULL DEFAULT '',
+                    ""ThanaName"" TEXT NOT NULL DEFAULT '',
+                    ""QueryType"" TEXT NOT NULL DEFAULT '',
+                    ""SearchQuery"" TEXT NOT NULL DEFAULT '',
+                    ""Reason"" TEXT NOT NULL DEFAULT '',
+                    ""MatchedCount"" INTEGER NOT NULL DEFAULT 0,
+                    ""AccessedAt"" TEXT NOT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""Favorites"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Favorites_UserId_PropertyId"" ON ""Favorites"" (""UserId"", ""PropertyId"");
+                CREATE TABLE IF NOT EXISTS ""PropertyReviews"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""ReviewerId"" TEXT NOT NULL,
+                    ""Rating"" INTEGER NOT NULL,
+                    ""Comment"" TEXT NOT NULL DEFAULT '',
+                    ""IsVerifiedTenant"" INTEGER NOT NULL DEFAULT 1,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_PropertyReviews_PropertyId_ReviewerId"" ON ""PropertyReviews"" (""PropertyId"", ""ReviewerId"");
+                CREATE TABLE IF NOT EXISTS ""Notifications"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""Title"" TEXT NOT NULL,
+                    ""Message"" TEXT NOT NULL,
+                    ""Category"" TEXT NOT NULL DEFAULT 'System',
+                    ""TargetUrl"" TEXT NULL,
+                    ""IsRead"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""NotificationPreferences"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL UNIQUE,
+                    ""NearbyAlertsEnabled"" INTEGER NOT NULL DEFAULT 1,
+                    ""BookingAlertsEnabled"" INTEGER NOT NULL DEFAULT 1,
+                    ""PaymentAlertsEnabled"" INTEGER NOT NULL DEFAULT 1,
+                    ""EmailDigestEnabled"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""SavedSearches"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""Label"" TEXT NOT NULL,
+                    ""City"" TEXT NULL,
+                    ""Area"" TEXT NULL,
+                    ""MaxRent"" TEXT NULL,
+                    ""Latitude"" REAL NULL,
+                    ""Longitude"" REAL NULL,
+                    ""RadiusKm"" REAL NOT NULL DEFAULT 10,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_Properties_Search_Perf"" ON ""Properties"" (""IsApproved"", ""IsActive"", ""IsDeleted"", ""City"", ""BaseRent"");
+            ");
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByOwner"" INTEGER NOT NULL DEFAULT 1;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByTenant"" INTEGER NOT NULL DEFAULT 0;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Bookings"" ADD COLUMN ""IsDepositPaid"" INTEGER NOT NULL DEFAULT 0;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Bookings"" ADD COLUMN ""DepositPaidAt"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Bookings"" ADD COLUMN ""DepositTransactionId"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""HouseHoldingNumber"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""FlatSizeSqFt"" INTEGER NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""RoomCount"" INTEGER NOT NULL DEFAULT 1;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""GasBill"" TEXT NOT NULL DEFAULT '0';"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""WaterBill"" TEXT NOT NULL DEFAULT '0';"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""TermsAndConditions"" TEXT NULL;"); } catch { }
+        }
+    }
+
     public static async Task SeedAsync(StaySpaceDbContext context)
     {
-        // 0. Enable Row Level Security (RLS) on all public tables to eliminate UNRESTRICTED warnings in Supabase
+        await EnsurePhase1SchemaAsync(context);
+
+        // 0. Enable Row Level Security (RLS) on all public tables in PostgreSQL/Supabase
         if (context.Database.IsNpgsql())
         {
             try
@@ -402,6 +1029,9 @@ public static class DatabaseSeeder
                 SeatId = seatA.Id,
                 MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
                 BookingFee = 2000,
+                IsDepositPaid = true,
+                DepositPaidAt = DateTime.SpecifyKind(new DateTime(2025, 12, 28), DateTimeKind.Utc),
+                DepositTransactionId = "BKASH-SEED2026A",
                 MonthlyRent = 6500,
                 Status = BookingStatus.CheckedIn,
                 Notes = "Student ID: 0242310005341437 (DIU). Bed A allocated."
@@ -419,6 +1049,8 @@ public static class DatabaseSeeder
                 SecurityDeposit = 10000,
                 StartDate = DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
                 EndDate = DateTime.SpecifyKind(new DateTime(2026, 12, 31), DateTimeKind.Utc),
+                IsSignedByOwner = true,
+                IsSignedByTenant = true,
                 IsSigned = true,
                 SignedAt = DateTime.SpecifyKind(new DateTime(2025, 12, 28), DateTimeKind.Utc),
                 TermsAndConditions = "1. Rent payable by the 5th of each calendar month. 2. 30 days prior move-out notice required. 3. Security deposit of 10,000 BDT refundable upon clearance."
@@ -511,6 +1143,409 @@ public static class DatabaseSeeder
                 Notes = "DIU CSE student looking for immediate move-in from next semester."
             };
             context.Bookings.Add(bookingPending);
+
+            await context.SaveChangesAsync();
+        }
+
+        // 6. Seed baseline immutable AuditLogs if none exist yet
+        if (!await context.AuditLogs.AnyAsync())
+        {
+            var admin = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Role == UserRole.SuperAdmin);
+            context.AuditLogs.AddRange(
+                new AuditLog
+                {
+                    ActorId = admin?.Id,
+                    ActorEmail = admin?.Email ?? "admin@stayspace.com",
+                    Action = "SYSTEM_INITIALIZED",
+                    TargetType = "Platform",
+                    TargetId = "stayspace-v2",
+                    Details = "Initialized StaySpace platform plans, baseline amenities, verified demo accounts, and nationwide listings."
+                },
+                new AuditLog
+                {
+                    ActorId = admin?.Id,
+                    ActorEmail = admin?.Email ?? "admin@stayspace.com",
+                    Action = "KYC_VERIFIED",
+                    TargetType = "Owner",
+                    TargetId = "karim@stayspace.com",
+                    Details = "Verified KYC identity for Karim Uddin (Karim Hostel & Properties)."
+                }
+            );
+            await context.SaveChangesAsync();
+        }
+
+        // 7. Seed sample Marketplace Advertisements, Boosts & Ad Payments if none exist yet
+        if (!await context.Advertisements.AnyAsync())
+        {
+            var props = await context.Properties
+                .Where(p => !p.IsDeleted && p.IsApproved && p.IsActive)
+                .OrderBy(p => p.CreatedAt)
+                .Take(3)
+                .ToListAsync();
+
+            if (props.Count > 0)
+            {
+                var now = DateTime.UtcNow;
+                var first = props[0];
+                var boostEnd = now.AddDays(14);
+
+                var ad1 = new Advertisement
+                {
+                    PropertyId = first.Id,
+                    OwnerId = first.OwnerId,
+                    Title = $"{first.Title} — Semester Spotlight",
+                    Description = "Verified student accommodation with instant bed reservation, WiFi, generator backup, and transparent utility billing.",
+                    MonthlyRent = first.BaseRent,
+                    GasBill = first.GasBill > 0 ? first.GasBill : 500,
+                    WaterBill = first.WaterBill > 0 ? first.WaterBill : 300,
+                    SecurityDeposit = first.BaseRent,
+                    TermsAndConditions = "1 month advance deposit required. Rent due by 5th of each month.",
+                    DurationDays = 30,
+                    PackageFee = 450,
+                    StartDate = now.AddDays(-5),
+                    EndDate = now.AddDays(25),
+                    Status = "Active",
+                    IsApprovedByAdmin = true,
+                    IsBoosted = true,
+                    BoostExpiresAt = boostEnd,
+                    BoostPriority = 20
+                };
+                context.Advertisements.Add(ad1);
+
+                var boost1 = new AdvertisementBoost
+                {
+                    AdvertisementId = ad1.Id,
+                    OwnerId = first.OwnerId,
+                    BoostPlanName = "Featured Banner",
+                    BoostDays = 14,
+                    PriorityScore = 20,
+                    TotalCost = 899,
+                    StartDate = now.AddDays(-2),
+                    EndDate = boostEnd,
+                    IsPaid = true,
+                    IsActive = true
+                };
+                context.AdvertisementBoosts.Add(boost1);
+
+                context.AdvertisementPayments.Add(new AdvertisementPayment
+                {
+                    AdvertisementId = ad1.Id,
+                    AdvertisementBoostId = boost1.Id,
+                    PayerId = first.OwnerId,
+                    PaymentType = "AdBoost",
+                    Amount = 899,
+                    PaymentMethod = PaymentMethod.bKash,
+                    TransactionId = "BK-SEED-ADBST-001",
+                    ReceiptNumber = "RCP-AD-SEED-001",
+                    PaidAt = now.AddDays(-2)
+                });
+
+                if (props.Count > 1)
+                {
+                    var second = props[1];
+                    context.Advertisements.Add(new Advertisement
+                    {
+                        PropertyId = second.Id,
+                        OwnerId = second.OwnerId,
+                        Title = $"{second.Title} — Open Admissions",
+                        Description = "Clean campus-adjacent seats ready for immediate check-in with digital rental agreement and bKash rent payments.",
+                        MonthlyRent = second.BaseRent,
+                        GasBill = second.GasBill > 0 ? second.GasBill : 400,
+                        WaterBill = second.WaterBill > 0 ? second.WaterBill : 250,
+                        SecurityDeposit = second.BaseRent,
+                        TermsAndConditions = "Minimum 3 months stay commitment. Visitors allowed until 9 PM.",
+                        DurationDays = 30,
+                        PackageFee = 450,
+                        StartDate = now.AddDays(-3),
+                        EndDate = now.AddDays(27),
+                        Status = "Active",
+                        IsApprovedByAdmin = true
+                    });
+                }
+
+                if (props.Count > 2)
+                {
+                    var third = props[2];
+                    context.Advertisements.Add(new Advertisement
+                    {
+                        PropertyId = third.Id,
+                        OwnerId = third.OwnerId,
+                        Title = $"{third.Title} — New Promotion",
+                        Description = "Newly upgraded furnished seats & rooms open for semester booking.",
+                        MonthlyRent = third.BaseRent,
+                        GasBill = 450,
+                        WaterBill = 250,
+                        SecurityDeposit = third.BaseRent,
+                        TermsAndConditions = "Digital NID and student ID required at move-in.",
+                        DurationDays = 30,
+                        PackageFee = 450,
+                        StartDate = now,
+                        EndDate = now.AddDays(30),
+                        Status = "PendingModeration",
+                        IsApprovedByAdmin = false
+                    });
+                }
+
+                await context.SaveChangesAsync();
+            }
+        }
+
+        // 8. Seed Phase 4 Police Officers, Tenant NID Profiles & Occupancy History (including Previous Tenants)
+        if (!await context.Users.AnyAsync(u => u.Role == UserRole.Police))
+        {
+            var now = DateTime.UtcNow;
+            var policeVerified = new ApplicationUser
+            {
+                FullName = "Inspector Rafiqul Islam",
+                Email = "inspector.rafiq@dmp.gov.bd",
+                Phone = "01713-004412",
+                PasswordHash = AuthService.HashPassword("Police@12345"),
+                Role = UserRole.Police,
+                IsVerified = true,
+                IsActive = true,
+                PoliceProfile = new PoliceOfficerProfile
+                {
+                    BadgeNumber = "DMP-SI-4412",
+                    Rank = "Sub-Inspector",
+                    ThanaName = "Dhanmondi Model Thana",
+                    District = "Dhaka",
+                    VerificationStatus = "Verified",
+                    VerifiedAt = now,
+                    AdminNote = "Pre-verified DMP Thana Duty Officer (Synthetic Demo)"
+                }
+            };
+
+            var policePending = new ApplicationUser
+            {
+                FullName = "Officer Karimul Haque",
+                Email = "officer.karimul@dmp.gov.bd",
+                Phone = "01814-007821",
+                PasswordHash = AuthService.HashPassword("Police@12345"),
+                Role = UserRole.Police,
+                IsVerified = false,
+                IsActive = true,
+                PoliceProfile = new PoliceOfficerProfile
+                {
+                    BadgeNumber = "DMP-ASI-7821",
+                    Rank = "Assistant Sub-Inspector",
+                    ThanaName = "Savar Model Thana",
+                    District = "Dhaka",
+                    VerificationStatus = "Pending"
+                }
+            };
+
+            context.Users.AddRange(policeVerified, policePending);
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.TenantProfiles.AnyAsync())
+        {
+            var shahi = await context.Users.FirstOrDefaultAsync(u => u.Email == "shahi@diu.edu.bd");
+            var mahmud = await context.Users.FirstOrDefaultAsync(u => u.Email == "mahmud@diu.edu.bd");
+            var now = DateTime.UtcNow;
+
+            if (shahi != null)
+            {
+                context.TenantProfiles.Add(new TenantProfile
+                {
+                    UserId = shahi.Id,
+                    NidNumber = "19992691234001122",
+                    FatherOrMotherName = "Md. Abdur Rahman",
+                    PermanentAddress = "House 12, Charpara, Mymensingh Sadar, Mymensingh",
+                    EmergencyContactName = "Md. Abdur Rahman",
+                    EmergencyContactPhone = "01711-998800",
+                    OccupationOrInstitution = "B.Sc. CSE, Daffodil International University",
+                    VerificationStatus = "Verified",
+                    VerifiedAt = now
+                });
+
+                context.TenantDocuments.AddRange(
+                    new TenantDocument
+                    {
+                        UserId = shahi.Id,
+                        DocumentType = "NID_Front",
+                        FileUrl = "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&q=60",
+                        DocumentNumber = "19992691234001122",
+                        VerificationStatus = "Verified"
+                    },
+                    new TenantDocument
+                    {
+                        UserId = shahi.Id,
+                        DocumentType = "StudentID",
+                        FileUrl = "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?w=600&q=60",
+                        DocumentNumber = "DIU-CSE-221",
+                        VerificationStatus = "Verified"
+                    }
+                );
+            }
+
+            if (mahmud != null)
+            {
+                context.TenantProfiles.Add(new TenantProfile
+                {
+                    UserId = mahmud.Id,
+                    NidNumber = "20002691234002233",
+                    FatherOrMotherName = "Kamrul Hasan",
+                    PermanentAddress = "Road 4, Block B, Mirpur 10, Dhaka",
+                    EmergencyContactName = "Kamrun Nahar",
+                    EmergencyContactPhone = "01819-554433",
+                    OccupationOrInstitution = "BBA, Daffodil International University",
+                    VerificationStatus = "Pending"
+                });
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.TenantOccupancyHistories.AnyAsync())
+        {
+            var prop1 = await context.Properties
+                .Include(p => p.Rooms)
+                    .ThenInclude(r => r.Seats)
+                .OrderBy(p => p.CreatedAt)
+                .FirstOrDefaultAsync(p => !p.IsDeleted);
+
+            if (prop1 != null)
+            {
+                var shahi = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == "shahi@diu.edu.bd");
+                var mahmud = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == "mahmud@diu.edu.bd");
+
+                if (shahi != null)
+                {
+                    context.TenantOccupancyHistories.Add(new TenantOccupancyHistory
+                    {
+                        PropertyId = prop1.Id,
+                        RoomNumber = "204",
+                        SeatLabel = "Bed A",
+                        TenantUserId = shahi.Id,
+                        TenantFullName = shahi.FullName,
+                        TenantPhone = shahi.Phone,
+                        TenantEmail = shahi.Email,
+                        TenantNidNumber = "19992691234001122",
+                        PermanentAddress = "House 12, Charpara, Mymensingh Sadar, Mymensingh",
+                        EmergencyContactPhone = "01711-998800",
+                        MonthlyRent = 6500,
+                        MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 1, 1), DateTimeKind.Utc),
+                        Status = "Active",
+                        Notes = "Verified resident under Agreement AGR-2026-0001"
+                    });
+                }
+
+                if (mahmud != null)
+                {
+                    context.TenantOccupancyHistories.Add(new TenantOccupancyHistory
+                    {
+                        PropertyId = prop1.Id,
+                        RoomNumber = "101",
+                        SeatLabel = "Bed A (Window)",
+                        TenantUserId = mahmud.Id,
+                        TenantFullName = mahmud.FullName,
+                        TenantPhone = mahmud.Phone,
+                        TenantEmail = mahmud.Email,
+                        TenantNidNumber = "20002691234002233",
+                        PermanentAddress = "Road 4, Block B, Mirpur 10, Dhaka",
+                        EmergencyContactPhone = "01819-554433",
+                        MonthlyRent = 6500,
+                        MoveInDate = DateTime.SpecifyKind(new DateTime(2026, 2, 1), DateTimeKind.Utc),
+                        Status = "Active",
+                        Notes = "Room 101 window seat occupant"
+                    });
+                }
+
+                // Synthetic previous tenant history for SRS FR-11 / FR-12 audit demonstration
+                context.TenantOccupancyHistories.Add(new TenantOccupancyHistory
+                {
+                    PropertyId = prop1.Id,
+                    RoomNumber = "101",
+                    SeatLabel = "Bed B (Middle)",
+                    TenantFullName = "Arifuzzaman Khan (Demo History)",
+                    TenantPhone = "01688-112299",
+                    TenantEmail = "arif.former@example.com",
+                    TenantNidNumber = "19982695544332211",
+                    PermanentAddress = "Station Road, Bogura Sadar, Bogura",
+                    EmergencyContactPhone = "01755-667788",
+                    MonthlyRent = 6000,
+                    MoveInDate = DateTime.SpecifyKind(new DateTime(2025, 1, 15), DateTimeKind.Utc),
+                    MoveOutDate = DateTime.SpecifyKind(new DateTime(2025, 12, 20), DateTimeKind.Utc),
+                    Status = "CheckedOut",
+                    Notes = "Completed 2025 academic residency and moved out cleanly after deposit clearance."
+                });
+
+                await context.SaveChangesAsync();
+            }
+        }
+
+        // 9. Backfill Coordinates for Nearby GPS Search & Seed Phase 5 Reviews/Favorites/Alerts
+        var missingGeoProps = await context.Properties
+            .Where(p => !p.IsDeleted && (!p.Latitude.HasValue || !p.Longitude.HasValue))
+            .ToListAsync();
+
+        if (missingGeoProps.Count > 0)
+        {
+            foreach (var p in missingGeoProps)
+            {
+                var (lat, lng) = PropertyService.ResolveCoordinates(p.City, p.Area);
+                p.Latitude = lat;
+                p.Longitude = lng;
+            }
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.PropertyReviews.AnyAsync())
+        {
+            var shahi = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == "shahi@diu.edu.bd");
+            var seeker = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == "tanvir@diu.edu.bd");
+            var firstProp = await context.Properties.AsNoTracking().OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(p => !p.IsDeleted);
+
+            if (shahi != null && firstProp != null)
+            {
+                context.PropertyReviews.Add(new PropertyReview
+                {
+                    PropertyId = firstProp.Id,
+                    ReviewerId = shahi.Id,
+                    Rating = 5,
+                    Comment = "Clean rooms, reliable IPS backup during exams, and transparent monthly bKash billing.",
+                    IsVerifiedTenant = true
+                });
+                context.Notifications.Add(new Notification
+                {
+                    UserId = shahi.Id,
+                    Title = "Verified Tenant Status Active",
+                    Message = "Your NID verification and digital rental agreement are active.",
+                    Category = "System",
+                    TargetUrl = "/portal/tenant/profile",
+                    IsRead = false
+                });
+            }
+
+            if (seeker != null && firstProp != null)
+            {
+                context.Favorites.Add(new Favorite
+                {
+                    UserId = seeker.Id,
+                    PropertyId = firstProp.Id
+                });
+                context.SavedSearches.Add(new SavedSearch
+                {
+                    UserId = seeker.Id,
+                    Label = "Dhanmondi Student Hostels <= 8,000 BDT",
+                    City = "Dhaka",
+                    Area = "Dhanmondi",
+                    MaxRent = 8000,
+                    Latitude = 23.7465,
+                    Longitude = 90.3760,
+                    RadiusKm = 12
+                });
+                context.Notifications.Add(new Notification
+                {
+                    UserId = seeker.Id,
+                    Title = $"Nearby Alert: {firstProp.Title}",
+                    Message = $"Found matching accommodation in {firstProp.Area}, {firstProp.City} starting from ৳{firstProp.BaseRent:N0}/mo.",
+                    Category = "NearbyAlert",
+                    TargetUrl = $"/property/{firstProp.Id}",
+                    IsRead = false
+                });
+            }
 
             await context.SaveChangesAsync();
         }

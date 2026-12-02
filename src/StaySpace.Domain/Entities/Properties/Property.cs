@@ -18,10 +18,16 @@ public class Property : BaseEntity
     public string Address { get; set; } = string.Empty;
     public string Area { get; set; } = string.Empty;
     public string City { get; set; } = "Dhaka";
+    public string? HouseHoldingNumber { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
 
+    public int? FlatSizeSqFt { get; set; }
+    public int RoomCount { get; set; } = 1;
     public decimal BaseRent { get; set; }
+    public decimal GasBill { get; set; }
+    public decimal WaterBill { get; set; }
+    public string? TermsAndConditions { get; set; }
     public string? CoverImageUrl { get; set; }
 
     public bool IsApproved { get; set; } = false;
@@ -34,4 +40,3 @@ public class Property : BaseEntity
     public ICollection<PropertyAmenity> PropertyAmenities { get; set; } = new List<PropertyAmenity>();
     public ICollection<PropertyImage> Images { get; set; } = new List<PropertyImage>();
 }
-

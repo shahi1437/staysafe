@@ -46,21 +46,45 @@ export const TenantDashboardPage: React.FC = () => {
       }
       try {
         setLoading(true);
-        // Load bookings
-        const bRes = await apiClient.get(`/client/bookings/tenant/${user.id}`);
+        // Load bookings and manual residency check-ins
+        const [bRes, compRes] = await Promise.all([
+          apiClient.get(`/client/bookings/tenant/${user.id}`).catch(() => ({ data: [] })),
+          apiClient.get('/client/tenant-compliance/me').catch(() => ({ data: null })),
+        ]);
         const bookings = bRes.data?.data ?? bRes.data ?? [];
-        const active = bookings.find((b: any) => b.status === 'CheckedIn' || b.status === 'Approved') || bookings[0];
-        if (active) {
+        const compliance = compRes.data?.data ?? compRes.data;
+        const activeManual = (compliance?.residencyHistory ?? []).find(
+          (h: any) => h.status === 'Active',
+        );
+        const activeBooking =
+          bookings.find((b: any) => b.status === 'CheckedIn') ||
+          bookings.find((b: any) => b.status === 'Approved') ||
+          bookings.find((b: any) => b.status === 'Pending');
+
+        if (activeBooking) {
           setActiveTenancy({
-            id: active.id,
-            propertyTitle: active.propertyTitle || 'StaySpace Residence',
-            area: active.propertyArea || 'Dhaka',
-            roomNumber: active.roomNumber || 'N/A',
-            seatLabel: active.seatLabel || 'Bed A',
-            monthlyRent: active.monthlyRent || 0,
-            moveInDate: active.moveInDate ? new Date(active.moveInDate).toLocaleDateString() : 'N/A',
-            status: active.status || 'CheckedIn',
+            id: activeBooking.id,
+            propertyTitle: activeBooking.propertyTitle || 'StaySpace Residence',
+            area: activeBooking.propertyArea || 'Dhaka',
+            roomNumber: activeBooking.roomNumber || 'N/A',
+            seatLabel: activeBooking.seatLabel || 'Bed A',
+            monthlyRent: activeBooking.monthlyRent || 0,
+            moveInDate: activeBooking.moveInDate ? new Date(activeBooking.moveInDate).toLocaleDateString() : 'N/A',
+            status: activeBooking.status || 'CheckedIn',
           });
+        } else if (activeManual) {
+          setActiveTenancy({
+            id: activeManual.id,
+            propertyTitle: activeManual.propertyTitle || 'StaySpace Residence',
+            area: activeManual.propertyArea || activeManual.thana || 'Dhaka',
+            roomNumber: activeManual.roomNumber || 'N/A',
+            seatLabel: activeManual.seatLabel || 'Active Residency',
+            monthlyRent: activeManual.monthlyRent || 0,
+            moveInDate: activeManual.moveInDate ? new Date(activeManual.moveInDate).toLocaleDateString() : 'N/A',
+            status: 'CheckedIn',
+          });
+        } else {
+          setActiveTenancy(null);
         }
 
         // Load invoices

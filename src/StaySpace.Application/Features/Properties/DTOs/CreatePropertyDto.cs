@@ -13,11 +13,17 @@ public class CreatePropertyDto
     public string Address { get; set; } = string.Empty;
     public string Area { get; set; } = string.Empty;
     public string City { get; set; } = "Dhaka";
+    public string? HouseHoldingNumber { get; set; }
 
+    public int? FlatSizeSqFt { get; set; }
     public decimal BaseRent { get; set; }
+    public decimal GasBill { get; set; }
+    public decimal WaterBill { get; set; }
+    public string? TermsAndConditions { get; set; }
+
     public int TotalFloors { get; set; } = 1;
     public int TotalRooms { get; set; } = 4;
     public List<string> Amenities { get; set; } = new();
     public string? CoverImageUrl { get; set; }
+    public List<string> ImageUrls { get; set; } = new();
 }
-

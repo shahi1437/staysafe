@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
@@ -7,7 +9,10 @@ using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Client;
 
+public record SignAgreementRequest(string? UpdatedTerms);
+
 [ApiController]
+[Authorize]
 [Route("api/v1/client/[controller]")]
 [Produces("application/json")]
 public class BillingController : ControllerBase
@@ -20,47 +25,63 @@ public class BillingController : ControllerBase
     }
 
     [HttpGet("tenant/{tenantId}/invoices")]
-    [SwaggerOperation(Summary = "Get all monthly invoices for a tenant")]
+    [Authorize(Roles = "Tenant,Seeker,SuperAdmin")]
+    [SwaggerOperation(Summary = "Get all monthly invoices for the authenticated tenant")]
     [ProducesResponseType(typeof(ApiResponse<List<InvoiceDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTenantInvoices([FromRoute] Guid tenantId, CancellationToken ct)
     {
+        if (!User.CanAccessUserScope(tenantId))
+            return Forbid();
+
         var invoices = await _billingService.GetTenantInvoicesAsync(tenantId, ct);
         return Ok(ApiResponse<List<InvoiceDto>>.Success(invoices));
     }
 
     [HttpGet("owner/{ownerId}/invoices")]
-    [SwaggerOperation(Summary = "Get all rent invoices across properties owned by owner")]
+    [Authorize(Roles = "Owner,SuperAdmin")]
+    [SwaggerOperation(Summary = "Get all rent invoices across properties owned by the authenticated owner")]
     [ProducesResponseType(typeof(ApiResponse<List<InvoiceDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOwnerInvoices([FromRoute] Guid ownerId, CancellationToken ct)
     {
+        if (!User.CanAccessUserScope(ownerId))
+            return Forbid();
+
         var invoices = await _billingService.GetOwnerInvoicesAsync(ownerId, ct);
         return Ok(ApiResponse<List<InvoiceDto>>.Success(invoices));
     }
 
     [HttpPost("cash-payment")]
+    [Authorize(Roles = "Owner,SuperAdmin")]
     [SwaggerOperation(Summary = "Verify and record an on-premise cash payment handover")]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> RecordCashPayment([FromQuery] Guid ownerId, [FromBody] RecordCashPaymentDto dto, CancellationToken ct)
+    public async Task<IActionResult> RecordCashPayment([FromBody] RecordCashPaymentDto dto, [FromQuery] Guid? ownerId = null, CancellationToken ct = default)
     {
-        var result = await _billingService.RecordCashPaymentAsync(ownerId, dto, ct);
+        var currentOwnerId = User.GetUserId();
+        var result = await _billingService.RecordCashPaymentAsync(currentOwnerId, dto, ct);
+        if (!result)
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure("Invoice not found or access denied."));
+
         return Ok(ApiResponse<bool>.Success(result, "Cash payment verified and money receipt issued."));
     }
 
     [HttpPost("online-payment")]
-    [SwaggerOperation(Summary = "Process payment via online gateway (bKash / SSLCommerz / Stripe)")]
-    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ProcessOnlinePayment([FromQuery] Guid tenantId, [FromQuery] Guid invoiceId, [FromQuery] PaymentMethod method, CancellationToken ct)
+    [SwaggerOperation(Summary = "Deprecated direct endpoint — disabled in favor of verified /client/payments gateway session")]
+    public IActionResult ProcessOnlinePayment()
     {
-        var result = await _billingService.ProcessOnlinePaymentAsync(tenantId, invoiceId, method, ct);
-        return Ok(ApiResponse<bool>.Success(result, "Online payment completed and receipt generated."));
+        return BadRequest(ApiResponse<object>.Failure(
+            "Direct unverified online payment is disabled. Initiate a signed gateway checkout session via POST /api/v1/client/payments/initiate."));
     }
 
     [HttpGet("tenant/{tenantId}/agreement")]
-    [SwaggerOperation(Summary = "Get the active digital rental tenancy agreement for a tenant")]
+    [Authorize(Roles = "Tenant,Seeker,SuperAdmin")]
+    [SwaggerOperation(Summary = "Get the active digital rental tenancy agreement for the authenticated tenant")]
     [ProducesResponseType(typeof(ApiResponse<RentalAgreementDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetAgreement([FromRoute] Guid tenantId, CancellationToken ct)
     {
+        if (!User.CanAccessUserScope(tenantId))
+            return Forbid();
+
         var agreement = await _billingService.GetActiveTenantAgreementAsync(tenantId, ct);
         if (agreement == null)
             return NotFound(ApiResponse<object>.Failure("No active tenancy agreement found."));
@@ -68,13 +89,29 @@ public class BillingController : ControllerBase
         return Ok(ApiResponse<RentalAgreementDto>.Success(agreement));
     }
 
-    [HttpPost("run-monthly-cycle")]
-    [SwaggerOperation(Summary = "Run automated recurring monthly rent invoice generation")]
-    [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> RunMonthlyCycle(CancellationToken ct)
+    [HttpPost("agreements/{agreementId}/sign")]
+    [Authorize(Roles = "Owner,Tenant,Seeker,SuperAdmin")]
+    [SwaggerOperation(Summary = "Digitally sign a tenancy agreement (Tenant consent or Owner terms update)")]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> SignAgreement([FromRoute] Guid agreementId, [FromBody] SignAgreementRequest? req = null, CancellationToken ct = default)
     {
-        var count = await _billingService.GenerateMonthlyInvoicesAsync(ct);
+        var actorId = User.GetUserId();
+        var isOwner = User.IsInRole("Owner");
+        var result = await _billingService.SignAgreementAsync(agreementId, actorId, isOwner, req?.UpdatedTerms, ct);
+        if (!result)
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure("Agreement not found or access denied."));
+
+        return Ok(ApiResponse<bool>.Success(result, "Tenancy agreement signed digitally."));
+    }
+
+    [HttpPost("run-monthly-cycle")]
+    [Authorize(Roles = "Owner,SuperAdmin")]
+    [SwaggerOperation(Summary = "Run automated monthly rent invoice generation scoped to the authenticated owner")]
+    [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RunMonthlyCycle([FromQuery] decimal utilityAmount = 0, CancellationToken ct = default)
+    {
+        Guid? ownerScope = User.IsInRole("SuperAdmin") ? null : User.GetUserId();
+        var count = await _billingService.GenerateMonthlyInvoicesAsync(ownerScope, utilityAmount, ct);
         return Ok(ApiResponse<int>.Success(count, $"Generated {count} monthly rent invoices."));
     }
 }
-

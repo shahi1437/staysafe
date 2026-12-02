@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using StaySpace.Infrastructure.Persistence;
@@ -17,6 +18,7 @@ public class AuditLogRecord
 }
 
 [ApiController]
+[Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/audit-logs")]
 [Produces("application/json")]
 public class AdminAuditController : ControllerBase
@@ -29,7 +31,7 @@ public class AdminAuditController : ControllerBase
     }
 
     [HttpGet]
-    [SwaggerOperation(Summary = "Retrieve chronological platform administrative and compliance audit trail")]
+    [SwaggerOperation(Summary = "Retrieve immutable chronological platform audit trail")]
     public async Task<IActionResult> GetAuditLogs(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
@@ -38,83 +40,43 @@ public class AdminAuditController : ControllerBase
         [FromQuery] DateTime? to = null,
         CancellationToken ct = default)
     {
-        var logs = new List<AuditLogRecord>();
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
 
-        // 1. Kyc submissions & verifications
-        var kycs = await _context.OwnerKycDocuments
-            .Include(k => k.User)
-            .OrderByDescending(k => k.CreatedAt)
-            .Take(20)
-            .ToListAsync(ct);
-
-        foreach (var k in kycs)
-        {
-            logs.Add(new AuditLogRecord
-            {
-                Id = $"kyc-{k.Id.ToString()[..8]}",
-                Action = k.VerificationStatus == "Verified" ? "KYC_VERIFIED" : (k.VerificationStatus == "Rejected" ? "KYC_REJECTED" : "KYC_SUBMITTED"),
-                PerformedBy = k.VerificationStatus == "Pending" ? k.User.Email : "admin@stayspace.com",
-                TargetId = k.UserId.ToString(),
-                TargetType = "Owner",
-                Timestamp = k.VerifiedAt ?? k.CreatedAt,
-                Details = $"KYC {k.VerificationStatus.ToLower()} for {k.User.FullName} (NID: {k.NidNumber})"
-            });
-        }
-
-        // 2. Property moderations
-        var props = await _context.Properties
-            .Include(p => p.Owner)
-            .OrderByDescending(p => p.CreatedAt)
-            .Take(20)
-            .ToListAsync(ct);
-
-        foreach (var p in props)
-        {
-            logs.Add(new AuditLogRecord
-            {
-                Id = $"prop-{p.Id.ToString()[..8]}",
-                Action = p.IsApproved ? "PROPERTY_APPROVED" : "PROPERTY_LISTED",
-                PerformedBy = p.IsApproved ? "admin@stayspace.com" : p.Owner.Email,
-                TargetId = p.Id.ToString(),
-                TargetType = "Property",
-                Timestamp = p.UpdatedAt ?? p.CreatedAt,
-                Details = $"{p.Title} at {p.Area}, {p.City} (Status: {(p.IsApproved ? "Approved" : "Pending")})"
-            });
-        }
-
-        // 3. System Plan updates
-        var plans = await _context.SubscriptionPlans.ToListAsync(ct);
-        foreach (var pl in plans)
-        {
-            logs.Add(new AuditLogRecord
-            {
-                Id = $"plan-{pl.Id.ToString()[..8]}",
-                Action = "PLAN_UPDATED",
-                PerformedBy = "admin@stayspace.com",
-                TargetId = pl.Id.ToString(),
-                TargetType = "SubscriptionPlan",
-                Timestamp = pl.UpdatedAt ?? pl.CreatedAt,
-                Details = $"{pl.Name} Tier: ৳{pl.MonthlyPrice}/mo, Max {pl.MaxProperties} props, {pl.PlatformCommissionPct}% fee"
-            });
-        }
-
-        // Sort unified logs
-        var query = logs.OrderByDescending(l => l.Timestamp).AsEnumerable();
+        var query = _context.AuditLogs
+            .AsNoTracking()
+            .Where(a => !a.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
             query = query.Where(l =>
                 l.Action.ToLower().Contains(s) ||
-                l.PerformedBy.ToLower().Contains(s) ||
-                l.Details.ToLower().Contains(s));
+                l.ActorEmail.ToLower().Contains(s) ||
+                l.Details.ToLower().Contains(s) ||
+                l.TargetType.ToLower().Contains(s));
         }
 
-        if (from.HasValue) query = query.Where(l => l.Timestamp >= from.Value);
-        if (to.HasValue) query = query.Where(l => l.Timestamp <= to.Value);
+        if (from.HasValue) query = query.Where(l => l.Timestamp >= DateTime.SpecifyKind(from.Value, DateTimeKind.Utc));
+        if (to.HasValue) query = query.Where(l => l.Timestamp <= DateTime.SpecifyKind(to.Value, DateTimeKind.Utc));
 
-        var total = query.Count();
-        var items = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var total = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(l => l.Timestamp)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new AuditLogRecord
+            {
+                Id = l.Id.ToString(),
+                Action = l.Action,
+                PerformedBy = l.ActorEmail,
+                TargetId = l.TargetId,
+                TargetType = l.TargetType,
+                Timestamp = l.Timestamp,
+                Details = l.Details
+            })
+            .ToListAsync(ct);
 
         return Ok(new
         {
@@ -126,4 +88,3 @@ public class AdminAuditController : ControllerBase
         });
     }
 }
-

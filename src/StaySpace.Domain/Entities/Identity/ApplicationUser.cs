@@ -2,6 +2,7 @@ using StaySpace.Domain.Common;
 using StaySpace.Domain.Enums;
 using StaySpace.Domain.Entities.Properties;
 using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Police;
 
 namespace StaySpace.Domain.Entities.Identity;
 
@@ -18,6 +19,9 @@ public class ApplicationUser : BaseEntity
 
     // Navigation properties
     public OwnerKycDocument? KycDocument { get; set; }
+    public TenantProfile? TenantProfile { get; set; }
+    public PoliceOfficerProfile? PoliceProfile { get; set; }
+    public ICollection<TenantDocument> TenantDocuments { get; set; } = new List<TenantDocument>();
     public ICollection<Property> OwnedProperties { get; set; } = new List<Property>();
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
 }

@@ -18,7 +18,12 @@ public class TokenService
 
     public (string Token, DateTime ExpiresAt) GenerateToken(ApplicationUser user)
     {
-        var secretKey = _config["Jwt:Key"] ?? "StaySpace_SuperSecretKey_ProductionGrade_2026_DIU_Accomodation_Platform!";
+        var secretKey = _config["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
+        if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 32)
+        {
+            throw new InvalidOperationException("Jwt:Key must be configured and at least 32 characters long.");
+        }
+
         var issuer = _config["Jwt:Issuer"] ?? "StaySpace.API";
         var audience = _config["Jwt:Audience"] ?? "StaySpace.Client";
 

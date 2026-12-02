@@ -27,10 +27,10 @@ const FEATURED_AREAS = [
 ];
 
 const PROPERTY_TYPES = [
-  { label: 'Hostels', icon: Building2, count: '240+', color: 'bg-teal-50 text-teal-700' },
-  { label: 'Mess', icon: Users, count: '180+', color: 'bg-violet-50 text-violet-700' },
-  { label: 'Apartments', icon: Home, count: '320+', color: 'bg-amber-50 text-amber-700' },
-  { label: 'Single Rooms', icon: BedDouble, count: '510+', color: 'bg-rose-50 text-rose-700' },
+  { type: 'Hostel', labelEn: 'Hostels', labelBn: 'হোস্টেল', icon: Building2, count: '240+', color: 'bg-teal-50 text-teal-700' },
+  { type: 'Mess', labelEn: 'Mess', labelBn: 'ব্যাচেলর মেস', icon: Users, count: '180+', color: 'bg-violet-50 text-violet-700' },
+  { type: 'Apartment', labelEn: 'Apartments', labelBn: 'ফ্ল্যাট / বাসা', icon: Home, count: '320+', color: 'bg-amber-50 text-amber-700' },
+  { type: 'Room', labelEn: 'Single Rooms', labelBn: 'সিঙ্গেল রুম', icon: BedDouble, count: '510+', color: 'bg-rose-50 text-rose-700' },
 ];
 
 const TESTIMONIALS = [
@@ -131,10 +131,10 @@ export const HomePage: React.FC = () => {
         <div className="mx-auto max-w-7xl px-6 py-8">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
             {[
-              { label: 'Listed Properties', value: '1,250+' },
-              { label: 'Verified Owners', value: '420+' },
-              { label: 'Happy Tenants', value: '3,800+' },
-              { label: 'Seats Available', value: '6,000+' },
+              { label: lang === 'bn' ? 'নিবন্ধিত প্রোপার্টি' : 'Listed Properties', value: '1,250+' },
+              { label: lang === 'bn' ? 'যাচাইকৃত মালিক' : 'Verified Owners', value: '420+' },
+              { label: lang === 'bn' ? 'সন্তুষ্ট ভাড়াটিয়া' : 'Happy Tenants', value: '3,800+' },
+              { label: lang === 'bn' ? 'খালি সিট ও রুম' : 'Seats Available', value: '6,000+' },
             ].map((s) => (
               <div key={s.label}>
                 <p className="text-3xl font-extrabold text-teal-600">{s.value}</p>
@@ -149,22 +149,28 @@ export const HomePage: React.FC = () => {
       <section className="py-16 bg-slate-50">
         <div className="mx-auto max-w-7xl px-6">
           <div className="text-center mb-10">
-            <h2 className="text-3xl font-bold text-slate-800">Browse by Type</h2>
-            <p className="mt-2 text-slate-500">Find exactly what you're looking for</p>
+            <h2 className="text-3xl font-bold text-slate-800">
+              {lang === 'bn' ? 'ক্যাটাগরি অনুযায়ী খুঁজুন' : 'Browse by Type'}
+            </h2>
+            <p className="mt-2 text-slate-500">
+              {lang === 'bn' ? 'আপনার প্রয়োজন অনুযায়ী সেরা আবাসন বেছে নিন' : "Find exactly what you're looking for"}
+            </p>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-            {PROPERTY_TYPES.map(({ label, icon: Icon, count, color }) => (
+            {PROPERTY_TYPES.map(({ type, labelEn, labelBn, icon: Icon, count, color }) => (
               <Link
-                key={label}
-                to={`/search?type=${label}`}
+                key={type}
+                to={`/search?type=${type}`}
                 className="group flex flex-col items-center gap-3 rounded-2xl bg-white p-8 border border-slate-100 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center"
               >
                 <div className={`flex h-14 w-14 items-center justify-center rounded-2xl ${color}`}>
                   <Icon className="h-7 w-7" />
                 </div>
                 <div>
-                  <p className="font-semibold text-slate-800">{label}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">{count} listings</p>
+                  <p className="font-semibold text-slate-800">{lang === 'bn' ? labelBn : labelEn}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {count} {lang === 'bn' ? 'টি তালিকা' : 'listings'}
+                  </p>
                 </div>
               </Link>
             ))}
@@ -176,14 +182,36 @@ export const HomePage: React.FC = () => {
       <section className="py-16 bg-white">
         <div className="mx-auto max-w-7xl px-6">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-slate-800">How StaySpace Works</h2>
-            <p className="mt-2 text-slate-500">Simple steps to find and manage your accommodation</p>
+            <h2 className="text-3xl font-bold text-slate-800">
+              {lang === 'bn' ? 'StaySpace কীভাবে কাজ করে' : 'How StaySpace Works'}
+            </h2>
+            <p className="mt-2 text-slate-500">
+              {lang === 'bn' ? 'সহজ ৩টি ধাপে পছন্দের বাসা বা সিট বুক ও পরিচালনা করুন' : 'Simple steps to find and manage your accommodation'}
+            </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              { step: '01', title: 'Search & Filter', desc: 'Use our advanced real-time search to find rooms or seats by area, price, gender preference, and amenities.' },
-              { step: '02', title: 'Book & Pay Deposit', desc: 'Submit a booking request and pay the advance deposit online via bKash, SSLCommerz, or arrange cash.' },
-              { step: '03', title: 'Move In & Pay Monthly', desc: 'Owner approves and allocates your room/seat. Receive digital agreement and pay monthly rent from your portal.' },
+              {
+                step: '01',
+                title: lang === 'bn' ? 'খুঁজুন ও ফিল্টার করুন' : 'Search & Filter',
+                desc: lang === 'bn'
+                  ? 'এলাকা, ভাড়া, জেন্ডার ও সুবিধা অনুযায়ী রিয়েল-টাইম সার্চ করে পছন্দের রুম বা সিট খুঁজে নিন।'
+                  : 'Use our advanced real-time search to find rooms or seats by area, price, gender preference, and amenities.',
+              },
+              {
+                step: '02',
+                title: lang === 'bn' ? 'বুকিং ও ডিপোজিট দিন' : 'Book & Pay Deposit',
+                desc: lang === 'bn'
+                  ? 'বুকিং অনুরোধ পাঠান এবং বিকাশ, নগদ, SSLCommerz বা নগদ অর্থে অ্যাডভান্স ডিপোজিট পরিশোধ করুন।'
+                  : 'Submit a booking request and pay the advance deposit online via bKash, SSLCommerz, or arrange cash.',
+              },
+              {
+                step: '03',
+                title: lang === 'bn' ? 'উঠে পড়ুন ও মাসিক ভাড়া দিন' : 'Move In & Pay Monthly',
+                desc: lang === 'bn'
+                  ? 'মালিক অনুমোদন দিলে ডিজিটাল চুক্তিপত্রে স্বাক্ষর করুন এবং পোর্টাল থেকেই মাসিক ভাড়া পরিশোধ করুন।'
+                  : 'Owner approves and allocates your room/seat. Receive digital agreement and pay monthly rent from your portal.',
+              },
             ].map((item) => (
               <div key={item.step} className="relative flex flex-col items-start p-8 rounded-2xl bg-slate-50 border border-slate-100">
                 <span className="text-6xl font-black text-teal-100 absolute top-4 right-6">{item.step}</span>
@@ -203,15 +231,19 @@ export const HomePage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
             <div>
               <span className="text-xs font-bold text-teal-600 uppercase tracking-widest bg-teal-50 px-3 py-1 rounded-full">
-                Nationwide Coverage
+                {lang === 'bn' ? 'দেশব্যাপী কভারেজ' : 'Nationwide Coverage'}
               </span>
-              <h2 className="text-3xl font-bold text-slate-800 mt-2">Explore Major Campus Hubs in Bangladesh</h2>
+              <h2 className="text-3xl font-bold text-slate-800 mt-2">
+                {lang === 'bn' ? 'বাংলাদেশের প্রধান ক্যাম্পাস হাবসমূহ' : 'Explore Major Campus Hubs in Bangladesh'}
+              </h2>
               <p className="mt-1 text-slate-500 text-sm">
-                Student hostels and bachelor mess accommodations around top universities across all 8 divisions.
+                {lang === 'bn'
+                  ? 'দেশের ৮টি বিভাগের শীর্ষ বিশ্ববিদ্যালয়ের পাশে যাচাইকৃত হোস্টেল ও ব্যাচেলর মেস।'
+                  : 'Student hostels and bachelor mess accommodations around top universities across all 8 divisions.'}
               </p>
             </div>
             <Link to="/search" className="text-sm font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1">
-              Browse All Regions <ArrowRight className="h-4 w-4" />
+              {lang === 'bn' ? 'সব এলাকা দেখুন' : 'Browse All Regions'} <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
 
@@ -235,10 +267,10 @@ export const HomePage: React.FC = () => {
                   {hub.label}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Location: <span className="font-medium text-slate-700">{hub.city}</span>
+                  {lang === 'bn' ? 'অবস্থান:' : 'Location:'} <span className="font-medium text-slate-700">{hub.city}</span>
                 </p>
                 <div className="mt-3 flex items-center text-xs font-semibold text-teal-600 group-hover:translate-x-1 transition-transform">
-                  View Accommodations →
+                  {lang === 'bn' ? 'বাসা / সিট দেখুন →' : 'View Accommodations →'}
                 </div>
               </div>
             ))}
@@ -250,7 +282,9 @@ export const HomePage: React.FC = () => {
       <section className="py-16 bg-gradient-to-br from-teal-50 to-slate-50">
         <div className="mx-auto max-w-7xl px-6">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-slate-800">What Our Users Say</h2>
+            <h2 className="text-3xl font-bold text-slate-800">
+              {lang === 'bn' ? 'ব্যবহারকারীদের মতামত' : 'What Our Users Say'}
+            </h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {TESTIMONIALS.map((t) => (
@@ -279,22 +313,26 @@ export const HomePage: React.FC = () => {
       {/* ─── CTA Section ─── */}
       <section className="py-16 bg-teal-600">
         <div className="mx-auto max-w-3xl px-6 text-center">
-          <h2 className="text-3xl font-bold text-white">Are You a Property Owner?</h2>
+          <h2 className="text-3xl font-bold text-white">
+            {lang === 'bn' ? 'আপনি কি প্রোপার্টি মালিক?' : 'Are You a Property Owner?'}
+          </h2>
           <p className="mt-3 text-teal-100 text-lg">
-            List your hostel, mess, flat, or rooms on StaySpace and manage tenants, rent, and bookings all in one place.
+            {lang === 'bn'
+              ? 'আপনার হোস্টেল, মেস, ফ্ল্যাট বা রুম তালিকাভুক্ত করুন এবং ভাড়াটিয়া, ভাড়া আদায় ও বুকিং এক জায়গায় পরিচালনা করুন।'
+              : 'List your hostel, mess, flat, or rooms on StaySpace and manage tenants, rent, and bookings all in one place.'}
           </p>
           <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
             <Link
               to="/register?role=owner"
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-8 py-3.5 text-sm font-semibold text-teal-700 hover:bg-teal-50 transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-8 py-3.5 text-sm font-semibold text-teal-700 hover:bg-teal-50 transition-colors"
             >
-              List Your Property <ArrowRight className="h-4 w-4" />
+              {lang === 'bn' ? 'প্রোপার্টি যোগ করুন' : 'List Your Property'} <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/search"
-              className="inline-flex items-center gap-2 rounded-xl border border-teal-300 bg-transparent px-8 py-3.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-teal-300 bg-transparent px-8 py-3.5 text-sm font-semibold text-white hover:bg-white/10 transition-colors"
             >
-              Browse Listings
+              {lang === 'bn' ? 'তালিকা দেখুন' : 'Browse Listings'}
             </Link>
           </div>
         </div>

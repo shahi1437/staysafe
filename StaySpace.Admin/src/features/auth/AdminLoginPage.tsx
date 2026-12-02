@@ -3,10 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, Globe, Sun, Moon, Sparkles } from 'lucide-react'
 import { Input } from '../../components/ui/Input'
 import { Button } from '../../components/ui/Button'
 import { useAdminAuthStore } from '../../store/adminAuthStore'
+import { useAdminUiStore } from '../../store/adminUiStore'
 import apiClient from '../../lib/apiClient'
 
 const schema = z.object({
@@ -19,6 +20,7 @@ type FormValues = z.infer<typeof schema>
 export default function AdminLoginPage() {
   const navigate = useNavigate()
   const { setAuth } = useAdminAuthStore()
+  const { lang, toggleLang, theme, setTheme } = useAdminUiStore()
 
   const {
     register,
@@ -33,19 +35,16 @@ export default function AdminLoginPage() {
       const resData = response.data?.data ?? response.data
       const user = resData.user || resData.admin
       const token = resData.token
-      setAuth(user, token)
-      toast.success('Signed in successfully to Supabase!')
-      navigate('/admin')
-    } catch {
-      // Mock fallback for offline resilience
-      if (data.email === 'admin@stayspace.com' && (data.password === 'Admin@12345' || data.password === 'admin123')) {
-        const mockUser = { id: '9614c9bd-1cf4-4a11-8291-199c95b31181', fullName: 'Super Administrator', email: data.email, role: 'SuperAdmin' as const }
-        setAuth(mockUser, 'mock-jwt-token')
-        toast.success('Signed in as SuperAdmin')
-        navigate('/admin')
-      } else {
-        toast.error('Invalid credentials. Use admin@stayspace.com / Admin@12345')
+      if (!user || !token) {
+        toast.error('Authentication response was incomplete.')
+        return
       }
+      setAuth(user, token)
+      toast.success('Signed in successfully!')
+      navigate('/admin')
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Invalid administrator credentials or server unavailable.'
+      toast.error(msg)
     }
   }
 
@@ -79,11 +78,41 @@ export default function AdminLoginPage() {
       </div>
 
       {/* Right Form Panel */}
-      <div className="flex flex-1 items-center justify-center bg-white px-6">
+      <div className="flex flex-1 items-center justify-center bg-white px-6 relative">
+        <div className="absolute top-5 right-6 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700"
+          >
+            <Globe className="h-3.5 w-3.5 text-indigo-600" />
+            {lang === 'bn' ? '🇧🇩 বাংলা' : '🇬🇧 EN'}
+          </button>
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+            {[
+              { id: 'light' as const, icon: Sun },
+              { id: 'dark' as const, icon: Moon },
+              { id: 'custom' as const, icon: Sparkles },
+            ].map(({ id, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTheme(id)}
+                className={`rounded-md p-1 ${theme === id ? 'bg-indigo-600 text-white' : 'text-slate-600'}`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="w-full max-w-sm">
           <div className="mb-8">
-            <h2 className="text-2xl font-bold text-slate-900">Admin Sign In</h2>
-            <p className="mt-1 text-sm text-slate-500">Restricted access — authorised personnel only</p>
+            <h2 className="text-2xl font-bold text-slate-900">
+              {lang === 'bn' ? 'অ্যাডমিন সাইন ইন' : 'Admin Sign In'}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {lang === 'bn' ? 'শুধুমাত্র অনুমোদিত সুপার অ্যাডমিনের জন্য' : 'Restricted access — authorised personnel only'}
+            </p>
           </div>
           <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
             <Input
@@ -105,22 +134,24 @@ export default function AdminLoginPage() {
             </Button>
           </form>
 
-          {/* Quick Demo Fill for Super Admin */}
-          <div className="mt-6 rounded-xl bg-indigo-50/80 border border-indigo-100 p-4 text-center">
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-900 mb-2">
-              🛡️ Super Administrator Demo Credentials
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setValue('email', 'admin@stayspace.com')
-                setValue('password', 'Admin@12345')
-              }}
-              className="w-full py-2 px-3 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-50 transition-colors"
-            >
-              Click to Auto-Fill: admin@stayspace.com
-            </button>
-          </div>
+          {/* Quick Demo Fill — Development Only (Never shipped in production bundle) */}
+          {import.meta.env.DEV && (
+            <div className="mt-6 rounded-xl bg-indigo-50/80 border border-indigo-100 p-4 text-center">
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-900 mb-2">
+                🛡️ Local Dev Quick Fill
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setValue('email', 'admin@stayspace.com')
+                  setValue('password', 'Admin@12345')
+                }}
+                className="w-full py-2 px-3 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-700 shadow-xs hover:bg-indigo-50 transition-colors"
+              >
+                Auto-Fill Local Dev Admin
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

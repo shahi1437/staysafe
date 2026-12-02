@@ -1,14 +1,30 @@
 import axios from 'axios'
+import { useAdminAuthStore } from '../store/adminAuthStore'
+
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1'
+
+export const resolveMediaUrl = (url?: string | null): string | undefined => {
+  if (!url) return undefined
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url
+  }
+  const normalized = url.startsWith('/') ? url : `/${url}`
+  if (API_BASE_URL.startsWith('http://') || API_BASE_URL.startsWith('https://')) {
+    const origin = API_BASE_URL.replace(/\/api\/v1\/?$/, '')
+    return `${origin}${normalized}`
+  }
+  return normalized
+}
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api/v1',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('admin_token')
+  const token = useAdminAuthStore.getState().token || localStorage.getItem('admin_token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -18,9 +34,14 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('admin_token')
-      window.location.href = '/admin/login'
+    const requestUrl = error.config?.url ?? ''
+    const isAuthEndpoint = requestUrl.includes('/admin/auth/login')
+
+    if (error.response?.status === 401 && !isAuthEndpoint) {
+      useAdminAuthStore.getState().clearAuth()
+      if (!window.location.pathname.startsWith('/admin/login')) {
+        window.location.href = '/admin/login'
+      }
     }
     return Promise.reject(error)
   }

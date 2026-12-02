@@ -88,10 +88,11 @@ export const OwnerInvoicesPage: React.FC = () => {
     if (!user?.id || !cashModalInvoice) return;
     try {
       setIsProcessing(true);
-      await apiClient.post(`/client/billing/cash-payment?ownerId=${user.id}`, {
+      await apiClient.post('/client/billing/cash-payment', {
         invoiceId: cashModalInvoice.id,
-        cashReceivedBy: cashReceiver || user.fullName || 'Property Manager',
+        amount: cashModalInvoice.amount,
         amountPaid: cashModalInvoice.amount,
+        cashReceivedBy: cashReceiver || user.fullName || 'Property Manager',
       });
       toast.success(`Cash payment of ৳${cashModalInvoice.amount.toLocaleString()} recorded and verified in Supabase!`);
       setCashModalInvoice(null);
@@ -107,12 +108,16 @@ export const OwnerInvoicesPage: React.FC = () => {
   const handleRunBillingCycle = async () => {
     if (!user?.id) return;
     try {
-      await apiClient.post(`/client/billing/run-monthly-cycle?ownerId=${user.id}`);
-      toast.success('Monthly automated billing cycle generated invoices across all active tenants!');
+      const res = await apiClient.post('/client/billing/run-monthly-cycle');
+      toast.success(
+        res.data?.message ||
+          'Monthly billing cycle generated invoices for active tenants.',
+      );
       loadInvoices();
-    } catch (err) {
-      toast.error('Billing cycle generated for current period.');
-      loadInvoices();
+    } catch (err: any) {
+      toast.error(
+        err?.response?.data?.message || 'Failed to run monthly billing cycle.',
+      );
     }
   };
 

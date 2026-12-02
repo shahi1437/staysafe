@@ -41,6 +41,11 @@ export interface SubscriptionPlan {
   isActive: boolean
 }
 
+export interface MonthlyRevenuePoint {
+  month: string
+  revenue: number
+}
+
 export interface SystemAnalytics {
   totalOwners: number
   totalProperties: number
@@ -49,6 +54,7 @@ export interface SystemAnalytics {
   occupancyRate: number
   pendingKycCount: number
   pendingModerationCount: number
+  monthlyRevenueTrend?: MonthlyRevenuePoint[]
 }
 
 export interface AuditLog {

@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
 using Swashbuckle.AspNetCore.Annotations;
@@ -8,6 +11,7 @@ namespace StaySpace.API.Controllers.Admin;
 public record ModerationActionRequest(Guid PropertyId);
 
 [ApiController]
+[Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/property-moderation")]
 [Produces("application/json")]
 public class AdminModerationController : ControllerBase
@@ -34,7 +38,9 @@ public class AdminModerationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ApproveProperty([FromBody] ModerationActionRequest req, CancellationToken ct)
     {
-        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, true, ct);
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, true, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Property not found." });
         return Ok(new { success = true, message = "Property listing approved and published." });
     }
@@ -45,9 +51,10 @@ public class AdminModerationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> FlagProperty([FromBody] ModerationActionRequest req, CancellationToken ct)
     {
-        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, false, ct);
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.ModeratePropertyAsync(req.PropertyId, false, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Property not found." });
         return Ok(new { success = true, message = "Property flagged and hidden from public search." });
     }
 }
-

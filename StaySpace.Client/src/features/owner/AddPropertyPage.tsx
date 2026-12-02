@@ -8,12 +8,12 @@ import {
   CheckCircle,
   ArrowRight,
   ArrowLeft,
-  Upload,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
+import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
 import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
@@ -27,25 +27,30 @@ interface PropertyForm {
   division: string;
   city: string;
   area: string;
+  houseHoldingNumber?: string;
   nearbyLandmark?: string;
   address: string;
+  flatSizeSqFt?: number;
   baseRent: number;
+  gasBill: number;
+  waterBill: number;
   totalFloors: number;
   totalRooms: number;
   description: string;
+  termsAndConditions?: string;
 }
 
 const AMENITY_OPTIONS = [
-  'WiFi Internet',
-  'Generator Backup',
-  'Air Conditioning',
-  'Three-Time Meal',
-  'Attached Bathroom',
+  'WiFi',
+  'Generator',
+  'AC',
+  'Meal',
+  'Attached Bath',
   'Balcony',
-  'CCTV Security',
+  'CCTV',
   'Campus Bus Stoppage',
   'Walking Distance to Campus',
-  'Elevator (Lift)',
+  'Lift',
   'Refrigerator Access',
   'Daily Cleaning',
 ];
@@ -55,16 +60,17 @@ export const AddPropertyPage: React.FC = () => {
   const { user } = useAuthStore();
   const [step, setStep] = React.useState(1);
   const [submitting, setSubmitting] = React.useState(false);
+  const [uploadedImages, setUploadedImages] = React.useState<string[]>([]);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([
-    'WiFi Internet',
-    'Generator Backup',
+    'WiFi',
+    'Generator',
   ]);
 
   const {
     register,
     handleSubmit,
     watch,
-    setValue,
+    trigger,
     formState: { errors },
   } = useForm<PropertyForm>({
     defaultValues: {
@@ -76,6 +82,8 @@ export const AddPropertyPage: React.FC = () => {
       totalFloors: 3,
       totalRooms: 6,
       baseRent: 6500,
+      gasBill: 500,
+      waterBill: 300,
     },
   });
 
@@ -101,20 +109,26 @@ export const AddPropertyPage: React.FC = () => {
       const payload = {
         title: data.title,
         description: data.description || `${data.title} located in ${data.area}, ${data.city} (${data.division} Division).${landmarkNote} Verified student accommodation with premium facilities.`,
-        propertyType: data.propertyType === 'Hostel' ? 0 : data.propertyType === 'Mess' ? 1 : data.propertyType === 'Apartment' ? 2 : 3,
-        genderTarget: data.genderTarget === 'Male' ? 0 : data.genderTarget === 'Female' ? 1 : 2,
-        rentalTarget: data.rentalTarget === 'PerSeat' ? 0 : data.rentalTarget === 'PerRoom' ? 1 : 2,
+        propertyType: data.propertyType,
+        genderTarget: data.genderTarget,
+        rentalTarget: data.rentalTarget,
         address: data.address,
         area: data.area,
         city: data.city,
+        houseHoldingNumber: data.houseHoldingNumber?.trim() || undefined,
+        flatSizeSqFt: data.flatSizeSqFt && !Number.isNaN(Number(data.flatSizeSqFt)) ? Number(data.flatSizeSqFt) : undefined,
         baseRent: Number(data.baseRent),
+        gasBill: Number(data.gasBill || 0),
+        waterBill: Number(data.waterBill || 0),
+        termsAndConditions: data.termsAndConditions?.trim() || undefined,
         totalFloors: Number(data.totalFloors),
         totalRooms: Number(data.totalRooms),
         amenities: selectedAmenities,
-        coverImageUrl: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800&q=70',
+        coverImageUrl: uploadedImages[0] || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800&q=70',
+        imageUrls: uploadedImages,
       };
-      await apiClient.post(`/client/properties?ownerId=${user.id}`, payload);
-      toast.success('Property created successfully! Submitted to Supabase.');
+      await apiClient.post('/client/properties', payload);
+      toast.success('Property submitted for Admin verification & moderation!');
       navigate('/portal/owner/properties');
     } catch (err) {
       toast.error('Failed to create property. Please try again.');
@@ -222,20 +236,43 @@ export const AddPropertyPage: React.FC = () => {
                   {...register('area', { required: 'Area is required' })}
                 />
                 <Input
+                  label="House / Holding Number (Optional)"
+                  placeholder="e.g. Holding 42/B, Sector 7"
+                  {...register('houseHoldingNumber')}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
                   label="Nearby University / Landmark (Optional)"
                   placeholder="e.g. 3 mins from DIU Smart City / RU Gate"
                   {...register('nearbyLandmark')}
                 />
+                <Input
+                  label="Full Physical Address"
+                  placeholder="e.g. House 14, Road 8/A, Block C / Beside University Bus Stoppage"
+                  {...register('address', { required: 'Address is required' })}
+                />
               </div>
 
-              <Input
-                label="Full Physical Address"
-                placeholder="e.g. House 14, Road 8/A, Block C / Beside University Bus Stoppage"
-                {...register('address', { required: 'Address is required' })}
-              />
+              {(errors.title || errors.area || errors.address) && (
+                <p className="text-xs text-rose-600 font-medium">
+                  {errors.title?.message || errors.area?.message || errors.address?.message}
+                </p>
+              )}
 
               <div className="flex justify-end pt-4">
-                <Button type="button" onClick={() => setStep(2)}>
+                <Button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await trigger(['title', 'area', 'address']);
+                    if (!ok) {
+                      toast.error('Please enter Property Title, Area, and Address first.');
+                      return;
+                    }
+                    setStep(2);
+                  }}
+                >
                   Next: Setup Units <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -272,6 +309,27 @@ export const AddPropertyPage: React.FC = () => {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Input
+                  label="Flat / Unit Size (sq ft, optional)"
+                  type="number"
+                  placeholder="e.g. 1150"
+                  {...register('flatSizeSqFt', { valueAsNumber: true })}
+                />
+                <Input
+                  label="Gas Bill (BDT / month)"
+                  type="number"
+                  placeholder="500"
+                  {...register('gasBill', { valueAsNumber: true })}
+                />
+                <Input
+                  label="Water Bill (BDT / month)"
+                  type="number"
+                  placeholder="300"
+                  {...register('waterBill', { valueAsNumber: true })}
+                />
+              </div>
+
               <div className="rounded-xl border border-teal-100 bg-teal-50/70 p-4 text-xs text-teal-800 space-y-1">
                 <p className="font-semibold">💡 Granular Bed Configuration Notice</p>
                 <p>
@@ -283,10 +341,20 @@ export const AddPropertyPage: React.FC = () => {
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-slate-700">Detailed Description</label>
                 <textarea
-                  rows={4}
+                  rows={3}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
                   placeholder="Describe your property, nearby universities (e.g. DIU, DU, NSU), transport options, meal policies, and house rules..."
                   {...register('description')}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium text-slate-700">House Rules & Terms (Optional)</label>
+                <textarea
+                  rows={2}
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
+                  placeholder="e.g. Curfew at 10:30 PM, 30 days notice before move-out, 1 month advance security deposit..."
+                  {...register('termsAndConditions')}
                 />
               </div>
 
@@ -336,15 +404,11 @@ export const AddPropertyPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Photo Upload Box */}
-              <div>
-                <label className="text-sm font-medium text-slate-700 block mb-2">Upload Property Photos</label>
-                <div className="border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center bg-slate-50/50 hover:bg-slate-50 transition-colors cursor-pointer">
-                  <Upload className="h-8 w-8 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-slate-700">Drag & drop photos or browse</p>
-                  <p className="text-xs text-slate-400 mt-1">High-quality photos increase booking inquiries by 300%</p>
-                </div>
-              </div>
+              {/* Real Photo Upload (Max 3 MB per image) */}
+              <PropertyPhotoUploader
+                images={uploadedImages}
+                onChange={setUploadedImages}
+              />
 
               <div className="flex justify-between pt-4 border-t border-slate-100">
                 <Button type="button" variant="secondary" onClick={() => setStep(2)}>

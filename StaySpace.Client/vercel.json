@@ -5,6 +5,10 @@
       "destination": "http://staysafe-bd.runasp.net/api/v1/:path*"
     },
     {
+      "source": "/uploads/:path*",
+      "destination": "http://staysafe-bd.runasp.net/uploads/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

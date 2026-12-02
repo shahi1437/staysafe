@@ -1,4 +1,7 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
 using Swashbuckle.AspNetCore.Annotations;
@@ -6,6 +9,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace StaySpace.API.Controllers.Admin;
 
 [ApiController]
+[Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/subscription-plans")]
 [Produces("application/json")]
 public class AdminSubscriptionsController : ControllerBase
@@ -32,9 +36,10 @@ public class AdminSubscriptionsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> UpdatePlan([FromRoute] Guid id, [FromBody] SubscriptionPlanDto dto, CancellationToken ct)
     {
-        var success = await _adminService.UpdateSubscriptionPlanAsync(id, dto, ct);
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.UpdateSubscriptionPlanAsync(id, dto, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Subscription plan not found." });
         return Ok(new { success = true, message = "Subscription plan updated successfully." });
     }
 }
-

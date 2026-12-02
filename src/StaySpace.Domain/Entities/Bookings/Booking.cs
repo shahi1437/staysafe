@@ -23,9 +23,12 @@ public class Booking : BaseEntity
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
 
     public decimal BookingFee { get; set; }
+    public bool IsDepositPaid { get; set; } = false;
+    public DateTime? DepositPaidAt { get; set; }
+    public string? DepositTransactionId { get; set; }
+
     public decimal MonthlyRent { get; set; }
     public string? Notes { get; set; }
 
     public RentalAgreement? Agreement { get; set; }
 }
-

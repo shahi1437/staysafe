@@ -1,9 +1,13 @@
 using Microsoft.EntityFrameworkCore;
-using StaySpace.Domain.Entities.Identity;
-using StaySpace.Domain.Entities.Properties;
+using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
+using StaySpace.Domain.Entities.Identity;
 using StaySpace.Domain.Entities.Maintenance;
+using StaySpace.Domain.Entities.Marketplace;
+using StaySpace.Domain.Entities.Police;
+using StaySpace.Domain.Entities.Properties;
 using StaySpace.Domain.Entities.Subscriptions;
 
 namespace StaySpace.Infrastructure.Persistence;
@@ -26,9 +30,26 @@ public class StaySpaceDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentSession> PaymentSessions => Set<PaymentSession>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<OwnerSubscription> OwnerSubscriptions => Set<OwnerSubscription>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Advertisement> Advertisements => Set<Advertisement>();
+    public DbSet<AdvertisementBoost> AdvertisementBoosts => Set<AdvertisementBoost>();
+    public DbSet<AdvertisementPayment> AdvertisementPayments => Set<AdvertisementPayment>();
+    public DbSet<Refund> Refunds => Set<Refund>();
+    public DbSet<TenantProfile> TenantProfiles => Set<TenantProfile>();
+    public DbSet<TenantDocument> TenantDocuments => Set<TenantDocument>();
+    public DbSet<TenantOccupancyHistory> TenantOccupancyHistories => Set<TenantOccupancyHistory>();
+    public DbSet<PoliceOfficerProfile> PoliceOfficerProfiles => Set<PoliceOfficerProfile>();
+    public DbSet<PoliceAccessRequest> PoliceAccessRequests => Set<PoliceAccessRequest>();
+    public DbSet<PoliceAccessLog> PoliceAccessLogs => Set<PoliceAccessLog>();
+    public DbSet<Favorite> Favorites => Set<Favorite>();
+    public DbSet<PropertyReview> PropertyReviews => Set<PropertyReview>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
