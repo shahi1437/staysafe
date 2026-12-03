@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -310,4 +312,106 @@ await AssertThrowsAsync<ValidationException>(() => aiService.AssistAsync(new AiA
 Assert(!aiZeroKey.Enabled && aiZeroKey.Mode == "local_nlu",
     "AI-01: Hybrid AI endpoint falls back cleanly to zero-cost local_nlu when no external key is set");
 
+// 10. SSLCommerz Sandbox Session Initiation, Server Validation & Open-Redirect Guard
+await AssertThrowsAsync<ValidationException>(() => gatewayService.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = starterBoostId,
+    Method = PaymentMethod.SSLCommerz
+}), "Payment-02a: SSLCommerz rejects initiation cleanly when sandbox credentials are absent");
+
+var sslConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!",
+        ["CorsOrigins:0"] = "https://staysafe-bd.vercel.app",
+        ["SslCommerz:Enabled"] = "true",
+        ["SslCommerz:StoreId"] = "stays6b119e0c9b6a3",
+        ["SslCommerz:StorePassword"] = "stays6b119e0c9b6a3@ssl",
+        ["SslCommerz:GatewayUrl"] = "https://sandbox.sslcommerz.com/gwprocess/v4/api.php",
+        ["SslCommerz:ValidationUrl"] = "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php",
+        ["SslCommerz:DefaultFrontendUrl"] = "https://staysafe-bd.vercel.app"
+    })
+    .Build();
+
+string capturedOrderId = string.Empty;
+var stubHandler = new StubHttpMessageHandler(req =>
+{
+    if (req.RequestUri!.AbsoluteUri.Contains("gwprocess/v4/api.php", StringComparison.OrdinalIgnoreCase))
+    {
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                "{\"status\":\"SUCCESS\",\"GatewayPageURL\":\"https://sandbox.sslcommerz.com/EasyCheckOut/test123\"}",
+                Encoding.UTF8,
+                "application/json")
+        };
+    }
+
+    return new HttpResponseMessage(HttpStatusCode.OK)
+    {
+        Content = new StringContent(
+            $"{{\"status\":\"VALID\",\"tran_id\":\"{capturedOrderId}\",\"currency_type\":\"BDT\",\"currency_amount\":\"299.00\",\"bank_tran_id\":\"BANK-SSL-9988\"}}",
+            Encoding.UTF8,
+            "application/json")
+    };
+});
+
+using var stubHttpClient = new HttpClient(stubHandler);
+var sslGatewayService = new PaymentGatewayService(db, sslConfig, stubHttpClient);
+
+var sslSession = await sslGatewayService.InitiatePaymentAsync(
+    owner.Id,
+    new InitiatePaymentDto
+    {
+        Purpose = "AdBoost",
+        ReferenceId = starterBoostId,
+        Method = PaymentMethod.SSLCommerz,
+        FrontendBaseUrl = "https://staysafe-bd.vercel.app",
+        ReturnPath = "/portal/owner/ads"
+    },
+    "http://localhost:5000");
+
+capturedOrderId = sslSession.OrderId;
+
+var sslCallback = await sslGatewayService.HandleSslCommerzCallbackAsync(new SslCommerzCallbackDto
+{
+    Status = "VALID",
+    TranId = sslSession.OrderId,
+    ValId = "VAL-TEST-001",
+    Amount = 299m,
+    Currency = "BDT",
+    ValueA = "https://evil-redirect.example",
+    ValueB = "/portal/owner/ads",
+    OutcomeHint = "success"
+});
+
+var sslIdempotentCallback = await sslGatewayService.HandleSslCommerzCallbackAsync(new SslCommerzCallbackDto
+{
+    Status = "VALID",
+    TranId = sslSession.OrderId,
+    ValId = "VAL-TEST-001",
+    ValueA = "https://staysafe-bd.vercel.app",
+    ValueB = "/portal/owner/ads",
+    OutcomeHint = "success"
+});
+
+var settledBoost = await db.AdvertisementBoosts.AsNoTracking().FirstAsync(b => b.Id == starterBoostId);
+Assert(sslSession.IsExternalRedirect &&
+       sslSession.GatewayUrl == "https://sandbox.sslcommerz.com/EasyCheckOut/test123" &&
+       sslCallback.Verification.Succeeded &&
+       sslCallback.Verification.GatewayTransactionId == "BANK-SSL-9988" &&
+       sslCallback.RedirectUrl.StartsWith("https://staysafe-bd.vercel.app/payment/result?", StringComparison.Ordinal) &&
+       !sslCallback.RedirectUrl.Contains("evil-redirect.example", StringComparison.OrdinalIgnoreCase) &&
+       sslIdempotentCallback.Verification.ReceiptNumber == sslCallback.Verification.ReceiptNumber &&
+       settledBoost.IsPaid,
+    "Payment-02b: SSLCommerz v4 session init, server validation, idempotency, and open-redirect guard succeed end-to-end");
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
+
+class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.FromResult(responder(request));
+}

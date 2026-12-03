@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, ShieldCheck, ArrowUpRight, Sparkles } from 'lucide-react';
+import { Mail, MapPin, ShieldCheck, ArrowUpRight, Sparkles, Download } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { Modal } from '../ui/Modal';
 import { BrandLogo } from '../ui/BrandLogo';
 import { useI18nStore } from '../../store/i18nStore';
 import { useAuthStore } from '../../store/authStore';
+import { usePwaInstall } from '../../hooks/usePwaInstall';
 
 export const Footer: React.FC = () => {
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
   const { lang } = useI18nStore();
   const { isAuthenticated, user } = useAuthStore();
+  const { canInstallDirect, isIosSafari, isStandalone, promptInstall } = usePwaInstall();
   const isBn = lang === 'bn';
   const isOwner = isAuthenticated && user?.role === 'Owner';
 
@@ -148,6 +151,31 @@ export const Footer: React.FC = () => {
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </li>
+              {!isStandalone && (canInstallDirect || isIosSafari) && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (canInstallDirect) {
+                        const res = await promptInstall();
+                        if (res === 'accepted') {
+                          toast.success(isBn ? 'অ্যাপ ইনস্টল হয়েছে!' : 'StaySpace App installed!');
+                        }
+                      } else {
+                        toast(
+                          isBn
+                            ? 'Safari নিচের Share বাটনে ট্যাপ করে "Add to Home Screen" দিন।'
+                            : 'Tap Safari Share button → "Add to Home Screen" to install.',
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-teal-700/60 bg-teal-950/60 hover:bg-teal-900/70 px-3 py-1.5 text-xs font-semibold text-teal-300 transition-colors cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 shrink-0" />
+                    <span>{isBn ? 'অ্যাপ ইনস্টল করুন (PWA)' : 'Install StaySpace App'}</span>
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>

@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
@@ -15,19 +18,38 @@ namespace StaySpace.Infrastructure.Services;
 
 public class PaymentGatewayService : IPaymentGatewayService
 {
+    private static readonly HttpClient SharedHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(15)
+    };
+
     private readonly StaySpaceDbContext _context;
     private readonly IConfiguration _config;
+    private readonly HttpClient _httpClient;
 
+    [ActivatorUtilitiesConstructor]
     public PaymentGatewayService(StaySpaceDbContext context, IConfiguration config)
+        : this(context, config, null)
+    {
+    }
+
+    public PaymentGatewayService(StaySpaceDbContext context, IConfiguration config, HttpClient? httpClient)
     {
         _context = context;
         _config = config;
+        _httpClient = httpClient ?? SharedHttpClient;
     }
 
-    public async Task<PaymentSessionResponseDto> InitiatePaymentAsync(Guid payerId, InitiatePaymentDto dto, CancellationToken ct = default)
+    public Task<PaymentSessionResponseDto> InitiatePaymentAsync(Guid payerId, InitiatePaymentDto dto, CancellationToken ct = default)
+        => InitiatePaymentAsync(payerId, dto, null, ct);
+
+    public async Task<PaymentSessionResponseDto> InitiatePaymentAsync(Guid payerId, InitiatePaymentDto dto, string? callbackBaseUrl, CancellationToken ct = default)
     {
         if (dto.Method == PaymentMethod.Cash)
             throw new ValidationException("Online gateway session cannot be opened for Cash payments.");
+
+        if (dto.Method == PaymentMethod.SSLCommerz)
+            GetSslCommerzSettings();
 
         decimal amount;
         string itemDescription;
@@ -123,6 +145,15 @@ public class PaymentGatewayService : IPaymentGatewayService
         _context.PaymentSessions.Add(session);
         await _context.SaveChangesAsync(ct);
 
+        string? gatewayUrl = null;
+        var isExternalRedirect = false;
+
+        if (dto.Method == PaymentMethod.SSLCommerz)
+        {
+            gatewayUrl = await CreateSslCommerzSessionAsync(session, itemDescription, dto, callbackBaseUrl, ct);
+            isExternalRedirect = true;
+        }
+
         return new PaymentSessionResponseDto
         {
             SessionId = session.Id,
@@ -133,7 +164,156 @@ public class PaymentGatewayService : IPaymentGatewayService
             Currency = "BDT",
             Method = dto.Method,
             ItemDescription = itemDescription,
-            ExpiresAt = expiresAt
+            ExpiresAt = expiresAt,
+            GatewayUrl = gatewayUrl,
+            IsExternalRedirect = isExternalRedirect
+        };
+    }
+
+    public async Task<SslCommerzCallbackResultDto> HandleSslCommerzCallbackAsync(SslCommerzCallbackDto dto, CancellationToken ct = default)
+    {
+        var frontendOrigin = ResolveSafeFrontendOrigin(dto.ValueA);
+        var returnPath = SanitizeReturnPath(dto.ValueB);
+        var tranId = (dto.TranId ?? string.Empty).Trim();
+
+        if (string.IsNullOrWhiteSpace(tranId))
+        {
+            var missingResult = new PaymentVerificationResultDto
+            {
+                Succeeded = false,
+                Status = "Failed",
+                OrderId = string.Empty,
+                Currency = "BDT",
+                Message = "Missing transaction reference from SSLCommerz callback."
+            };
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = missingResult,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, missingResult, null, returnPath)
+            };
+        }
+
+        var session = await _context.PaymentSessions
+            .FirstOrDefaultAsync(s => s.OrderId == tranId && !s.IsDeleted, ct);
+
+        if (session == null)
+        {
+            var notFoundResult = new PaymentVerificationResultDto
+            {
+                Succeeded = false,
+                Status = "Failed",
+                OrderId = tranId,
+                Currency = "BDT",
+                Message = $"Payment session for order {tranId} was not found."
+            };
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = notFoundResult,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, notFoundResult, null, returnPath)
+            };
+        }
+
+        if (session.Status != "Pending")
+        {
+            var settled = new PaymentVerificationResultDto
+            {
+                Succeeded = session.Status == "Succeeded",
+                Status = session.Status,
+                OrderId = session.OrderId,
+                GatewayTransactionId = session.GatewayTransactionId,
+                ReceiptNumber = session.ReceiptNumber,
+                Amount = session.ExpectedAmount,
+                Currency = session.Currency,
+                Message = session.Status == "Succeeded"
+                    ? $"Verified SSLCommerz payment completed! Receipt #{session.ReceiptNumber}."
+                    : session.FailureReason ?? $"Payment {session.Status}."
+            };
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = settled,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, settled, session.Purpose, returnPath)
+            };
+        }
+
+        var hint = (dto.OutcomeHint ?? string.Empty).Trim().ToUpperInvariant();
+        var rawStatus = (dto.Status ?? string.Empty).Trim().ToUpperInvariant();
+
+        if (hint == "CANCEL" || rawStatus is "CANCELLED" or "CANCELED")
+        {
+            var cancelPayload = new PaymentWebhookPayloadDto
+            {
+                OrderId = session.OrderId,
+                Amount = session.ExpectedAmount,
+                Currency = session.Currency,
+                GatewayTransactionId = !string.IsNullOrWhiteSpace(dto.BankTranId) ? dto.BankTranId.Trim() : $"SSLCZ-CANCEL-{session.OrderId}",
+                Status = "CANCELLED",
+                FailureReason = !string.IsNullOrWhiteSpace(dto.Error) ? dto.Error : "Customer cancelled payment at SSLCommerz checkout."
+            };
+            var cancelResult = await ProcessSignedWebhookAsync(cancelPayload, ComputeHmacSignature(cancelPayload), ct);
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = cancelResult,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, cancelResult, session.Purpose, returnPath)
+            };
+        }
+
+        if (hint == "FAIL" || rawStatus is "FAILED" or "UNATTEMPTED" or "EXPIRED" || string.IsNullOrWhiteSpace(dto.ValId))
+        {
+            var failReason = !string.IsNullOrWhiteSpace(dto.Error)
+                ? dto.Error
+                : string.IsNullOrWhiteSpace(dto.ValId)
+                    ? "SSLCommerz validation token (val_id) was not returned."
+                    : $"Payment {rawStatus} at SSLCommerz.";
+            var failPayload = new PaymentWebhookPayloadDto
+            {
+                OrderId = session.OrderId,
+                Amount = session.ExpectedAmount,
+                Currency = session.Currency,
+                GatewayTransactionId = !string.IsNullOrWhiteSpace(dto.BankTranId) ? dto.BankTranId.Trim() : $"SSLCZ-FAIL-{session.OrderId}",
+                Status = "FAILED",
+                FailureReason = failReason
+            };
+            var failResult = await ProcessSignedWebhookAsync(failPayload, ComputeHmacSignature(failPayload), ct);
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = failResult,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, failResult, session.Purpose, returnPath)
+            };
+        }
+
+        var validation = await ValidateSslCommerzTransactionAsync(dto.ValId.Trim(), session, dto.BankTranId, ct);
+        if (!validation.IsValid)
+        {
+            var failPayload = new PaymentWebhookPayloadDto
+            {
+                OrderId = session.OrderId,
+                Amount = session.ExpectedAmount,
+                Currency = session.Currency,
+                GatewayTransactionId = validation.GatewayTransactionId,
+                Status = "FAILED",
+                FailureReason = validation.Reason
+            };
+            var failResult = await ProcessSignedWebhookAsync(failPayload, ComputeHmacSignature(failPayload), ct);
+            return new SslCommerzCallbackResultDto
+            {
+                Verification = failResult,
+                RedirectUrl = BuildFrontendResultUrl(frontendOrigin, failResult, session.Purpose, returnPath)
+            };
+        }
+
+        var successPayload = new PaymentWebhookPayloadDto
+        {
+            OrderId = session.OrderId,
+            Amount = session.ExpectedAmount,
+            Currency = session.Currency,
+            GatewayTransactionId = validation.GatewayTransactionId,
+            Status = "SUCCESS"
+        };
+        var verifiedResult = await ProcessSignedWebhookAsync(successPayload, ComputeHmacSignature(successPayload), ct);
+        return new SslCommerzCallbackResultDto
+        {
+            Verification = verifiedResult,
+            RedirectUrl = BuildFrontendResultUrl(frontendOrigin, verifiedResult, session.Purpose, returnPath)
         };
     }
 
@@ -424,5 +604,269 @@ public class PaymentGatewayService : IPaymentGatewayService
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
         var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private (string StoreId, string StorePassword, string GatewayUrl, string ValidationUrl) GetSslCommerzSettings()
+    {
+        var enabled = !string.Equals(_config["SslCommerz:Enabled"], "false", StringComparison.OrdinalIgnoreCase);
+        if (!enabled)
+            throw new ValidationException("SSLCommerz gateway is currently disabled.");
+
+        var storeId = _config["SslCommerz:StoreId"] ?? Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_ID");
+        var storePassword = _config["SslCommerz:StorePassword"] ?? Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_PASSWORD");
+
+        if (string.IsNullOrWhiteSpace(storeId) || string.IsNullOrWhiteSpace(storePassword))
+            throw new ValidationException("SSLCommerz store credentials are not configured.");
+
+        var gatewayUrl = _config["SslCommerz:GatewayUrl"] ?? "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
+        var validationUrl = _config["SslCommerz:ValidationUrl"] ?? "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php";
+        return (storeId.Trim(), storePassword.Trim(), gatewayUrl.Trim(), validationUrl.Trim());
+    }
+
+    private async Task<string> CreateSslCommerzSessionAsync(
+        PaymentSession session,
+        string itemDescription,
+        InitiatePaymentDto dto,
+        string? callbackBaseUrl,
+        CancellationToken ct)
+    {
+        var settings = GetSslCommerzSettings();
+        var payer = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == session.PayerId && !u.IsDeleted)
+            .Select(u => new { u.FullName, u.Email, u.Phone })
+            .FirstOrDefaultAsync(ct);
+
+        var frontendOrigin = ResolveSafeFrontendOrigin(dto.FrontendBaseUrl);
+        var returnPath = SanitizeReturnPath(dto.ReturnPath);
+        var callbackBase = ResolveCallbackBaseUrl(callbackBaseUrl, frontendOrigin);
+
+        var safeProductName = itemDescription.Length > 100 ? itemDescription[..100] : itemDescription;
+        var formFields = new Dictionary<string, string>
+        {
+            ["store_id"] = settings.StoreId,
+            ["store_passwd"] = settings.StorePassword,
+            ["total_amount"] = session.ExpectedAmount.ToString("F2", CultureInfo.InvariantCulture),
+            ["currency"] = session.Currency,
+            ["tran_id"] = session.OrderId,
+            ["success_url"] = $"{callbackBase}/api/v1/client/payments/sslcommerz/callback?outcome=success",
+            ["fail_url"] = $"{callbackBase}/api/v1/client/payments/sslcommerz/callback?outcome=fail",
+            ["cancel_url"] = $"{callbackBase}/api/v1/client/payments/sslcommerz/callback?outcome=cancel",
+            ["ipn_url"] = $"{callbackBase}/api/v1/client/payments/sslcommerz/ipn",
+            ["shipping_method"] = "NO",
+            ["product_name"] = safeProductName,
+            ["product_category"] = "Accommodation",
+            ["product_profile"] = "general",
+            ["cus_name"] = string.IsNullOrWhiteSpace(payer?.FullName) ? "StaySpace Customer" : payer.FullName,
+            ["cus_email"] = string.IsNullOrWhiteSpace(payer?.Email) ? "customer@stayspace.bd" : payer.Email,
+            ["cus_add1"] = "Dhaka",
+            ["cus_city"] = "Dhaka",
+            ["cus_postcode"] = "1207",
+            ["cus_country"] = "Bangladesh",
+            ["cus_phone"] = string.IsNullOrWhiteSpace(payer?.Phone) ? "01711111111" : payer.Phone,
+            ["value_a"] = frontendOrigin,
+            ["value_b"] = returnPath
+        };
+
+        try
+        {
+            using var content = new FormUrlEncodedContent(formFields);
+            using var response = await _httpClient.PostAsync(settings.GatewayUrl, content, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                await MarkSessionInitiationFailedAsync(session, $"SSLCommerz HTTP {(int)response.StatusCode}", ct);
+                throw new ValidationException($"Unable to connect to SSLCommerz sandbox (HTTP {(int)response.StatusCode}).");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var status = root.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null;
+            var gatewayPageUrl = root.TryGetProperty("GatewayPageURL", out var urlEl) ? urlEl.GetString() : null;
+            var failedReason = root.TryGetProperty("failedreason", out var reasonEl) ? reasonEl.GetString() : null;
+
+            if (!string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(gatewayPageUrl) ||
+                !Uri.TryCreate(gatewayPageUrl, UriKind.Absolute, out var parsedUrl) ||
+                parsedUrl.Scheme != Uri.UriSchemeHttps)
+            {
+                var err = string.IsNullOrWhiteSpace(failedReason) ? "GatewayPageURL missing in SSLCommerz response." : failedReason;
+                await MarkSessionInitiationFailedAsync(session, err, ct);
+                throw new ValidationException($"SSLCommerz checkout session failed: {err}");
+            }
+
+            return gatewayPageUrl;
+        }
+        catch (ValidationException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await MarkSessionInitiationFailedAsync(session, ex.Message, ct);
+            throw new ValidationException($"Could not reach SSLCommerz sandbox: {ex.Message}");
+        }
+    }
+
+    private async Task MarkSessionInitiationFailedAsync(PaymentSession session, string reason, CancellationToken ct)
+    {
+        session.Status = "Failed";
+        session.FailureReason = reason.Length > 450 ? reason[..450] : reason;
+        session.CompletedAt = DateTime.UtcNow;
+        session.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync(ct);
+    }
+
+    private async Task<(bool IsValid, string GatewayTransactionId, string? Reason)> ValidateSslCommerzTransactionAsync(
+        string valId,
+        PaymentSession session,
+        string? callbackBankTranId,
+        CancellationToken ct)
+    {
+        var fallbackTrxId = !string.IsNullOrWhiteSpace(callbackBankTranId) ? callbackBankTranId.Trim() : valId;
+        var settings = GetSslCommerzSettings();
+        var requestUrl = $"{settings.ValidationUrl}?val_id={Uri.EscapeDataString(valId)}&store_id={Uri.EscapeDataString(settings.StoreId)}&store_passwd={Uri.EscapeDataString(settings.StorePassword)}&format=json";
+
+        try
+        {
+            using var response = await _httpClient.GetAsync(requestUrl, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                return (false, fallbackTrxId, $"SSLCommerz validation API returned HTTP {(int)response.StatusCode}.");
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var status = (root.TryGetProperty("status", out var sEl) ? sEl.GetString() : null) ?? string.Empty;
+            var tranId = (root.TryGetProperty("tran_id", out var tEl) ? tEl.GetString() : null) ?? string.Empty;
+            var bankTranId = root.TryGetProperty("bank_tran_id", out var bEl) ? bEl.GetString() : null;
+            var rawTrxId = !string.IsNullOrWhiteSpace(bankTranId) ? bankTranId.Trim() : fallbackTrxId;
+            var resolvedTrxId = rawTrxId.Length > 100 ? rawTrxId[..100] : rawTrxId;
+
+            if (!status.Equals("VALID", StringComparison.OrdinalIgnoreCase) &&
+                !status.Equals("VALIDATED", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, resolvedTrxId, $"SSLCommerz validation rejected transaction (status: {status}).");
+            }
+
+            if (!string.Equals(tranId.Trim(), session.OrderId, StringComparison.OrdinalIgnoreCase))
+                return (false, resolvedTrxId, "Validated SSLCommerz transaction ID does not match StaySpace order.");
+
+            var currencyStr = (root.TryGetProperty("currency_type", out var ctEl) ? ctEl.GetString() : null)
+                              ?? (root.TryGetProperty("currency", out var cEl) ? cEl.GetString() : null)
+                              ?? "BDT";
+            if (!currencyStr.Equals(session.Currency, StringComparison.OrdinalIgnoreCase))
+                return (false, resolvedTrxId, $"Currency mismatch detected ({currencyStr} vs {session.Currency}).");
+
+            var rawAmount = GetJsonStringOrNumber(root, "currency_amount") ?? GetJsonStringOrNumber(root, "amount");
+            if (!decimal.TryParse(rawAmount, NumberStyles.Any, CultureInfo.InvariantCulture, out var validatedAmount) ||
+                Math.Abs(validatedAmount - session.ExpectedAmount) > 0.01m)
+            {
+                return (false, resolvedTrxId, "Validated SSLCommerz payment amount mismatch detected.");
+            }
+
+            return (true, resolvedTrxId, null);
+        }
+        catch (Exception ex)
+        {
+            return (false, fallbackTrxId, $"SSLCommerz validation request failed: {ex.Message}");
+        }
+    }
+
+    private static string? GetJsonStringOrNumber(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var el))
+            return null;
+
+        return el.ValueKind switch
+        {
+            JsonValueKind.String => el.GetString(),
+            JsonValueKind.Number => el.GetRawText(),
+            _ => null
+        };
+    }
+
+    private string ResolveSafeFrontendOrigin(string? requestedOrigin)
+    {
+        var fallback = (_config["SslCommerz:DefaultFrontendUrl"] ?? "https://staysafe-bd.vercel.app").TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(requestedOrigin))
+            return fallback;
+
+        if (!Uri.TryCreate(requestedOrigin.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return fallback;
+        }
+
+        var normalized = uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+        var allowed = _config.GetSection("CorsOrigins")
+            .GetChildren()
+            .Select(c => c.Value)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!.TrimEnd('/'));
+        if (allowed.Any(o => string.Equals(o, normalized, StringComparison.OrdinalIgnoreCase)) ||
+            string.Equals(normalized, fallback, StringComparison.OrdinalIgnoreCase) ||
+            (uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp))
+        {
+            return normalized;
+        }
+
+        return fallback;
+    }
+
+    private static string ResolveCallbackBaseUrl(string? serverCallbackBase, string safeFrontendOrigin)
+    {
+        if (safeFrontendOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return safeFrontendOrigin.TrimEnd('/');
+
+        if (!string.IsNullOrWhiteSpace(serverCallbackBase) &&
+            Uri.TryCreate(serverCallbackBase.Trim(), UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            return uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+        }
+
+        return safeFrontendOrigin.TrimEnd('/');
+    }
+
+    private static string SanitizeReturnPath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return string.Empty;
+
+        var trimmed = rawPath.Trim();
+        if (!trimmed.StartsWith('/') || trimmed.StartsWith("//"))
+            return string.Empty;
+
+        return trimmed.Length > 200 ? string.Empty : trimmed;
+    }
+
+    private static string BuildFrontendResultUrl(
+        string frontendOrigin,
+        PaymentVerificationResultDto result,
+        string? purpose,
+        string returnPath)
+    {
+        var query = new List<string>
+        {
+            $"status={Uri.EscapeDataString(result.Status)}",
+            $"succeeded={(result.Succeeded ? "true" : "false")}",
+            $"orderId={Uri.EscapeDataString(result.OrderId)}",
+            $"amount={Uri.EscapeDataString(result.Amount.ToString("F2", CultureInfo.InvariantCulture))}",
+            $"currency={Uri.EscapeDataString(result.Currency)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(result.GatewayTransactionId))
+            query.Add($"tranId={Uri.EscapeDataString(result.GatewayTransactionId)}");
+        if (!string.IsNullOrWhiteSpace(result.ReceiptNumber))
+            query.Add($"receipt={Uri.EscapeDataString(result.ReceiptNumber)}");
+        if (!string.IsNullOrWhiteSpace(purpose))
+            query.Add($"purpose={Uri.EscapeDataString(purpose)}");
+        if (!string.IsNullOrWhiteSpace(result.Message))
+            query.Add($"message={Uri.EscapeDataString(result.Message)}");
+        if (!string.IsNullOrWhiteSpace(returnPath))
+            query.Add($"returnTo={Uri.EscapeDataString(returnPath)}");
+
+        return $"{frontendOrigin.TrimEnd('/')}/payment/result?{string.Join("&", query)}";
     }
 }

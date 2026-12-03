@@ -2,12 +2,12 @@ import React, { useState } from 'react';
 import {
   CreditCard,
   ShieldCheck,
-  Loader2,
   CheckCircle2,
   XCircle,
   AlertTriangle,
   Lock,
   Wallet,
+  ExternalLink,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -37,7 +37,11 @@ interface PaymentSessionInfo {
   merchantName: string;
   itemDescription: string;
   expiresAt: string;
+  gatewayUrl?: string | null;
+  isExternalRedirect?: boolean;
 }
+
+type CheckoutChannel = 'SSLCommerz' | 'DigitalPayment' | 'Card';
 
 interface PaymentGatewayModalProps {
   isOpen: boolean;
@@ -73,7 +77,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   amount,
   onVerifiedSuccess,
 }) => {
-  const [selectedMethod, setSelectedMethod] = useState<'DigitalPayment' | 'Card'>('DigitalPayment');
+  const [selectedMethod, setSelectedMethod] = useState<CheckoutChannel>('SSLCommerz');
   const [stage, setStage] = useState<'select' | 'gateway' | 'receipt'>('select');
   const [session, setSession] = useState<PaymentSessionInfo | null>(null);
   const [walletOrCard, setWalletOrCard] = useState('');
@@ -94,16 +98,27 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   const handleInitiate = async () => {
     try {
       setLoading(true);
+      const frontendBaseUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+      const returnPath =
+        typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/';
+
       const res = await apiClient.post('/client/payments/initiate', {
         purpose,
         referenceId,
         method: selectedMethod,
+        frontendBaseUrl,
+        returnPath,
       });
       const data: PaymentSessionInfo = res.data?.data ?? res.data;
+      if (data.isExternalRedirect && data.gatewayUrl) {
+        toast.success('Redirecting to SSLCommerz Sandbox checkout...');
+        window.location.assign(data.gatewayUrl);
+        return;
+      }
       setSession(data);
       setStage('gateway');
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not start checkout session.');
+      toast.error(err?.response?.data?.message || err?.response?.data?.errors?.[0] || 'Could not start checkout session.');
     } finally {
       setLoading(false);
     }
@@ -136,7 +151,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
     }
   };
 
-  const theme = GATEWAY_THEMES[selectedMethod] ?? GATEWAY_THEMES.DigitalPayment;
+  const theme = selectedMethod === 'Card' ? GATEWAY_THEMES.Card : GATEWAY_THEMES.DigitalPayment;
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="StaySpace Digital Checkout" size="md">
@@ -155,20 +170,53 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-2.5">
               Choose Payment Channel
             </label>
+
+            <button
+              type="button"
+              onClick={() => setSelectedMethod('SSLCommerz')}
+              className={`w-full mb-3 p-3.5 rounded-xl border text-left transition-all flex items-center justify-between gap-3 ${
+                selectedMethod === 'SSLCommerz'
+                  ? 'border-emerald-600 bg-emerald-50/80 ring-1 ring-emerald-600 shadow-xs'
+                  : 'border-slate-200 hover:border-slate-300 bg-white'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div className="h-9 w-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                  <ExternalLink className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-slate-900">SSLCommerz Sandbox</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 uppercase">
+                      Live Redirect
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    bKash, Nagad, Rocket, Visa & Mastercard hosted checkout
+                  </p>
+                </div>
+              </div>
+              <ShieldCheck
+                className={`h-4 w-4 shrink-0 ${
+                  selectedMethod === 'SSLCommerz' ? 'text-emerald-700' : 'text-slate-300'
+                }`}
+              />
+            </button>
+
             <div className="grid grid-cols-2 gap-3">
               {(['DigitalPayment', 'Card'] as const).map((method) => (
                 <button
                   key={method}
                   type="button"
                   onClick={() => setSelectedMethod(method)}
-                  className={`py-3.5 px-3 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
+                  className={`py-3 px-3 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
                     selectedMethod === method
                       ? 'border-teal-600 bg-teal-50 text-teal-800 ring-1 ring-teal-600 shadow-xs'
                       : 'border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
                   {method === 'Card' ? <CreditCard className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
-                  <span>{method === 'Card' ? 'Card / Online Bank' : 'Digital Payment'}</span>
+                  <span>{method === 'Card' ? 'Demo Card' : 'Demo Wallet'}</span>
                 </button>
               ))}
             </div>
@@ -177,7 +225,9 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
           <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2.5 text-[11px] text-indigo-800 flex items-start gap-2">
             <Lock className="h-3.5 w-3.5 text-indigo-600 shrink-0 mt-0.5" />
             <span>
-              Protected by HMAC-SHA256 webhook signature verification, exact amount matching, and replay/idempotency protection.
+              {selectedMethod === 'SSLCommerz'
+                ? 'Redirects to SSLCommerz v4 Sandbox checkout. Payment is verified server-side via SSLCommerz validationserverAPI before settling your ledger.'
+                : 'Protected by HMAC-SHA256 webhook signature verification, exact amount matching, and replay/idempotency protection.'}
             </span>
           </div>
 
@@ -186,7 +236,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
               Cancel
             </Button>
             <Button variant="primary" className="flex-1" loading={loading} onClick={handleInitiate}>
-              Proceed to Gateway
+              {selectedMethod === 'SSLCommerz' ? 'Pay via SSLCommerz' : 'Proceed to Gateway'}
             </Button>
           </div>
         </div>

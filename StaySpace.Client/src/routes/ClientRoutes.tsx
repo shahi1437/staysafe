@@ -13,6 +13,7 @@ import { PricingPage } from '../features/pricing/PricingPage';
 import { FavoritesPage } from '../features/engagement/FavoritesPage';
 import { NotificationsPage } from '../features/engagement/NotificationsPage';
 import { AccountProfilePage } from '../features/profile/AccountProfilePage';
+import { PaymentResultPage } from '../features/payments/PaymentResultPage';
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -47,6 +48,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/profile" element={<AccountProfilePage />} />
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/business-model" element={<PricingPage />} />
+        <Route path="/payment/result" element={<PaymentResultPage />} />
       </Route>
 
       {/* Auth */}
