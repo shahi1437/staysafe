@@ -271,4 +271,29 @@ var freshLogin = await authService.LoginAsync(new LoginRequest { Email = "salam.
 Assert(!string.IsNullOrEmpty(freshSeeker.Token) && freshOwner.User.Role == UserRole.Owner && freshLogin.User.Email == "salam.owner@example.com",
     "Auth-01: Fresh public Seeker & Owner account creation and PBKDF2 login succeed end-to-end");
 
+// 8. Favorites Wishlist Toggle & Retrieval (FR-3) + 299 Vacancy Boost Consistency
+var toggledFav = await engagementService.ToggleFavoriteAsync(freshSeeker.User.Id, activeProp.Id);
+var loadedFavs = await engagementService.GetFavoritesAsync(freshSeeker.User.Id);
+var starterAdId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Vacancy Boost 299 Verification",
+    Description = "Starter check",
+    MonthlyRent = 8000,
+    DurationDays = 30
+});
+var starterBoostId = await adService.CreatePendingBoostAsync(starterAdId, owner.Id, new CreateBoostDto
+{
+    BoostPlanName = "Vacancy Boost (7 Days)",
+    BoostDays = 7
+});
+var starterSession = await gatewayService.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = starterBoostId,
+    Method = PaymentMethod.DigitalPayment
+});
+Assert(toggledFav.IsFavorited && loadedFavs.Count == 1 && loadedFavs[0].Id == activeProp.Id && starterSession.Amount == 299m,
+    "FR-03 & Boost-299: Favorites load cleanly without 500 error and 7-day Vacancy Boost initializes at BDT 299");
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");

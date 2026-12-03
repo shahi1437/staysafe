@@ -33,14 +33,19 @@ public class EngagementService : IEngagementService
 
     public async Task<List<PropertySearchResultDto>> GetFavoritesAsync(Guid userId, CancellationToken ct = default)
     {
-        var props = await _context.Favorites
+        var favEntries = await _context.Favorites
             .AsNoTracking()
             .Where(f => f.UserId == userId && !f.IsDeleted && !f.Property.IsDeleted)
+            .Include(f => f.Property)
+                .ThenInclude(p => p.Rooms)
+                    .ThenInclude(r => r.Seats)
+            .Include(f => f.Property)
+                .ThenInclude(p => p.PropertyAmenities)
+                    .ThenInclude(pa => pa.Amenity)
             .OrderByDescending(f => f.CreatedAt)
-            .Select(f => f.Property)
-            .Include(p => p.Rooms).ThenInclude(r => r.Seats)
-            .Include(p => p.PropertyAmenities).ThenInclude(pa => pa.Amenity)
             .ToListAsync(ct);
+
+        var props = favEntries.Select(f => f.Property).ToList();
 
         var propIds = props.Select(p => p.Id).ToList();
         var now = DateTime.UtcNow;

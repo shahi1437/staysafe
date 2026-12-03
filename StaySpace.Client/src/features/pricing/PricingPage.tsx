@@ -16,7 +16,7 @@ export const PricingPage: React.FC = () => {
 
   const registerOwnerHref =
     isAuthenticated && user?.role === 'Owner'
-      ? '/portal/owner/properties/new'
+      ? '/portal/owner/tenants'
       : '/register?role=owner';
 
   const cards = [
@@ -50,7 +50,7 @@ export const PricingPage: React.FC = () => {
       name: isBn ? 'ভ্যাকেন্সি স্পটলাইট প্যাক' : 'Vacancy Boost',
       tag: isBn ? 'কেবল ঘর বা সিট খালি থাকলে' : 'Optional · Only When Vacant',
       price: '৳299',
-      unit: isBn ? '/ এককালীন (ভাড়া না হওয়া পর্যন্ত)' : '/ one-time per vacancy',
+      unit: isBn ? '/ ৭ দিন থেকে শুরু (১৪/৩০ দিন অপশন)' : '/ 7d pack (14d ৳899 · 30d ৳1,499)',
       desc: isBn
         ? 'বাড়ি বা ফ্ল্যাট খালি থাকলে দ্রুত প্রকৃত ভাড়াটিয়া পেতে তালিকাটি সার্চের শীর্ষে রাখুন।'
         : 'Get verified applicants faster when a flat, room, or seat is empty—zero charge once occupied.',
@@ -61,16 +61,16 @@ export const PricingPage: React.FC = () => {
       ctaTo: ownerAdsHref,
       features: isBn
         ? [
-            'সার্চ রেজাল্টে অগ্রাধিকার প্রদর্শন (৭–৩০ দিন অপশন)',
+            'সার্চ রেজাল্টে অগ্রাধিকার প্রদর্শন (৭ দিন ৳২৯৯ · ১৪ দিন ৳৮৯৯ · ৩০ দিন ৳১,৪৯৯)',
             'ফিচার্ড ভেরিফায়েড ব্যাজ ও বেশি ভিজিবিলিটি',
             'নিকটস্থ আগ্রহী ভাড়াটিয়াদের কাছে অ্যালার্ট পৌঁছানো',
-            'বাসা ভাড়া হয়ে গেলে কোনো মাসিক ফি চলবে না',
+            'সময়ের আগেই ভাড়া হলে অব্যবহৃত দিনের প্রো-রাটা রিফান্ড',
           ]
         : [
-            'Priority search placement (7, 14, or 30-day packs)',
+            'Priority search placement (7d ৳299 · 14d ৳899 · 30d ৳1,499)',
             'Highlighted listing badge in search & home hubs',
             'Instant alerts to nearby matching seekers',
-            'No recurring charge after the unit is rented',
+            'Pro-rata refund if rented & removed before expiry',
           ],
     },
     {
@@ -83,7 +83,14 @@ export const PricingPage: React.FC = () => {
         : 'Complete paperwork and security screening smoothly when finalizing a new tenant move-in.',
       icon: FileCheck2,
       featured: false,
-      ctaLabel: isBn ? 'প্রোপার্টি যুক্ত করুন' : 'List Property Free',
+      ctaLabel:
+        isAuthenticated && user?.role === 'Owner'
+          ? isBn
+            ? 'ভাড়াটিয়া ও NID ব্যবস্থাপনা'
+            : 'Open Move-In & NID Desk'
+          : isBn
+            ? 'প্রোপার্টি যুক্ত করুন'
+            : 'List Property Free',
       ctaTo: registerOwnerHref,
       features: isBn
         ? [
@@ -206,6 +213,83 @@ export const PricingPage: React.FC = () => {
             </div>
           );
         })}
+      </div>
+
+      {/* Step-by-Step Guide & Regulations */}
+      <div className="rounded-3xl border border-teal-200/80 bg-teal-50/40 p-6 sm:p-8 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+          <div>
+            <h2 className="text-lg font-bold text-slate-800">
+              {isBn ? 'কিভাবে বুস্ট কিনবেন ও প্ল্যাটফর্মের নিয়মাবলি' : 'How Purchasing Works & Service Rules'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isBn
+                ? 'কোনো লুকানো চার্জ নেই — প্রতিটি ধাপ ও রিফান্ড নীতিমালা নিচে দেওয়া হলো।'
+                : 'Step-by-step activation flow, moderation rules, and our early-rental refund policy.'}
+            </p>
+          </div>
+          {isAuthenticated && user?.role === 'Owner' && (
+            <Link
+              to="/portal/owner/properties/new"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 text-xs font-bold shadow-xs shrink-0"
+            >
+              {isBn ? '+ নতুন প্রোপার্টি যোগ করুন' : '+ Add Property First'}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+          {[
+            {
+              step: '01',
+              title: isBn ? 'ফ্রি প্রোপার্টি যোগ করুন' : 'List Property Free (৳0)',
+              body: isBn
+                ? 'মালিক পোর্টাল থেকে বাসা/ফ্ল্যাট/রুম যোগ করুন। অ্যাডমিন তথ্য ও ছবি ভেরিফাই করে অনুমোদন দেবেন।'
+                : 'Add your flat, room, or seat in Owner Portal. Admin reviews and approves the listing.',
+            },
+            {
+              step: '02',
+              title: isBn ? 'ফ্রি বিজ্ঞাপন তৈরি করুন' : 'Create Free Ad Draft (৳0)',
+              body: isBn
+                ? 'Advertisements পাতায় গিয়ে আপনার অনুমোদিত বা পেন্ডিং প্রোপার্টির জন্য ফ্রি বিজ্ঞাপন তৈরি করুন।'
+                : 'Open Owner Portal → Advertisements and create a free ad draft with rent, deposit & terms.',
+            },
+            {
+              step: '03',
+              title: isBn ? 'বুস্ট প্যাক বেছে পেমেন্ট করুন' : 'Pick Boost & Pay Online',
+              body: isBn
+                ? '৭ দিন (৳২৯৯), ১৪ দিন (৳৮৯৯), বা ৩০ দিন (৳১,৪৯৯) প্যাক সিলেক্ট করে ডিজিটাল পেমেন্ট গেটওয়ে দিয়ে পে করুন।'
+                : 'Choose 7d (৳299), 14d (৳899), or 30d (৳1,499) and pay safely via Digital Payment Gateway.',
+            },
+            {
+              step: '04',
+              title: isBn ? 'আগে ভাড়া হলে রিফান্ড' : 'Pro-Rata Refund Policy',
+              body: isBn
+                ? 'মেয়াদের আগেই বাসা ভাড়া হয়ে গেলে Remove & Refund চাপুন — অব্যবহৃত দিনের টাকা রিফান্ড রিকোয়েস্টে চলে যাবে।'
+                : 'Rented early? Click Remove & Refund to claim unused days automatically via Admin disbursement.',
+            },
+          ].map((s) => (
+            <div key={s.step} className="rounded-2xl bg-white border border-slate-200/80 p-4">
+              <span className="inline-block rounded-lg bg-teal-600/10 text-teal-700 text-[11px] font-extrabold px-2 py-0.5 mb-2">
+                STEP {s.step}
+              </span>
+              <h3 className="text-xs font-bold text-slate-800">{s.title}</h3>
+              <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">{s.body}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200/80 px-4 py-3 text-xs text-slate-600 space-y-1">
+          <p className="font-bold text-slate-800">
+            {isBn ? 'গুরুত্বপূর্ণ নিয়মাবলি ও শর্ত:' : 'Key Rules & Regulations:'}
+          </p>
+          <p>
+            {isBn
+              ? '• প্রোপার্টি ও অ্যাড অ্যাডমিন কর্তৃক অনুমোদিত (Active) হওয়ার পরই পাবলিক সার্চে শীর্ষে দেখাবে। • বাতিল (Rejected) বা সরানো (Removed) অ্যাডে নতুন বুস্ট কেনা যায় না। • নগদ/ব্যাংক ভাড়ার ওপর StaySpace কোনো কমিশন (০%) নেয় না।'
+              : '• Public search visibility requires Admin approval on both Property & Ad (PendingModeration ads hold boost rank until approved). • Rejected or Removed ads cannot be boosted. • StaySpace charges 0% commission on direct cash or bank rent.'}
+          </p>
+        </div>
       </div>
 
       <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs">

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Megaphone,
   Plus,
@@ -12,6 +13,9 @@ import {
   CheckCircle2,
   Clock,
   ShieldAlert,
+  Building2,
+  ArrowRight,
+  BookOpenCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -35,15 +39,16 @@ interface OwnerPropertyOption {
   termsAndConditions?: string;
   area: string;
   city: string;
+  isApproved: boolean;
 }
 
 const BOOST_TIERS = [
   {
-    planName: 'Local Spotlight',
+    planName: 'Vacancy Boost (7 Days)',
     days: 7,
-    cost: 499,
+    cost: 299,
     priority: '+10 Priority',
-    desc: 'Highlight listing near top local & city search queries for 1 week.',
+    desc: 'Matches our ৳299 Vacancy Boost pack—highlights your flat, room, or seat near top city search for 7 days.',
   },
   {
     planName: 'Featured Banner',
@@ -72,6 +77,7 @@ const adStatusVariant = (status: string): 'success' | 'warning' | 'danger' | 'ne
 
 export const OwnerAdsPage: React.FC = () => {
   const { user } = useAuthStore();
+  const navigate = useNavigate();
   const [tab, setTab] = React.useState<'ads' | 'payments' | 'refunds'>('ads');
   const [loading, setLoading] = React.useState(true);
   const [ads, setAds] = React.useState<Advertisement[]>([]);
@@ -139,6 +145,7 @@ export const OwnerAdsPage: React.FC = () => {
           termsAndConditions: p.termsAndConditions || '',
           area: p.area || '',
           city: p.city || '',
+          isApproved: Boolean(p.isApproved),
         })),
       );
 
@@ -323,18 +330,112 @@ export const OwnerAdsPage: React.FC = () => {
     }
   };
 
+  const approvedPropertyCount = properties.filter((p) => p.isApproved).length;
+  const eligibleAds = ads.filter((a) => a.status !== 'Removed' && a.status !== 'Rejected');
+
+  const handleQuickTierClick = (tier: (typeof BOOST_TIERS)[number]) => {
+    setSelectedTier(tier);
+    if (properties.length === 0) {
+      toast('Step 1: Add at least one property free before boosting.', { icon: '🏠' });
+      navigate('/portal/owner/properties/new');
+      return;
+    }
+    if (eligibleAds.length === 0) {
+      toast('Step 2: Create a free advertisement first, then pay for your selected boost pack.', { icon: '📢' });
+      openCreateModal();
+      return;
+    }
+    setBoostTarget(eligibleAds[0]);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Advertisements & Boost Marketplace</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Advertisements &amp; Boost Marketplace</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Publish promotional property ads, boost visibility via Digital Payment, extend duration, or claim early-removal refunds.
+            Publish promotional property ads free (৳0), optionally purchase Boost packs via Digital Payment, extend duration, or claim early-removal refunds.
           </p>
         </div>
-        <Button onClick={openCreateModal} disabled={properties.length === 0}>
-          <Plus className="h-4 w-4" /> Create Advertisement
-        </Button>
+        {properties.length === 0 ? (
+          <Link to="/portal/owner/properties/new">
+            <Button>
+              <Building2 className="h-4 w-4" /> Add Property First (Free)
+            </Button>
+          </Link>
+        ) : (
+          <Button onClick={openCreateModal}>
+            <Plus className="h-4 w-4" /> Create Advertisement (৳0)
+          </Button>
+        )}
+      </div>
+
+      {/* Live 4-Step Activation Roadmap */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          {
+            num: '01',
+            title: 'List Property (৳0)',
+            done: properties.length > 0,
+            status: properties.length > 0 ? `${properties.length} property listed` : 'Required first step',
+            actionLabel: properties.length === 0 ? 'Add Property →' : undefined,
+            onAction: properties.length === 0 ? () => navigate('/portal/owner/properties/new') : undefined,
+          },
+          {
+            num: '02',
+            title: 'Admin Approval',
+            done: approvedPropertyCount > 0,
+            status:
+              properties.length === 0
+                ? 'Waiting for Step 01'
+                : approvedPropertyCount > 0
+                  ? `${approvedPropertyCount}/${properties.length} approved`
+                  : `${properties.length} pending Admin review`,
+          },
+          {
+            num: '03',
+            title: 'Create Ad Draft (৳0)',
+            done: ads.length > 0,
+            status: ads.length > 0 ? `${ads.length} ad(s) created` : properties.length > 0 ? 'Ready to draft free ad' : 'Needs 1 property',
+            actionLabel: ads.length === 0 && properties.length > 0 ? 'Create Free Ad →' : undefined,
+            onAction: ads.length === 0 && properties.length > 0 ? openCreateModal : undefined,
+          },
+          {
+            num: '04',
+            title: 'Purchase Boost (৳299+)',
+            done: ads.some((a) => a.isBoosted),
+            status: ads.some((a) => a.isBoosted)
+              ? `${ads.filter((a) => a.isBoosted).length} active boost`
+              : 'Optional when vacant',
+          },
+        ].map((step) => (
+          <div
+            key={step.num}
+            className={`rounded-2xl border p-4 transition-colors ${
+              step.done ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Step {step.num}</span>
+              {step.done ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              ) : (
+                <Clock className="h-4 w-4 text-amber-500" />
+              )}
+            </div>
+            <p className="text-sm font-bold text-slate-800 mt-1">{step.title}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{step.status}</p>
+            {step.actionLabel && step.onAction && (
+              <button
+                type="button"
+                onClick={step.onAction}
+                className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-teal-700 hover:underline cursor-pointer"
+              >
+                {step.actionLabel}
+              </button>
+            )}
+          </div>
+        ))}
       </div>
 
       {/* Tabs */}
@@ -366,17 +467,38 @@ export const OwnerAdsPage: React.FC = () => {
       ) : tab === 'ads' ? (
         ads.length === 0 ? (
           <Card>
-            <CardBody className="py-14 text-center space-y-3">
-              <Megaphone className="h-10 w-10 text-slate-300 mx-auto" />
-              <p className="font-semibold text-slate-700">No advertisements created yet</p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Create an advertisement from any of your properties to showcase rent, utilities, terms, and optionally Boost it to rank #1 in search.
-              </p>
-              {properties.length > 0 && (
-                <Button onClick={openCreateModal}>
-                  <Plus className="h-4 w-4" /> Create First Advertisement
-                </Button>
-              )}
+            <CardBody className="py-12 px-6 text-center space-y-4">
+              <Megaphone className="h-10 w-10 text-teal-400 mx-auto" />
+              <div className="space-y-1.5">
+                <p className="font-bold text-base text-slate-800">
+                  {properties.length === 0
+                    ? 'Add your first property to start boosting'
+                    : 'No advertisements created yet'}
+                </p>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
+                  {properties.length === 0
+                    ? 'To purchase a Vacancy Boost (from ৳299), first list your flat, room, or hostel free (৳0). Once listed, you can create an advertisement draft and choose any Boost pack below.'
+                    : 'Creating an advertisement is ৳0. Draft your ad for any listed property, then click "Boost Ad" to unlock top search ranking.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-3">
+                {properties.length === 0 ? (
+                  <>
+                    <Link to="/portal/owner/properties/new">
+                      <Button>
+                        <Building2 className="h-4 w-4" /> Add Your First Property (Free)
+                      </Button>
+                    </Link>
+                    <Link to="/portal/owner/properties">
+                      <Button variant="outline">View My Properties</Button>
+                    </Link>
+                  </>
+                ) : (
+                  <Button onClick={openCreateModal}>
+                    <Plus className="h-4 w-4" /> Create First Advertisement (Free)
+                  </Button>
+                )}
+              </div>
             </CardBody>
           </Card>
         ) : (
@@ -572,6 +694,80 @@ export const OwnerAdsPage: React.FC = () => {
         </Card>
       )}
 
+      {/* Boost Packages & Platform Rules Always Visible */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-2">
+        <Card className="lg:col-span-2">
+          <CardBody className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-800">Vacancy Boost Packages &amp; Direct Purchase</h2>
+                <p className="text-xs text-slate-500">
+                  All packs pay via Digital Payment Gateway (bKash / Nagad / Card sandbox) and activate top search placement.
+                </p>
+              </div>
+              <Badge variant="teal">Zero Auto-Renewal</Badge>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {BOOST_TIERS.map((tier) => (
+                <div
+                  key={tier.planName}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase text-amber-700">{tier.days} Days</span>
+                      <span className="text-[11px] font-semibold text-slate-500">{tier.priority}</span>
+                    </div>
+                    <p className="text-sm font-bold text-slate-800 mt-1">{tier.planName}</p>
+                    <p className="text-2xl font-black text-teal-700 mt-1">৳{tier.cost}</p>
+                    <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{tier.desc}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={tier.cost === 299 ? 'primary' : 'outline'}
+                    onClick={() => handleQuickTierClick(tier)}
+                    className="w-full"
+                  >
+                    <span>
+                      {properties.length === 0
+                        ? 'Add Property First'
+                        : eligibleAds.length === 0
+                          ? 'Create Ad to Buy'
+                          : `Buy ৳${tier.cost} Boost`}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardBody className="space-y-3">
+            <div className="flex items-center gap-2 text-slate-800">
+              <BookOpenCheck className="h-4 w-4 text-teal-600 shrink-0" />
+              <h2 className="text-base font-bold">Rules &amp; Refund Policy</h2>
+            </div>
+            <ul className="space-y-2 text-xs text-slate-600 leading-relaxed">
+              <li>
+                <strong className="text-slate-800">1. Eligibility &amp; Moderation:</strong> New properties and advertisements begin as <code className="text-teal-700">PendingModeration</code> and require Admin approval to appear in public Search.
+              </li>
+              <li>
+                <strong className="text-slate-800">2. Blocked Statuses:</strong> Ads marked <code className="text-rose-600">Rejected</code> or <code className="text-rose-600">Removed</code> cannot purchase new boosts.
+              </li>
+              <li>
+                <strong className="text-slate-800">3. Early-Rental Pro-Rata Refund:</strong> Unit rented before boost expiry? Use <strong>Remove &amp; Refund</strong> on the ad to queue an automatic refund for unused days (<code className="text-slate-700">Paid × Remaining / Total</code>).
+              </li>
+              <li>
+                <strong className="text-slate-800">4. Zero Rent Commission:</strong> Monthly cash or direct bank rent tracking carries 0% platform deduction.
+              </li>
+            </ul>
+          </CardBody>
+        </Card>
+      </div>
+
       {/* Create / Edit Advertisement Modal */}
       <Modal
         isOpen={formOpen}
@@ -638,7 +834,7 @@ export const OwnerAdsPage: React.FC = () => {
                 onChange={(e) => setFormState({ ...formState, durationDays: Number(e.target.value) })}
               />
               <div className="rounded-xl bg-teal-50 border border-teal-100 px-3 py-2 text-xs text-teal-800">
-                Estimated listing tier value: <strong>৳{(Math.max(7, formState.durationDays) * 15).toLocaleString()}</strong> (৳15/day)
+                <strong>৳0 Ad Creation:</strong> Submitting an ad draft is free. Purchase an optional Boost (৳299 / ৳899 / ৳1,499) once created.
               </div>
             </div>
           )}
@@ -726,9 +922,29 @@ export const OwnerAdsPage: React.FC = () => {
         size="lg"
       >
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Promote <strong>{boostTarget?.title}</strong> to rank above non-boosted properties in search results.
-          </p>
+          {eligibleAds.length > 1 && boostTarget ? (
+            <Select
+              label="Select Advertisement to Boost"
+              value={boostTarget.id}
+              options={eligibleAds.map((a) => ({
+                value: a.id,
+                label: `${a.title} (${a.status})`,
+              }))}
+              onChange={(e) => {
+                const picked = eligibleAds.find((a) => a.id === e.target.value);
+                if (picked) setBoostTarget(picked);
+              }}
+            />
+          ) : (
+            <p className="text-sm text-slate-600">
+              Promote <strong>{boostTarget?.title}</strong> to rank above non-boosted properties in search results.
+            </p>
+          )}
+          {boostTarget && !boostTarget.isApprovedByAdmin && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+              <strong>Moderation Notice:</strong> This advertisement is awaiting Admin approval. Your paid boost priority will appear in public search immediately after Admin approves it.
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {BOOST_TIERS.map((tier) => {
               const active = selectedTier.planName === tier.planName;

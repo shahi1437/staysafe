@@ -13,7 +13,8 @@ import type { PropertySearchResult, SavedSearchItem } from '../../types/property
 const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=500&q=60';
 
 export const FavoritesPage: React.FC = () => {
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const isOwner = user?.role === 'Owner';
   const navigate = useNavigate();
   const [loading, setLoading] = React.useState(true);
   const [favorites, setFavorites] = React.useState<PropertySearchResult[]>([]);
@@ -22,24 +23,35 @@ export const FavoritesPage: React.FC = () => {
   const [savingAlert, setSavingAlert] = React.useState(false);
 
   const fetchAll = React.useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || isOwner) {
       setLoading(false);
       return;
     }
     try {
       setLoading(true);
-      const [favRes, ssRes] = await Promise.all([
+      const [favRes, ssRes] = await Promise.allSettled([
         apiClient.get('/client/engagement/favorites'),
         apiClient.get('/client/engagement/saved-searches'),
       ]);
-      setFavorites(favRes.data?.data ?? favRes.data ?? []);
-      setSavedSearches(ssRes.data?.data ?? ssRes.data ?? []);
-    } catch {
-      toast.error('Failed to load favorites and saved searches.');
+
+      if (favRes.status === 'fulfilled') {
+        setFavorites(favRes.value.data?.data ?? favRes.value.data ?? []);
+      }
+      if (ssRes.status === 'fulfilled') {
+        setSavedSearches(ssRes.value.data?.data ?? ssRes.value.data ?? []);
+      }
+
+      if (favRes.status === 'rejected' && ssRes.status === 'rejected') {
+        toast.error('Failed to load favorites and saved searches.');
+      } else if (favRes.status === 'rejected') {
+        toast.error('Could not load saved favorites right now.');
+      } else if (ssRes.status === 'rejected') {
+        toast.error('Could not load saved search alerts right now.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isOwner]);
 
   React.useEffect(() => {
     fetchAll();
@@ -95,6 +107,26 @@ export const FavoritesPage: React.FC = () => {
         <Link to="/login?redirect=/favorites">
           <Button>Sign In to Continue</Button>
         </Link>
+      </div>
+    );
+  }
+
+  if (isOwner) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 text-center space-y-4">
+        <Heart className="h-12 w-12 text-teal-500 mx-auto" />
+        <h1 className="text-2xl font-bold text-slate-800">Favorites &amp; Alerts (Seeker / Tenant Feature)</h1>
+        <p className="text-sm text-slate-500">
+          You are currently signed in as a Property Owner. Manage your listings, advertisements, and bookings in the Owner Portal.
+        </p>
+        <div className="flex justify-center gap-3">
+          <Link to="/portal/owner">
+            <Button>Go to Owner Portal</Button>
+          </Link>
+          <Link to="/search">
+            <Button variant="outline">Browse Public Listings</Button>
+          </Link>
+        </div>
       </div>
     );
   }

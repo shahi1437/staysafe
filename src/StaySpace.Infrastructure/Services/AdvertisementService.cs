@@ -68,7 +68,6 @@ public class AdvertisementService : IAdvertisementService
             throw new NotFoundException("Property not found or access denied.");
 
         var duration = Math.Clamp(dto.DurationDays, 7, 365);
-        var fee = Math.Round(duration * 15m, 2); // ৳15/day listing tier (৳450 for 30 days)
         var now = DateTime.UtcNow;
 
         var ad = new Advertisement
@@ -83,7 +82,7 @@ public class AdvertisementService : IAdvertisementService
             SecurityDeposit = dto.SecurityDeposit,
             TermsAndConditions = dto.TermsAndConditions?.Trim(),
             DurationDays = duration,
-            PackageFee = fee,
+            PackageFee = 0m,
             StartDate = now,
             EndDate = now.AddDays(duration),
             Status = "PendingModeration",
@@ -100,7 +99,7 @@ public class AdvertisementService : IAdvertisementService
             Action = "AD_CREATED",
             TargetType = "Advertisement",
             TargetId = ad.Id.ToString(),
-            Details = $"Created ad '{ad.Title}' for {duration} days (Package Fee: ৳{fee:N0}). Pending Admin moderation."
+            Details = $"Created free ad '{ad.Title}' for {duration} days. Pending Admin moderation."
         });
 
         await _context.SaveChangesAsync(ct);
@@ -177,7 +176,7 @@ public class AdvertisementService : IAdvertisementService
         {
             "Featured Banner" or "14 Days Banner" => (14, 899m, 20),
             "Top National" or "30 Days Featured" => (30, 1499m, 30),
-            _ => (Math.Clamp(dto.BoostDays, 3, 30), 499m, 10)
+            _ => (Math.Clamp(dto.BoostDays > 0 ? dto.BoostDays : 7, 3, 30), 299m, 10)
         };
 
         var now = DateTime.UtcNow;
