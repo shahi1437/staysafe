@@ -13,7 +13,7 @@ public class Payment : BaseEntity
     public ApplicationUser Payer { get; set; } = null!;
 
     public decimal Amount { get; set; }
-    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.bKash;
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.DigitalPayment;
     public string TransactionId { get; set; } = string.Empty;
     public string ReceiptNumber { get; set; } = string.Empty;
 

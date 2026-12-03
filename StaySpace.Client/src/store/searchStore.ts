@@ -9,7 +9,7 @@ interface SearchStore {
 
 const DEFAULT_FILTER: PropertySearchFilter = {
   pageNumber: 1,
-  pageSize: 12,
+  pageSize: 24,
 };
 
 export const useSearchStore = create<SearchStore>((set) => ({

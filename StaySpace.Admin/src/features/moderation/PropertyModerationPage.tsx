@@ -136,7 +136,7 @@ export default function PropertyModerationPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Property Listing Moderation</h1>
-          <p className="text-xs text-slate-500 mt-1">Audit student residential listings before making them searchable across Bangladesh 🇧🇩.</p>
+          <p className="text-xs text-slate-500 mt-1">Audit flats, apartments, rooms, hostels, and mess listings before making them searchable across Bangladesh.</p>
         </div>
       </div>
 

@@ -667,9 +667,9 @@ public static class DatabaseSeeder
         if (!await context.SubscriptionPlans.AnyAsync())
         {
             context.SubscriptionPlans.AddRange(
-                new SubscriptionPlan { Name = "Free Tier", MaxProperties = 1, MaxRooms = 5, MonthlyPrice = 0, PlatformCommissionPct = 5.0m, IsActive = true },
-                new SubscriptionPlan { Name = "Pro Landlord", MaxProperties = 10, MaxRooms = 50, MonthlyPrice = 1999, PlatformCommissionPct = 3.0m, IsActive = true },
-                new SubscriptionPlan { Name = "Enterprise SaaS", MaxProperties = 50, MaxRooms = 300, MonthlyPrice = 4999, PlatformCommissionPct = 1.5m, IsActive = true }
+                new SubscriptionPlan { Name = "Personal Homeowner (Free Forever)", MaxProperties = 1, MaxRooms = 6, MonthlyPrice = 0, PlatformCommissionPct = 0.0m, IsActive = true },
+                new SubscriptionPlan { Name = "Vacancy Boost + Trust Kit (Pay-Per-Vacancy)", MaxProperties = 1, MaxRooms = 12, MonthlyPrice = 299, PlatformCommissionPct = 0.0m, IsActive = true },
+                new SubscriptionPlan { Name = "Shared Hostel Auto-Desk (20+ Beds Optional)", MaxProperties = 2, MaxRooms = 60, MonthlyPrice = 499, PlatformCommissionPct = 0.0m, IsActive = true }
             );
             await context.SaveChangesAsync();
         }
@@ -735,7 +735,7 @@ public static class DatabaseSeeder
                 IsActive = true,
                 KycDocument = new OwnerKycDocument
                 {
-                    BusinessName = "Hasan Student Living",
+                    BusinessName = "Hasan Urban Living",
                     NidNumber = "19842691234567891",
                     VerificationStatus = "Pending"
                 }
@@ -791,7 +791,7 @@ public static class DatabaseSeeder
             {
                 Owner = owner1,
                 Title = "Dhanmondi Executive Boys Hostel & Mess",
-                Description = "Premier student accommodation right beside Dhanmondi Road 8. Walking distance from DIU, State University, and City College. Includes 100Mbps fiber internet, full IPS generator backup, 3-times hygienic meal service, and 24/7 CCTV.",
+                Description = "Well-maintained furnished rooms & single seats beside Dhanmondi Road 8, ideal for working professionals, trainees, and students. Includes 100Mbps fiber internet, IPS backup, meal service, and 24/7 CCTV.",
                 PropertyType = PropertyType.Hostel,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Male,
@@ -830,8 +830,8 @@ public static class DatabaseSeeder
             var prop2 = new Property
             {
                 Owner = owner1,
-                Title = "Bashundhara Girls Academic Residence",
-                Description = "Secure female student residence beside NSU and IUB Gate 2. 24/7 security guard, biometric fingerprint access, daily professional room cleaning, and high-speed WiFi.",
+                Title = "Bashundhara Ladies Residence & Suites",
+                Description = "Secure women's residency in Bashundhara Block C for working women, executives, and students. 24/7 security guard, biometric access control, daily room cleaning, and high-speed WiFi.",
                 PropertyType = PropertyType.Hostel,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Female,
@@ -904,16 +904,16 @@ public static class DatabaseSeeder
             var owner1 = await context.Users.FirstAsync(u => u.Email == "karim@stayspace.com");
             var owner2 = await context.Users.FirstAsync(u => u.Email == "hasan@stayspace.com");
 
-            // Property 5: Savar / Ashulia (DIU Permanent Campus)
+            // Property 5: Savar / Ashulia
             var prop5 = new Property
             {
                 Owner = owner1,
-                Title = "Daffodil Smart City Executive Boys Residency",
-                Description = "Modern student accommodation just 3 minutes walking distance from Daffodil International University (DIU) Permanent Campus Gate. Includes high-speed Wi-Fi, 3-times fresh meal plan, and study lounge.",
+                Title = "Ashulia Savar Executive Residency",
+                Description = "Modern furnished shared and single rooms in Dattapara, Ashulia with easy access to Savar commercial hubs and educational zones. Includes high-speed Wi-Fi, meal plan options, and power backup.",
                 PropertyType = PropertyType.Hostel,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Male,
-                Address = "Daffodil Road, Dattapara, Ashulia",
+                Address = "Dattapara Main Road, Ashulia",
                 Area = "Ashulia / Savar",
                 City = "Savar",
                 BaseRent = 5500,
@@ -928,12 +928,12 @@ public static class DatabaseSeeder
             rDiu1.Seats.Add(new Seat { SeatLabel = "Bed C", SeatRent = 5500, Status = SeatStatus.Available });
             prop5.Rooms.Add(rDiu1);
 
-            // Property 6: Rajshahi University (RU)
+            // Property 6: Rajshahi (Binodpur / City Corridor)
             var prop6 = new Property
             {
                 Owner = owner2,
-                Title = "Rajshahi University Scholar Residency & Mess",
-                Description = "Located right at Binodpur Gate beside Rajshahi University (RU) Campus. Ideal for RU & RUET students. High-speed broadband, quiet academic environment, clean dining.",
+                Title = "Rajshahi Green Valley Residency & Mess",
+                Description = "Located on Binodpur Bazar Road with direct transit across Rajshahi city. Ideal for working professionals, trainees, and students seeking high-speed broadband and clean dining.",
                 PropertyType = PropertyType.Mess,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Male,
@@ -955,8 +955,8 @@ public static class DatabaseSeeder
             var prop7 = new Property
             {
                 Owner = owner1,
-                Title = "Chattogram Academic Heights Student Living",
-                Description = "Prime location beside GEC circle and 2 No Gate. Direct shuttle connectivity to Chittagong University (CU) and 5 minutes from Chittagong Medical College.",
+                Title = "Chattogram GEC Heights Shared & Single Living",
+                Description = "Prime location beside GEC circle and Nasirabad. Direct transit connectivity to Agrabad commercial hub, medical center, and major neighborhoods.",
                 PropertyType = PropertyType.Hostel,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Male,
@@ -974,12 +974,12 @@ public static class DatabaseSeeder
             rCtg1.Seats.Add(new Seat { SeatLabel = "Seat B", SeatRent = 5800, Status = SeatStatus.Available });
             prop7.Rooms.Add(rCtg1);
 
-            // Property 8: Sylhet (SUST Main Gate)
+            // Property 8: Sylhet (Akhalia)
             var prop8 = new Property
             {
                 Owner = owner2,
-                Title = "Sylhet Surma Valley Academic Hostel",
-                Description = "Situated right opposite Shahjalal University of Science & Technology (SUST) Main Gate in Akhalia. 24/7 generator backup, high-speed WiFi, attached bathroom.",
+                Title = "Sylhet Surma Valley Ladies Residency",
+                Description = "Peaceful furnished residence on Akhalia Ghat Road, Sylhet, ideal for working professionals and residents. 24/7 generator backup, high-speed WiFi, attached bathroom.",
                 PropertyType = PropertyType.Hostel,
                 RentalTarget = RentalTarget.PerSeat,
                 GenderTarget = GenderTarget.Female,
@@ -1031,10 +1031,10 @@ public static class DatabaseSeeder
                 BookingFee = 2000,
                 IsDepositPaid = true,
                 DepositPaidAt = DateTime.SpecifyKind(new DateTime(2025, 12, 28), DateTimeKind.Utc),
-                DepositTransactionId = "BKASH-SEED2026A",
+                DepositTransactionId = "PAY-SEED2026A",
                 MonthlyRent = 6500,
                 Status = BookingStatus.CheckedIn,
-                Notes = "Student ID: 0242310005341437 (DIU). Bed A allocated."
+                Notes = "NID verified applicant. Bed A allocated."
             };
             context.Bookings.Add(booking1);
             await context.SaveChangesAsync();
@@ -1087,7 +1087,7 @@ public static class DatabaseSeeder
                 Status = InvoiceStatus.Paid,
                 DueDate = DateTime.SpecifyKind(new DateTime(prevMonth.Year, prevMonth.Month, 10), DateTimeKind.Utc),
                 PaidAt = DateTime.SpecifyKind(new DateTime(prevMonth.Year, prevMonth.Month, 3), DateTimeKind.Utc),
-                PaymentMethod = PaymentMethod.bKash
+                PaymentMethod = PaymentMethod.DigitalPayment
             };
             context.Invoices.AddRange(invCurrent, invPast);
 
@@ -1140,7 +1140,7 @@ public static class DatabaseSeeder
                 BookingFee = 2000,
                 MonthlyRent = 6000,
                 Status = BookingStatus.Pending,
-                Notes = "DIU CSE student looking for immediate move-in from next semester."
+                Notes = "Software developer looking for immediate move-in from next month."
             };
             context.Bookings.Add(bookingPending);
 
@@ -1193,8 +1193,8 @@ public static class DatabaseSeeder
                 {
                     PropertyId = first.Id,
                     OwnerId = first.OwnerId,
-                    Title = $"{first.Title} — Semester Spotlight",
-                    Description = "Verified student accommodation with instant bed reservation, WiFi, generator backup, and transparent utility billing.",
+                    Title = $"{first.Title} — Featured Availability",
+                    Description = "Verified residence with instant reservation, WiFi, generator backup, and transparent utility billing.",
                     MonthlyRent = first.BaseRent,
                     GasBill = first.GasBill > 0 ? first.GasBill : 500,
                     WaterBill = first.WaterBill > 0 ? first.WaterBill : 300,
@@ -1234,8 +1234,8 @@ public static class DatabaseSeeder
                     PayerId = first.OwnerId,
                     PaymentType = "AdBoost",
                     Amount = 899,
-                    PaymentMethod = PaymentMethod.bKash,
-                    TransactionId = "BK-SEED-ADBST-001",
+                    PaymentMethod = PaymentMethod.DigitalPayment,
+                    TransactionId = "PAY-SEED-ADBST-001",
                     ReceiptNumber = "RCP-AD-SEED-001",
                     PaidAt = now.AddDays(-2)
                 });
@@ -1247,8 +1247,8 @@ public static class DatabaseSeeder
                     {
                         PropertyId = second.Id,
                         OwnerId = second.OwnerId,
-                        Title = $"{second.Title} — Open Admissions",
-                        Description = "Clean campus-adjacent seats ready for immediate check-in with digital rental agreement and bKash rent payments.",
+                        Title = $"{second.Title} — Immediate Move-In",
+                        Description = "Clean ready-to-move rooms and flats with digital rental agreement and digital rent payments.",
                         MonthlyRent = second.BaseRent,
                         GasBill = second.GasBill > 0 ? second.GasBill : 400,
                         WaterBill = second.WaterBill > 0 ? second.WaterBill : 250,
@@ -1271,12 +1271,12 @@ public static class DatabaseSeeder
                         PropertyId = third.Id,
                         OwnerId = third.OwnerId,
                         Title = $"{third.Title} — New Promotion",
-                        Description = "Newly upgraded furnished seats & rooms open for semester booking.",
+                        Description = "Newly upgraded furnished rooms & units open for monthly booking.",
                         MonthlyRent = third.BaseRent,
                         GasBill = 450,
                         WaterBill = 250,
                         SecurityDeposit = third.BaseRent,
-                        TermsAndConditions = "Digital NID and student ID required at move-in.",
+                        TermsAndConditions = "Digital NID verification required at move-in.",
                         DurationDays = 30,
                         PackageFee = 450,
                         StartDate = now,
@@ -1354,7 +1354,7 @@ public static class DatabaseSeeder
                     PermanentAddress = "House 12, Charpara, Mymensingh Sadar, Mymensingh",
                     EmergencyContactName = "Md. Abdur Rahman",
                     EmergencyContactPhone = "01711-998800",
-                    OccupationOrInstitution = "B.Sc. CSE, Daffodil International University",
+                    OccupationOrInstitution = "Software Engineer, Dhaka Tech Hub",
                     VerificationStatus = "Verified",
                     VerifiedAt = now
                 });
@@ -1389,7 +1389,7 @@ public static class DatabaseSeeder
                     PermanentAddress = "Road 4, Block B, Mirpur 10, Dhaka",
                     EmergencyContactName = "Kamrun Nahar",
                     EmergencyContactPhone = "01819-554433",
-                    OccupationOrInstitution = "BBA, Daffodil International University",
+                    OccupationOrInstitution = "Operations Analyst, Dhanmondi",
                     VerificationStatus = "Pending"
                 });
             }
@@ -1504,7 +1504,7 @@ public static class DatabaseSeeder
                     PropertyId = firstProp.Id,
                     ReviewerId = shahi.Id,
                     Rating = 5,
-                    Comment = "Clean rooms, reliable IPS backup during exams, and transparent monthly bKash billing.",
+                    Comment = "Clean rooms, reliable IPS backup, and transparent monthly digital billing.",
                     IsVerifiedTenant = true
                 });
                 context.Notifications.Add(new Notification
@@ -1528,7 +1528,7 @@ public static class DatabaseSeeder
                 context.SavedSearches.Add(new SavedSearch
                 {
                     UserId = seeker.Id,
-                    Label = "Dhanmondi Student Hostels <= 8,000 BDT",
+                    Label = "Dhanmondi Verified Homes <= 8,000 BDT",
                     City = "Dhaka",
                     Area = "Dhanmondi",
                     MaxRent = 8000,

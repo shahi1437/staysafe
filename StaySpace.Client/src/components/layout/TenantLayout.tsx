@@ -21,6 +21,7 @@ import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
 import { PreferencesBar } from '../ui/PreferencesBar';
+import { BrandLogo } from '../ui/BrandLogo';
 import { cn } from '../../lib/cn';
 
 export const TenantLayout: React.FC = () => {
@@ -60,8 +61,8 @@ export const TenantLayout: React.FC = () => {
     return <Navigate to="/login?redirect=/portal/tenant" replace />;
   }
 
-  if (user.role === 'Owner' || user.role === 'Police') {
-    const dest = user.role === 'Owner' ? '/portal/owner' : '/portal/police';
+  if (user.role === 'Owner') {
+    const dest = '/portal/owner';
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
         <div className="max-w-md w-full rounded-2xl bg-white border border-rose-200 p-8 text-center shadow-sm space-y-4">
@@ -132,12 +133,7 @@ export const TenantLayout: React.FC = () => {
         )}
       >
         <div className="flex items-center justify-between gap-2 px-5 py-5 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600">
-              <Building2 className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-lg font-bold text-slate-800">Stay<span className="text-teal-600">Space</span></span>
-          </div>
+          <BrandLogo size="sm" subtitle={lang === 'bn' ? 'ভাড়াটিয়া পোর্টাল' : 'Resident Portal'} />
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}

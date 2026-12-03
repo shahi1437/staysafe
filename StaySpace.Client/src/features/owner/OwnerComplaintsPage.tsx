@@ -75,7 +75,7 @@ export const OwnerComplaintsPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Maintenance Tickets</h1>
         <p className="text-slate-500 mt-1">
-          Review, assign, and resolve student maintenance complaints across your properties live from Supabase.
+          Review, assign, and resolve tenant maintenance complaints across your properties live from Supabase.
         </p>
       </div>
 
@@ -141,8 +141,8 @@ export const OwnerComplaintsPage: React.FC = () => {
                       </Button>
                     )}
                     {t.status === 'Resolved' && (
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100">
-                        ✓ Resolved
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Resolved
                       </span>
                     )}
                   </div>

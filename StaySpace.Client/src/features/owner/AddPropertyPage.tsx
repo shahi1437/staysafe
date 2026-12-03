@@ -8,6 +8,7 @@ import {
   CheckCircle,
   ArrowRight,
   ArrowLeft,
+  Lightbulb,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -48,8 +49,8 @@ const AMENITY_OPTIONS = [
   'Attached Bath',
   'Balcony',
   'CCTV',
-  'Campus Bus Stoppage',
-  'Walking Distance to Campus',
+  'Main Road / Metro Access',
+  'Near Market & Transit',
   'Lift',
   'Refrigerator Access',
   'Daily Cleaning',
@@ -108,7 +109,7 @@ export const AddPropertyPage: React.FC = () => {
       const landmarkNote = data.nearbyLandmark ? ` Near: ${data.nearbyLandmark}.` : '';
       const payload = {
         title: data.title,
-        description: data.description || `${data.title} located in ${data.area}, ${data.city} (${data.division} Division).${landmarkNote} Verified student accommodation with premium facilities.`,
+        description: data.description || `${data.title} located in ${data.area}, ${data.city} (${data.division} Division).${landmarkNote} Verified residential property with modern facilities.`,
         propertyType: data.propertyType,
         genderTarget: data.genderTarget,
         rentalTarget: data.rentalTarget,
@@ -232,7 +233,7 @@ export const AddPropertyPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
                   label="Area / Neighborhood"
-                  placeholder="e.g. Binodpur, Ashulia, GEC, Dhanmondi"
+                  placeholder="e.g. Dhanmondi, Uttara, GEC, Mirpur"
                   {...register('area', { required: 'Area is required' })}
                 />
                 <Input
@@ -244,13 +245,13 @@ export const AddPropertyPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
-                  label="Nearby University / Landmark (Optional)"
-                  placeholder="e.g. 3 mins from DIU Smart City / RU Gate"
+                  label="Nearby Landmark / Transit (Optional)"
+                  placeholder="e.g. 3 mins from Metro Station / Main Road"
                   {...register('nearbyLandmark')}
                 />
                 <Input
                   label="Full Physical Address"
-                  placeholder="e.g. House 14, Road 8/A, Block C / Beside University Bus Stoppage"
+                  placeholder="e.g. House 14, Road 8/A, Block C, Sector 7"
                   {...register('address', { required: 'Address is required' })}
                 />
               </div>
@@ -331,7 +332,10 @@ export const AddPropertyPage: React.FC = () => {
               </div>
 
               <div className="rounded-xl border border-teal-100 bg-teal-50/70 p-4 text-xs text-teal-800 space-y-1">
-                <p className="font-semibold">💡 Granular Bed Configuration Notice</p>
+                <p className="font-semibold flex items-center gap-1.5">
+                  <Lightbulb className="h-4 w-4 text-teal-600 shrink-0" />
+                  Granular Bed Configuration Notice
+                </p>
                 <p>
                   StaySpace automatically scaffolds individual Seat records (Bed A, Bed B, Bed C) for
                   each room. You can visually inspect and toggle individual vacancy in the Unit Matrix.
@@ -343,7 +347,7 @@ export const AddPropertyPage: React.FC = () => {
                 <textarea
                   rows={3}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-                  placeholder="Describe your property, nearby universities (e.g. DIU, DU, NSU), transport options, meal policies, and house rules..."
+                  placeholder="Describe your apartment, room, or hostel, nearby landmarks (metro, offices, markets, campuses), transport access, and house rules..."
                   {...register('description')}
                 />
               </div>

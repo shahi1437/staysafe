@@ -6,7 +6,7 @@ public class InitiatePaymentDto
 {
     public string Purpose { get; set; } = "RentInvoice"; // RentInvoice | BookingDeposit
     public Guid ReferenceId { get; set; }
-    public PaymentMethod Method { get; set; } = PaymentMethod.bKash;
+    public PaymentMethod Method { get; set; } = PaymentMethod.DigitalPayment;
 }
 
 public class PaymentSessionResponseDto

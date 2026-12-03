@@ -1,39 +1,36 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Home,
   Search,
-  Building2,
+  LogIn,
   LogOut,
   User,
+  UserPlus,
   ChevronDown,
   Menu,
   X,
-  Sun,
-  Moon,
-  Sparkles,
-  Layers,
   Coins,
-  Globe,
   Heart,
   Bell,
 } from 'lucide-react';
+import { BrandLogo } from '../ui/BrandLogo';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
-import { useThemeStore } from '../../store/themeStore';
+import { PreferencesBar } from '../ui/PreferencesBar';
+import { cn } from '../../lib/cn';
 
 export const Navbar: React.FC = () => {
   const { isAuthenticated, user, clearAuth } = useAuthStore();
-  const { lang, toggleLang, t } = useI18nStore();
-  const { theme, setTheme } = useThemeStore();
+  const { lang, t } = useI18nStore();
   const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const [dropOpen, setDropOpen] = React.useState(false);
-  const [themeDrop, setThemeDrop] = React.useState(false);
-  const [unreadCount, setUnreadCount] = React.useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [dropOpen, setDropOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isAuthenticated) {
       setUnreadCount(0);
       return;
@@ -47,175 +44,145 @@ export const Navbar: React.FC = () => {
       .catch(() => {});
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDropOpen(false);
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
+
   const handleLogout = () => {
+    setDropOpen(false);
+    setMenuOpen(false);
     clearAuth();
     navigate('/');
   };
 
   const portalHref =
-    user?.role === 'Police'
-      ? '/portal/police'
-      : user?.role === 'Owner'
+    user?.role === 'Owner'
       ? '/portal/owner'
       : user?.role === 'Seeker'
       ? '/portal/tenant/bookings'
       : '/portal/tenant';
 
+  const navLinks = [
+    { to: '/', label: t('nav.home', 'হোম'), icon: Home, end: true },
+    { to: '/search', label: t('nav.search', 'বাসা খুঁজুন'), icon: Search, end: false },
+    { to: '/pricing', label: t('nav.pricing', 'ফি ও প্যাকেজ'), icon: Coins, end: false },
+  ];
+
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-100 shadow-xs transition-colors">
+    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs transition-colors">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600 shadow-xs">
-              <Building2 className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-xl font-bold text-slate-800 tracking-tight">
-              Stay<span className="text-teal-600">Space</span>
-            </span>
+        <div className="flex md:grid md:grid-cols-[1fr_auto_1fr] h-16 items-center justify-between gap-4">
+          {/* Brand Logo */}
+          <Link to="/" className="group shrink-0 md:justify-self-start">
+            <BrandLogo subtitle={lang === 'bn' ? 'বাংলাদেশ আবাসন' : 'Verified Living'} />
           </Link>
 
-          {/* Desktop Nav Links */}
-          <nav className="hidden lg:flex items-center gap-1">
-            <Link
-              to="/"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-teal-600 hover:bg-teal-50 transition-colors"
-            >
-              <Home className="h-4 w-4" /> {t('nav.home', 'হোম')}
-            </Link>
-            <Link
-              to="/search"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-teal-600 hover:bg-teal-50 transition-colors"
-            >
-              <Search className="h-4 w-4" /> {t('nav.search', 'বাসা খুঁজুন')}
-            </Link>
-            <Link
-              to="/command-center"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 transition-colors"
-            >
-              <Layers className="h-4 w-4" /> {t('nav.commandCenter', 'কমান্ড সেন্টার')}
-            </Link>
-            <Link
-              to="/pricing"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-teal-600 hover:bg-teal-50 transition-colors"
-            >
-              <Coins className="h-4 w-4" /> {t('nav.pricing', 'SaaS প্যাকেজ')}
-            </Link>
+          {/* Center Segmented Nav Pill (Fixed center column + fixed min-widths prevent Bangla/EN jumping) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex md:justify-self-center items-center gap-1 rounded-full border border-slate-200/80 bg-slate-100/80 p-1"
+          >
+            {navLinks.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center justify-center gap-1.5 rounded-full min-w-[92px] lg:min-w-[106px] px-3 py-1.5 text-[13px] leading-5 font-semibold transition-all whitespace-nowrap',
+                    isActive
+                      ? 'bg-white text-teal-700 shadow-xs font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                  )
+                }
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{label}</span>
+              </NavLink>
+            ))}
           </nav>
 
-          {/* Controls: Language Toggle + Theme Selector + Auth */}
-          <div className="hidden md:flex items-center gap-2.5">
-            {/* Language Switcher */}
-            <button
-              onClick={toggleLang}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 transition-all"
-              title="Toggle language (বাংলা / English)"
-            >
-              <Globe className="h-3.5 w-3.5 text-teal-600" />
-              <span>{lang === 'bn' ? '🇧🇩 বাংলা' : '🇬🇧 EN'}</span>
-            </button>
+          {/* Desktop Right Controls & Auth */}
+          <div className="hidden md:flex md:justify-self-end items-center gap-2.5 shrink-0">
+            <PreferencesBar compact />
 
-            {/* Theme Selector Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setThemeDrop((p) => !p)}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-200 p-2 text-xs text-slate-700 hover:border-teal-300 hover:bg-teal-50 transition-all"
-                title="Change theme"
-              >
-                {theme === 'light' && <Sun className="h-4 w-4 text-amber-500" />}
-                {theme === 'dark' && <Moon className="h-4 w-4 text-indigo-400" />}
-                {theme === 'custom' && <Sparkles className="h-4 w-4 text-teal-400" />}
-              </button>
+            <div className="h-5 w-px bg-slate-200" aria-hidden="true" />
 
-              {themeDrop && (
-                <div className="absolute right-0 mt-2 w-36 rounded-xl border border-slate-100 bg-white py-1.5 shadow-xl z-50">
-                  <button
-                    onClick={() => {
-                      setTheme('light');
-                      setThemeDrop(false);
-                    }}
-                    className={`flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold ${
-                      theme === 'light' ? 'text-teal-600 bg-teal-50' : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Sun className="h-3.5 w-3.5 text-amber-500" /> Light (সাদা)
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setTheme('dark');
-                      setThemeDrop(false);
-                    }}
-                    className={`flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold ${
-                      theme === 'dark' ? 'text-teal-600 bg-teal-50' : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Moon className="h-3.5 w-3.5 text-indigo-400" /> Dark (কালো)
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      setTheme('custom');
-                      setThemeDrop(false);
-                    }}
-                    className={`flex items-center gap-2 w-full px-3 py-2 text-xs font-semibold ${
-                      theme === 'custom' ? 'text-teal-600 bg-teal-50' : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-teal-500" /> Custom Teal
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Auth area */}
             {isAuthenticated && user ? (
               <div className="flex items-center gap-2">
                 {(user.role === 'Seeker' || user.role === 'Tenant') && (
                   <Link
                     to="/favorites"
                     title={lang === 'bn' ? 'পছন্দের তালিকা' : 'Favorites'}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:border-rose-300 hover:text-rose-500 transition-colors"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                   >
                     <Heart className="h-4 w-4" />
                   </Link>
                 )}
+
                 <Link
                   to="/notifications"
                   title={lang === 'bn' ? 'নোটিফিকেশন' : 'Notifications'}
-                  className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-600 transition-colors"
+                  className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 transition-colors"
                 >
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
                 </Link>
-                <div className="relative">
+
+                <div className="relative" ref={dropdownRef}>
                   <button
+                    type="button"
                     onClick={() => setDropOpen((p) => !p)}
-                    className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-700 hover:border-teal-300 hover:bg-teal-50 transition-all"
+                    className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white pl-1.5 pr-3 py-1 text-xs text-slate-700 hover:border-teal-400 hover:bg-teal-50 transition-all cursor-pointer"
                   >
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-100 text-teal-700 font-bold text-xs">
-                      {user.fullName[0]}
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white font-bold text-xs">
+                      {user.fullName?.[0] ?? 'U'}
                     </div>
-                    <span className="max-w-28 truncate font-medium">{user.fullName}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="max-w-28 truncate font-semibold">{user.fullName}</span>
+                    <ChevronDown
+                      className={cn(
+                        'h-3.5 w-3.5 text-slate-400 transition-transform',
+                        dropOpen && 'rotate-180',
+                      )}
+                    />
                   </button>
 
                   {dropOpen && (
-                    <div className="absolute right-0 mt-2 w-52 rounded-xl border border-slate-100 bg-white py-1.5 shadow-xl z-50">
+                    <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-slate-200/80 bg-white py-2 shadow-xl z-50">
+                      <div className="px-4 py-2 border-b border-slate-100 mb-1">
+                        <p className="text-xs font-bold text-slate-800 truncate">{user.fullName}</p>
+                        <p className="text-[11px] text-teal-600 font-semibold">{user.role}</p>
+                      </div>
                       <Link
                         to={portalHref}
-                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700"
+                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-colors"
                         onClick={() => setDropOpen(false)}
                       >
                         <User className="h-3.5 w-3.5" /> {t('nav.myPortal', 'আমার পোর্টাল')}
                       </Link>
                       <Link
                         to="/profile"
-                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700"
+                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-colors"
                         onClick={() => setDropOpen(false)}
                       >
                         <User className="h-3.5 w-3.5" /> {lang === 'bn' ? 'অ্যাকাউন্ট প্রোফাইল' : 'Account Profile'}
@@ -223,22 +190,17 @@ export const Navbar: React.FC = () => {
                       {(user.role === 'Seeker' || user.role === 'Tenant') && (
                         <Link
                           to="/favorites"
-                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600"
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                           onClick={() => setDropOpen(false)}
                         >
                           <Heart className="h-3.5 w-3.5" /> {lang === 'bn' ? 'পছন্দ ও অ্যালার্ট' : 'Favorites & Alerts'}
                         </Link>
                       )}
-                      <Link
-                        to="/command-center"
-                        className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
-                        onClick={() => setDropOpen(false)}
-                      >
-                        <Layers className="h-3.5 w-3.5" /> {t('nav.commandCenter', 'কমান্ড সেন্টার')}
-                      </Link>
+                      <div className="my-1 border-t border-slate-100" />
                       <button
+                        type="button"
                         onClick={handleLogout}
-                        className="flex w-full items-center gap-2 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                        className="flex w-full items-center gap-2 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors"
                       >
                         <LogOut className="h-3.5 w-3.5" /> {t('nav.signOut', 'লগআউট')}
                       </button>
@@ -247,34 +209,33 @@ export const Navbar: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <>
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-100/80 p-1 shadow-2xs">
                 <Link
                   to="/login"
-                  className="px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:text-teal-600 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 min-w-[84px] rounded-lg border border-slate-200/80 bg-white px-3 py-1.5 text-xs leading-5 font-bold text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-all whitespace-nowrap"
                 >
-                  {t('nav.signIn', 'লগইন')}
+                  <LogIn className="h-3.5 w-3.5 shrink-0 text-teal-600" />
+                  <span>{t('nav.signIn', 'লগইন')}</span>
                 </Link>
                 <Link
                   to="/login?tab=register"
-                  className="px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors shadow-xs"
+                  className="inline-flex items-center justify-center gap-1.5 min-w-[92px] rounded-lg bg-teal-600 hover:bg-teal-700 px-3.5 py-1.5 text-xs leading-5 font-bold text-white shadow-xs transition-all whitespace-nowrap"
                 >
-                  {t('nav.register', 'রেজিস্টার')}
+                  <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t('nav.register', 'নিবন্ধন')}</span>
                 </Link>
-              </>
+              </div>
             )}
           </div>
 
-          {/* Mobile hamburger */}
+          {/* Mobile Controls */}
           <div className="flex md:hidden items-center gap-2">
+            <PreferencesBar compact />
             <button
-              onClick={toggleLang}
-              className="px-2 py-1 text-xs font-bold border rounded-lg"
-            >
-              {lang === 'bn' ? 'বাংলা' : 'EN'}
-            </button>
-            <button
-              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              type="button"
               onClick={() => setMenuOpen((p) => !p)}
+              className="rounded-full border border-slate-200/80 p-2 text-slate-600 hover:bg-slate-100 transition-colors"
+              aria-label="Toggle navigation menu"
             >
               {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -282,57 +243,52 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile menu */}
+      {/* Mobile Drawer */}
       {menuOpen && (
-        <div className="md:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-2">
-          <Link to="/" className="block py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
-            {t('nav.home', 'হোম')}
-          </Link>
-          <Link to="/search" className="block py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
-            {t('nav.search', 'বাসা খুঁজুন')}
-          </Link>
-          <Link to="/command-center" className="block py-2 text-sm text-indigo-600 font-semibold" onClick={() => setMenuOpen(false)}>
-            {t('nav.commandCenter', 'কমান্ড সেন্টার')}
-          </Link>
-          <Link to="/pricing" className="block py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
-            {t('nav.pricing', 'SaaS প্যাকেজ')}
-          </Link>
+        <div className="md:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-2 shadow-lg">
+          {navLinks.map(({ to, label, icon: Icon, end }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={() => setMenuOpen(false)}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors',
+                  isActive
+                    ? 'bg-teal-50 text-teal-700'
+                    : 'text-slate-700 hover:bg-slate-100',
+                )
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{label}</span>
+            </NavLink>
+          ))}
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <span className="text-xs text-slate-500">Theme:</span>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => setTheme('light')}
-                className={`p-1.5 rounded-lg border text-xs ${theme === 'light' ? 'bg-amber-100 border-amber-300' : ''}`}
-              >
-                <Sun className="h-3.5 w-3.5 text-amber-600" />
-              </button>
-              <button
-                onClick={() => setTheme('dark')}
-                className={`p-1.5 rounded-lg border text-xs ${theme === 'dark' ? 'bg-indigo-100 border-indigo-300' : ''}`}
-              >
-                <Moon className="h-3.5 w-3.5 text-indigo-600" />
-              </button>
-              <button
-                onClick={() => setTheme('custom')}
-                className={`p-1.5 rounded-lg border text-xs ${theme === 'custom' ? 'bg-teal-100 border-teal-300' : ''}`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-              </button>
-            </div>
-          </div>
-
-          {isAuthenticated ? (
+          {isAuthenticated && user ? (
             <div className="pt-2 border-t border-slate-100 space-y-1">
-              <Link to={portalHref} className="block py-2 text-sm font-semibold text-teal-700" onClick={() => setMenuOpen(false)}>
+              <Link
+                to={portalHref}
+                className="block rounded-xl px-3 py-2 text-sm font-bold text-teal-700 hover:bg-teal-50"
+                onClick={() => setMenuOpen(false)}
+              >
                 {t('nav.myPortal', 'আমার পোর্টাল')}
               </Link>
-              {(user?.role === 'Seeker' || user?.role === 'Tenant') && (
-                <Link to="/favorites" className="block py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
+              {(user.role === 'Seeker' || user.role === 'Tenant') && (
+                <Link
+                  to="/favorites"
+                  className="block rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                  onClick={() => setMenuOpen(false)}
+                >
                   {lang === 'bn' ? 'পছন্দের তালিকা' : 'Favorites'}
                 </Link>
               )}
-              <Link to="/notifications" className="flex items-center justify-between py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
+              <Link
+                to="/notifications"
+                className="flex items-center justify-between rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                onClick={() => setMenuOpen(false)}
+              >
                 <span>{lang === 'bn' ? 'নোটিফিকেশন' : 'Notifications'}</span>
                 {unreadCount > 0 && (
                   <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -340,26 +296,38 @@ export const Navbar: React.FC = () => {
                   </span>
                 )}
               </Link>
-              <Link to="/profile" className="block py-2 text-sm text-slate-700" onClick={() => setMenuOpen(false)}>
+              <Link
+                to="/profile"
+                className="block rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                onClick={() => setMenuOpen(false)}
+              >
                 {lang === 'bn' ? 'একাউন্ট প্রোফাইল' : 'Account Profile'}
               </Link>
               <button
-                onClick={() => {
-                  setMenuOpen(false);
-                  handleLogout();
-                }}
-                className="block w-full text-left py-2 text-sm text-rose-600"
+                type="button"
+                onClick={handleLogout}
+                className="block w-full text-left rounded-xl px-3 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50"
               >
                 {t('nav.signOut', 'লগআউট')}
               </button>
             </div>
           ) : (
-            <div className="pt-2 border-t border-slate-100 flex gap-2">
-              <Link to="/login" className="flex-1 text-center py-2 text-xs font-bold border rounded-xl" onClick={() => setMenuOpen(false)}>
-                {t('nav.signIn', 'লগইন')}
+            <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2">
+              <Link
+                to="/login"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold border border-slate-200/80 rounded-xl bg-white text-slate-700 hover:bg-slate-100 transition-colors"
+                onClick={() => setMenuOpen(false)}
+              >
+                <LogIn className="h-3.5 w-3.5 text-teal-600" />
+                <span>{t('nav.signIn', 'লগইন')}</span>
               </Link>
-              <Link to="/login?tab=register" className="flex-1 text-center py-2 text-xs font-bold text-white bg-teal-600 rounded-xl" onClick={() => setMenuOpen(false)}>
-                {t('nav.register', 'রেজিস্টার')}
+              <Link
+                to="/login?tab=register"
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-xs transition-colors"
+                onClick={() => setMenuOpen(false)}
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>{t('nav.register', 'নিবন্ধন')}</span>
               </Link>
             </div>
           )}

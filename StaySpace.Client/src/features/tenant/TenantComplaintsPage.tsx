@@ -207,7 +207,9 @@ export const TenantComplaintsPage: React.FC = () => {
                         <h3 className="font-semibold text-slate-800 mt-1">{c.title}</h3>
                         <p className="text-sm text-slate-500 mt-1">{c.description}</p>
                         {c.resolvedAt && (
-                          <p className="text-xs text-emerald-600 mt-2 font-medium">✓ Resolved on {c.resolvedAt}</p>
+                          <p className="text-xs text-emerald-600 mt-2 font-medium flex items-center gap-1">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Resolved on {c.resolvedAt}
+                          </p>
                         )}
                       </div>
                     </div>

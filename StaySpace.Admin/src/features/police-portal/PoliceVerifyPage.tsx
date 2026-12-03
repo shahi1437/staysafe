@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   ShieldCheck,
   Search,
-  History,
   AlertTriangle,
   Phone,
   MapPin,
@@ -11,173 +11,177 @@ import {
   FileBadge2,
   Loader2,
   Clock,
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { Select } from '../../components/ui/Select';
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import { Card, CardBody, CardHeader } from '../../components/ui/Card'
+import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
+import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
 
 interface PoliceProfile {
-  id: string;
-  fullName: string;
-  email: string;
-  phone: string;
-  badgeNumber: string;
-  rank: string;
-  thanaName: string;
-  district: string;
-  verificationStatus: string;
-  queryCount: number;
+  id: string
+  fullName: string
+  email: string
+  phone: string
+  badgeNumber: string
+  rank: string
+  thanaName: string
+  district: string
+  verificationStatus: string
+  queryCount: number
 }
 
 interface PoliceMatch {
-  sourceType: string;
-  tenantFullName: string;
-  tenantPhone: string;
-  tenantEmail?: string;
-  nidNumber: string;
-  permanentAddress: string;
-  emergencyContactPhone?: string;
-  verificationStatus: string;
-  documents: { id: string; documentType: string; fileUrl: string; verificationStatus: string }[];
-  propertyTitle?: string;
-  houseHoldingNumber?: string;
-  propertyAddress?: string;
-  roomNumber?: string;
-  seatLabel?: string;
-  tenancyStatus: string;
-  moveInDate?: string;
-  moveOutDate?: string;
-  landlordName?: string;
-  landlordPhone?: string;
-  landlordEmail?: string;
-  landlordNid?: string;
+  sourceType: string
+  tenantFullName: string
+  tenantPhone: string
+  tenantEmail?: string
+  nidNumber: string
+  permanentAddress: string
+  emergencyContactPhone?: string
+  verificationStatus: string
+  documents: { id: string; documentType: string; fileUrl: string; verificationStatus: string }[]
+  propertyTitle?: string
+  houseHoldingNumber?: string
+  propertyAddress?: string
+  roomNumber?: string
+  seatLabel?: string
+  tenancyStatus: string
+  moveInDate?: string
+  moveOutDate?: string
+  landlordName?: string
+  landlordPhone?: string
+  landlordEmail?: string
+  landlordNid?: string
 }
 
 interface PoliceAccessLog {
-  id: string;
-  queryType: string;
-  searchQuery: string;
-  caseReferenceNumber: string;
-  reason: string;
-  matchedCount: number;
-  accessedAt: string;
+  id: string
+  queryType: string
+  searchQuery: string
+  caseReferenceNumber: string
+  reason: string
+  matchedCount: number
+  accessedAt: string
 }
 
-export const PolicePortalPage: React.FC = () => {
-  const [tab, setTab] = React.useState<'search' | 'logs' | 'badge'>('search');
-  const [loading, setLoading] = React.useState(true);
-  const [searching, setSearching] = React.useState(false);
+export default function PoliceVerifyPage() {
+  const { pathname } = useLocation()
+  const activeView = pathname.endsWith('/logs') ? 'logs' : pathname.endsWith('/badge') ? 'badge' : 'search'
 
-  const [profile, setProfile] = React.useState<PoliceProfile | null>(null);
-  const [logs, setLogs] = React.useState<PoliceAccessLog[]>([]);
-  const [results, setResults] = React.useState<{
-    caseReferenceNumber: string;
-    loggedAt: string;
-    totalMatches: number;
-    matches: PoliceMatch[];
-  } | null>(null);
+  const [loading, setLoading] = useState(true)
+  const [searching, setSearching] = useState(false)
+  const [savingBadge, setSavingBadge] = useState(false)
 
-  const [queryForm, setQueryForm] = React.useState({
+  const [profile, setProfile] = useState<PoliceProfile | null>(null)
+  const [logs, setLogs] = useState<PoliceAccessLog[]>([])
+  const [results, setResults] = useState<{
+    caseReferenceNumber: string
+    loggedAt: string
+    totalMatches: number
+    matches: PoliceMatch[]
+  } | null>(null)
+
+  const [queryForm, setQueryForm] = useState({
     queryType: 'All',
     searchQuery: '',
-    caseReferenceNumber: `GD-${new Date().getFullYear()}-4419`,
-    reason: 'Routine tenant NID & Thana verification audit',
-  });
+    caseReferenceNumber: '',
+    reason: '',
+  })
 
-  const [badgeForm, setBadgeForm] = React.useState({
+  const [badgeForm, setBadgeForm] = useState({
     badgeNumber: '',
     rank: '',
     thanaName: '',
-    district: 'Dhaka',
-  });
-  const [savingBadge, setSavingBadge] = React.useState(false);
+    district: '',
+  })
 
-  const loadInitial = React.useCallback(async () => {
+  const loadInitial = useCallback(async () => {
     try {
-      setLoading(true);
+      setLoading(true)
       const [profRes, logRes] = await Promise.all([
         apiClient.get('/police/profile'),
         apiClient.get('/police/logs'),
-      ]);
-      const p: PoliceProfile = profRes.data?.data ?? profRes.data;
-      setProfile(p);
+      ])
+      const p: PoliceProfile = profRes.data?.data ?? profRes.data
+      setProfile(p)
       if (p) {
         setBadgeForm({
           badgeNumber: p.badgeNumber || '',
           rank: p.rank || '',
           thanaName: p.thanaName || '',
           district: p.district || 'Dhaka',
-        });
+        })
       }
-      setLogs(logRes.data?.data ?? logRes.data ?? []);
+      setLogs(logRes.data?.data ?? logRes.data ?? [])
     } catch {
-      toast.error('Failed to load Police Officer console.');
+      toast.error('Failed to load verification console.')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  }, []);
+  }, [])
 
-  React.useEffect(() => {
-    loadInitial();
-  }, [loadInitial]);
+  useEffect(() => {
+    loadInitial()
+  }, [loadInitial])
 
   const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     if (!queryForm.searchQuery.trim() || queryForm.searchQuery.trim().length < 2) {
-      toast.error('Enter an NID number, phone number, or property/holding name.');
-      return;
+      toast.error('Enter an NID number, phone number, or property/holding name.')
+      return
+    }
+    if (!queryForm.caseReferenceNumber.trim()) {
+      toast.error('Enter a Case or GD Reference Number.')
+      return
     }
     if (!queryForm.reason.trim() || queryForm.reason.trim().length < 5) {
-      toast.error('Enter a valid verification reason (at least 5 characters) for audit logging.');
-      return;
+      toast.error('Enter a valid verification reason (at least 5 characters) for audit logging.')
+      return
     }
 
     try {
-      setSearching(true);
-      const res = await apiClient.post('/police/search', queryForm);
-      const payload = res.data?.data ?? res.data;
-      setResults(payload);
-      toast.success(`Query logged (${payload.totalMatches} match${payload.totalMatches === 1 ? '' : 'es'} found).`);
-      const logRes = await apiClient.get('/police/logs');
-      setLogs(logRes.data?.data ?? logRes.data ?? []);
+      setSearching(true)
+      const res = await apiClient.post('/police/search', queryForm)
+      const payload = res.data?.data ?? res.data
+      setResults(payload)
+      toast.success(`Query logged (${payload.totalMatches} match${payload.totalMatches === 1 ? '' : 'es'} found).`)
+      const logRes = await apiClient.get('/police/logs')
+      setLogs(logRes.data?.data ?? logRes.data ?? [])
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Verification search failed.');
+      toast.error(err?.response?.data?.message || 'Verification search failed.')
     } finally {
-      setSearching(false);
+      setSearching(false)
     }
-  };
+  }
 
   const handleSaveBadge = async (e: React.FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     try {
-      setSavingBadge(true);
-      await apiClient.put('/police/profile', badgeForm);
-      toast.success('Badge credentials updated.');
-      await loadInitial();
+      setSavingBadge(true)
+      await apiClient.put('/police/profile', badgeForm)
+      toast.success('Officer badge profile updated.')
+      await loadInitial()
     } catch {
-      toast.error('Failed to update officer badge profile.');
+      toast.error('Failed to update officer badge profile.')
     } finally {
-      setSavingBadge(false);
+      setSavingBadge(false)
     }
-  };
+  }
 
   if (loading) {
     return (
       <div className="flex justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
       </div>
-    );
+    )
   }
 
-  const isVerified = profile?.verificationStatus === 'Verified';
+  const isVerified = profile?.verificationStatus === 'Verified'
 
   return (
     <div className="space-y-6">
-      {/* Officer Header Card */}
       <div className="rounded-2xl bg-slate-900 text-white p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-md">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -192,14 +196,9 @@ export const PolicePortalPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-xs">
-          <div className="rounded-xl bg-slate-800 px-4 py-2.5 text-center border border-slate-700">
-            <span className="text-slate-400 block">Audit Queries</span>
-            <strong className="text-lg text-indigo-400">{logs.length}</strong>
-          </div>
-          <div className="text-slate-400 max-w-xs">
-            All seeded NIDs are synthetic evaluation data. Every lookup generates an immutable PoliceAccessLog entry.
-          </div>
+        <div className="rounded-xl bg-slate-800 px-4 py-2.5 text-center border border-slate-700 shrink-0">
+          <span className="text-xs text-slate-400 block">Audit Queries</span>
+          <strong className="text-lg text-indigo-400">{logs.length}</strong>
         </div>
       </div>
 
@@ -207,64 +206,43 @@ export const PolicePortalPage: React.FC = () => {
         <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">Admin Verification Required</p>
+            <p className="font-bold">Super Admin Approval Pending</p>
             <p className="text-xs mt-1">
-              Your Police Officer badge must be verified by a Super Admin inside <code>/admin/police</code> before queries are permitted.
+              Your badge credentials must be verified by a Super Administrator before lookup queries are enabled.
             </p>
           </div>
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { id: 'search' as const, label: 'Tenant & Landlord Lookup', icon: Search },
-          { id: 'logs' as const, label: `My Audit Trail (${logs.length})`, icon: History },
-          { id: 'badge' as const, label: 'Officer Badge Profile', icon: ShieldCheck },
-        ].map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setTab(item.id)}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
-              tab === item.id
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-indigo-300'
-            }`}
-          >
-            <item.icon className="h-4 w-4" />
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'search' && (
+      {activeView === 'search' && (
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <h2 className="text-base font-bold text-slate-800">Logged Verification Query</h2>
+              <h2 className="text-base font-bold text-slate-800">Tenant, NID &amp; Residence Verification</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Quick test samples: <code>19992691234001122</code> (Shahi), <code>Arifuzzaman</code> (Former tenant),{' '}
-                <code>Dhanmondi</code> (Property/Holding)
+                Every query records an immutable verification audit entry for administrative oversight.
               </p>
             </CardHeader>
             <CardBody>
               <form onSubmit={handleSearch} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <Select
-                    label="Query Scope"
-                    value={queryForm.queryType}
-                    options={[
-                      { value: 'All', label: 'All (NID / Phone / House)' },
-                      { value: 'NID', label: 'National ID (NID)' },
-                      { value: 'Phone', label: 'Mobile Phone' },
-                      { value: 'Property', label: 'Property / Holding / Area' },
-                    ]}
-                    onChange={(e) => setQueryForm({ ...queryForm, queryType: e.target.value })}
-                  />
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">Query Scope</label>
+                    <select
+                      value={queryForm.queryType}
+                      onChange={(e) => setQueryForm({ ...queryForm, queryType: e.target.value })}
+                      className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    >
+                      <option value="All">All (NID / Phone / Property)</option>
+                      <option value="NID">National ID (NID)</option>
+                      <option value="Phone">Mobile Phone</option>
+                      <option value="Property">Property / Holding / Area</option>
+                    </select>
+                  </div>
                   <div className="sm:col-span-2">
                     <Input
-                      label="Search Value (NID, Phone, Name, or Holding No.)"
-                      placeholder="e.g. 19992691234001122 or 01933 or Dhanmondi"
+                      label="NID, Phone, Name, or Holding No."
+                      placeholder="Enter citizen NID, phone, or holding info"
                       value={queryForm.searchQuery}
                       onChange={(e) => setQueryForm({ ...queryForm, searchQuery: e.target.value })}
                       required
@@ -280,30 +258,17 @@ export const PolicePortalPage: React.FC = () => {
                 </div>
 
                 <Input
-                  label="Mandatory Investigation / Verification Reason (Logged for Admin Audit)"
-                  placeholder="State legal purpose / verification scope..."
+                  label="Verification Reason / Official Purpose"
+                  placeholder="Specify verification purpose or GD reference details"
                   value={queryForm.reason}
                   onChange={(e) => setQueryForm({ ...queryForm, reason: e.target.value })}
                   required
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    <span className="text-slate-400 self-center">Quick Sample:</span>
-                    {['19992691234001122', 'Arifuzzaman', 'Dhanmondi'].map((sample) => (
-                      <button
-                        key={sample}
-                        type="button"
-                        onClick={() => setQueryForm((prev) => ({ ...prev, searchQuery: sample }))}
-                        className="rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 px-2.5 py-1 font-mono text-slate-600"
-                      >
-                        {sample}
-                      </button>
-                    ))}
-                  </div>
-                  <Button type="submit" disabled={searching || !isVerified} className="bg-indigo-600 hover:bg-indigo-700">
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={searching || !isVerified} isLoading={searching}>
                     <Search className="h-4 w-4" />
-                    {searching ? 'Executing Logged Lookup...' : 'Run Audited Verification Lookup'}
+                    Execute Verification Lookup
                   </Button>
                 </div>
               </form>
@@ -344,7 +309,7 @@ export const PolicePortalPage: React.FC = () => {
                           <p className="text-xs text-slate-500 mt-1">
                             NID: <strong className="font-mono text-slate-800">{m.nidNumber}</strong> &middot;{' '}
                             <Phone className="inline h-3 w-3" /> {m.tenantPhone}
-                            {m.emergencyContactPhone ? ` • Emergency: ${m.emergencyContactPhone}` : ''}
+                            {m.emergencyContactPhone ? ` | Emergency: ${m.emergencyContactPhone}` : ''}
                           </p>
                           <p className="text-xs text-slate-600 mt-1">
                             <MapPin className="inline h-3 w-3 text-indigo-600 mr-1" />
@@ -383,7 +348,7 @@ export const PolicePortalPage: React.FC = () => {
                             </p>
                             <p className="font-semibold text-slate-800">{m.landlordName || 'N/A'}</p>
                             <p className="text-slate-600">
-                              Phone: {m.landlordPhone || 'N/A'} {m.landlordEmail ? `• ${m.landlordEmail}` : ''}
+                              Phone: {m.landlordPhone || 'N/A'} {m.landlordEmail ? `| ${m.landlordEmail}` : ''}
                             </p>
                             <p className="text-slate-500 font-mono">Owner NID: {m.landlordNid || 'On File'}</p>
                           </div>
@@ -427,14 +392,14 @@ export const PolicePortalPage: React.FC = () => {
         </div>
       )}
 
-      {tab === 'logs' && (
+      {activeView === 'logs' && (
         <Card>
           <CardHeader>
             <h2 className="text-base font-bold text-slate-800">My Immutable Verification Audit Trail</h2>
           </CardHeader>
           <CardBody>
             {logs.length === 0 ? (
-              <p className="text-sm text-slate-500 py-8 text-center">No queries executed yet.</p>
+              <p className="text-sm text-slate-500 py-8 text-center">No verification queries executed yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -469,10 +434,10 @@ export const PolicePortalPage: React.FC = () => {
         </Card>
       )}
 
-      {tab === 'badge' && (
+      {activeView === 'badge' && (
         <Card>
           <CardHeader>
-            <h2 className="text-base font-bold text-slate-800">Officer Badge &amp; Thana Credentials</h2>
+            <h2 className="text-base font-bold text-slate-800">Officer Badge &amp; Station Details</h2>
           </CardHeader>
           <CardBody>
             <form onSubmit={handleSaveBadge} className="space-y-4 max-w-xl">
@@ -504,13 +469,13 @@ export const PolicePortalPage: React.FC = () => {
                   required
                 />
               </div>
-              <Button type="submit" disabled={savingBadge} className="bg-indigo-600 hover:bg-indigo-700">
-                {savingBadge ? 'Updating...' : 'Update Officer Profile'}
+              <Button type="submit" isLoading={savingBadge}>
+                Update Officer Profile
               </Button>
             </form>
           </CardBody>
         </Card>
       )}
     </div>
-  );
-};
+  )
+}

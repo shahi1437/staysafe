@@ -1,166 +1,84 @@
-import React from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Search,
   SlidersHorizontal,
-  MapPin,
-  BedDouble,
   X,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   LocateFixed,
-  Heart,
-  Star,
   BellPlus,
+  Map as MapIcon,
+  LayoutGrid,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useSearchStore } from '../../store/searchStore';
+import { useI18nStore } from '../../store/i18nStore';
 import { usePropertySearch } from './hooks/usePropertySearch';
-import { Badge } from '../../components/ui/Badge';
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
-import { BANGLADESH_DIVISIONS, ALL_DIVISIONS, TOP_CAMPUS_HUBS } from '../../data/bangladeshLocations';
+import { BANGLADESH_DIVISIONS, ALL_DIVISIONS, TOP_POPULAR_HUBS } from '../../data/bangladeshLocations';
+import type { BDLocationSelection } from '../../data/bdLocationHierarchy';
+import { BDLocationCascade } from './components/BDLocationCascade';
+import { InteractivePropertyMap } from './components/InteractivePropertyMap';
+import { PropertyCard } from './components/PropertyCard';
 import type { PropertySearchResult, PropertyType, RentalTarget, GenderTarget } from '../../types/property.types';
+import { cn } from '../../lib/cn';
 
-const PROPERTY_TYPES: { value: PropertyType; label: string }[] = [
-  { value: 'Hostel', label: 'Hostel' },
-  { value: 'Mess', label: 'Mess' },
-  { value: 'Apartment', label: 'Apartment' },
-  { value: 'Sublet', label: 'Sublet' },
-  { value: 'Room', label: 'Single Room' },
+const PROPERTY_TYPES: { value: PropertyType; label: string; labelBn: string }[] = [
+  { value: 'Apartment', label: 'Family Flats', labelBn: 'ফ্যামিলি ফ্ল্যাট' },
+  { value: 'Room', label: 'Single Rooms', labelBn: 'সিঙ্গেল রুম' },
+  { value: 'Sublet', label: 'Sublet / Studio', labelBn: 'সাবলেট / স্টুডিও' },
+  { value: 'Mess', label: 'Shared Mess', labelBn: 'শেয়ার্ড মেস' },
+  { value: 'Hostel', label: 'Hostels', labelBn: 'হোস্টেল' },
 ];
 
 const RENTAL_TARGETS: { value: RentalTarget; label: string }[] = [
-  { value: 'PerSeat', label: 'Per Seat/Bed' },
-  { value: 'SingleRoom', label: 'Single Room' },
   { value: 'WholeFlat', label: 'Whole Flat' },
+  { value: 'SingleRoom', label: 'Single Room' },
+  { value: 'PerSeat', label: 'Per Seat / Bed' },
 ];
 
 const GENDER_TARGETS: { value: GenderTarget; label: string }[] = [
-  { value: 'Male', label: 'Male/Boys' },
-  { value: 'Female', label: 'Female/Girls' },
   { value: 'Family', label: 'Family' },
-  { value: 'Any', label: 'Any/Bachelor' },
+  { value: 'Any', label: 'Any / Shared' },
+  { value: 'Male', label: 'Male / Boys' },
+  { value: 'Female', label: 'Female / Girls' },
 ];
 
 const AMENITIES = ['WiFi', 'AC', 'Generator', 'Meal', 'CCTV', 'Lift', 'Attached Bath', 'Parking'];
 
-const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&q=60';
-
-interface PropertyCardProps {
-  property: PropertySearchResult;
-  isFavorited: boolean;
-  onToggleFavorite: (e: React.MouseEvent, propertyId: string) => void;
-}
-
-const PropertyCard: React.FC<PropertyCardProps> = ({ property, isFavorited, onToggleFavorite }) => {
-  const navigate = useNavigate();
-  return (
-    <div
-      onClick={() => navigate(`/property/${property.id}`)}
-      className={`group cursor-pointer overflow-hidden rounded-2xl bg-white border shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 ${
-        property.isBoosted ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-100'
-      }`}
-    >
-      <div className="relative h-48 overflow-hidden bg-slate-100">
-        <img
-          src={resolveMediaUrl(property.coverImageUrl) ?? PLACEHOLDER_IMG}
-          alt={property.title}
-          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-          onError={(e) => { (e.target as HTMLImageElement).src = PLACEHOLDER_IMG; }}
-        />
-        <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 pr-10">
-          {property.isBoosted && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white shadow">
-              <Sparkles className="h-3 w-3" /> Boosted
-            </span>
-          )}
-          <Badge variant="teal">{property.propertyType}</Badge>
-          <span className="rounded-full bg-slate-900/80 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur">
-            {property.city}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={(e) => onToggleFavorite(e, property.id)}
-          title={isFavorited ? 'Remove from Favorites' : 'Save to Favorites'}
-          className="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 backdrop-blur shadow hover:scale-110 transition-transform"
-        >
-          <Heart className={`h-4 w-4 ${isFavorited ? 'fill-rose-500 text-rose-500' : 'text-slate-600'}`} />
-        </button>
-        {property.distanceKm != null && (
-          <div className="absolute bottom-3 left-3 rounded-full bg-indigo-600/90 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
-            {property.distanceKm} km away
-          </div>
-        )}
-        {property.availableSeatCount > 0 && (
-          <div className="absolute bottom-3 right-3 rounded-full bg-emerald-600/90 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur">
-            {property.availableSeatCount} Available
-          </div>
-        )}
-      </div>
-      <div className="p-5">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold text-slate-800 truncate group-hover:text-teal-700 transition-colors">
-            {property.title}
-          </h3>
-          {(property.reviewCount ?? 0) > 0 && (
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 shrink-0">
-              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-              {property.averageRating?.toFixed(1)}
-            </span>
-          )}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
-          <span className="flex items-center gap-1 truncate">
-            <MapPin className="h-3 w-3 shrink-0" />
-            {property.area}, {property.city}
-          </span>
-          {property.flatSizeSqFt ? (
-            <span className="shrink-0 font-medium text-slate-600">{property.flatSizeSqFt} sq ft</span>
-          ) : null}
-        </div>
-        <div className="mt-4 flex items-center justify-between">
-          <div>
-            <span className="text-xl font-bold text-teal-700">৳{property.baseRent.toLocaleString()}</span>
-            <span className="text-xs text-slate-400">/month</span>
-          </div>
-          <div className="flex items-center gap-1 text-xs text-slate-500">
-            <BedDouble className="h-3 w-3" />
-            {property.availableSeatCount} seats left
-          </div>
-        </div>
-        {property.amenities?.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {property.amenities.slice(0, 3).map((a) => (
-              <span key={a} className="rounded-full bg-slate-50 border border-slate-100 px-2.5 py-0.5 text-xs text-slate-500">
-                {a}
-              </span>
-            ))}
-            {property.amenities.length > 3 && (
-              <span className="text-xs text-slate-400">+{property.amenities.length - 3} more</span>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 export const SearchPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { isAuthenticated, user } = useAuthStore();
+  const { lang } = useI18nStore();
+  const isBn = lang === 'bn';
+
   const canSaveDiscovery = !isAuthenticated || user?.role === 'Seeker' || user?.role === 'Tenant';
   const { filter, setFilter, resetFilter } = useSearchStore();
-  const { data, isLoading, isFetching } = usePropertySearch();
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [searchInput, setSearchInput] = React.useState(filter.query ?? '');
-  const [selectedDivision, setSelectedDivision] = React.useState<string>('All');
-  const [favoriteIds, setFavoriteIds] = React.useState<string[]>([]);
-  const [locating, setLocating] = React.useState(false);
+  const { data, isLoading, isFetching, refetch } = usePropertySearch();
 
-  React.useEffect(() => {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState(filter.query ?? '');
+  const [selectedDivision, setSelectedDivision] = useState<string>('All');
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [locating, setLocating] = useState(false);
+
+  // Map & Hierarchy UI states
+  const [viewMode, setViewMode] = useState<'split' | 'grid'>('split');
+  const [mobileShowMap, setMobileShowMap] = useState(false);
+  const [bdLocation, setBdLocation] = useState<BDLocationSelection>({});
+  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number; zoom: number }>({
+    lat: filter.latitude ?? 23.8103,
+    lng: filter.longitude ?? 90.4125,
+    zoom: filter.latitude ? 13 : 11,
+  });
+  const [isUserGps, setIsUserGps] = useState(Boolean(filter.latitude));
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
     const typeParam = searchParams.get('type') as PropertyType | null;
     const queryParam = searchParams.get('query');
     const updates: Partial<typeof filter> = {};
@@ -176,7 +94,7 @@ export const SearchPage: React.FC = () => {
     }
   }, [searchParams, setFilter]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isAuthenticated || (user?.role !== 'Seeker' && user?.role !== 'Tenant')) {
       setFavoriteIds([]);
       return;
@@ -187,14 +105,36 @@ export const SearchPage: React.FC = () => {
       .catch(() => {});
   }, [isAuthenticated, user?.role]);
 
+  // Scroll card into view when user clicks a map pin
+  useEffect(() => {
+    if (!selectedId) return;
+    const node = cardRefs.current[selectedId];
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [selectedId]);
+
+  // Pan map to first matched city/area result when searching by text/Home hub without active GPS
+  useEffect(() => {
+    if (filter.latitude || !data?.items?.length) return;
+    const firstWithGeo = data.items.find((p) => p.latitude != null && p.longitude != null);
+    if (firstWithGeo?.latitude != null && firstWithGeo?.longitude != null) {
+      setMapCenter({
+        lat: firstWithGeo.latitude,
+        lng: firstWithGeo.longitude,
+        zoom: filter.query ? 12.2 : 11,
+      });
+    }
+  }, [filter.query, filter.latitude, data?.items?.[0]?.id]);
+
   const handleToggleFavorite = async (e: React.MouseEvent, propertyId: string) => {
     e.stopPropagation();
     if (!isAuthenticated) {
-      toast.error('Please sign in as a Seeker or Tenant to save favorite listings.');
+      toast.error(isBn ? 'পছন্দ করতে সাইন ইন করুন।' : 'Please sign in as a Seeker or Tenant to save favorite listings.');
       return;
     }
     if (!canSaveDiscovery) {
-      toast.error('Only Seeker or Tenant accounts can save Favorites.');
+      toast.error(isBn ? 'কেবল সন্ধানী ও ভাড়াটিয়া পছন্দের তালিকা রাখতে পারবেন।' : 'Only Seeker or Tenant accounts can save Favorites.');
       return;
     }
     try {
@@ -211,7 +151,10 @@ export const SearchPage: React.FC = () => {
 
   const handleNearMe = () => {
     if (!navigator.geolocation) {
-      setFilter({ latitude: 23.7465, longitude: 90.376, radiusKm: filter.radiusKm ?? 15, sortBy: 'Nearest', pageNumber: 1 });
+      const fallback = { lat: 23.7465, lng: 90.376, r: filter.radiusKm ?? 10 };
+      setMapCenter({ lat: fallback.lat, lng: fallback.lng, zoom: 13 });
+      setIsUserGps(true);
+      setFilter({ latitude: fallback.lat, longitude: fallback.lng, radiusKm: fallback.r, sortBy: 'Nearest', pageNumber: 1 });
       toast('Using Dhanmondi, Dhaka center for nearby matching.');
       return;
     }
@@ -219,28 +162,62 @@ export const SearchPage: React.FC = () => {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        const r = filter.radiusKm ?? 10;
+        setMapCenter({ lat, lng, zoom: 13.4 });
+        setIsUserGps(true);
         setFilter({
-          latitude: Number(pos.coords.latitude.toFixed(5)),
-          longitude: Number(pos.coords.longitude.toFixed(5)),
-          radiusKm: filter.radiusKm ?? 15,
+          latitude: lat,
+          longitude: lng,
+          radiusKm: r,
+          query: undefined,
           sortBy: 'Nearest',
           pageNumber: 1,
         });
-        toast.success('GPS location detected — showing nearest properties!');
+        toast.success(isBn ? 'আপনার কাছাকাছি আবাসন দেখানো হচ্ছে!' : 'GPS active — showing nearest homes!');
       },
       () => {
         setLocating(false);
+        const r = filter.radiusKm ?? 15;
+        setMapCenter({ lat: 23.8103, lng: 90.4125, zoom: 12 });
+        setIsUserGps(true);
         setFilter({
           latitude: 23.8103,
           longitude: 90.4125,
-          radiusKm: filter.radiusKm ?? 25,
+          radiusKm: r,
+          query: undefined,
           sortBy: 'Nearest',
           pageNumber: 1,
         });
-        toast('Location permission skipped — showing properties near Dhaka center (25 km).');
+        toast(isBn ? 'লোকেশন অনুমতি না থাকায় ঢাকার কেন্দ্র অনুযায়ী দেখানো হচ্ছে।' : 'Location permission skipped — showing nearby Dhaka center.');
       },
       { timeout: 6000 },
     );
+  };
+
+  const handleApplyBDHierarchy = (meta: {
+    lat: number;
+    lng: number;
+    zoom: number;
+    cityQuery?: string;
+    areaQuery?: string;
+    label: string;
+  }) => {
+    setMapCenter({ lat: meta.lat, lng: meta.lng, zoom: meta.zoom });
+    setIsUserGps(false);
+    const radiusForZoom = meta.zoom >= 13.5 ? 10 : meta.zoom >= 11 ? 25 : 65;
+    setSearchInput('');
+    setFilter({
+      query: undefined,
+      city: undefined,
+      area: undefined,
+      latitude: meta.lat,
+      longitude: meta.lng,
+      radiusKm: radiusForZoom,
+      sortBy: 'Nearest',
+      pageNumber: 1,
+    });
   };
 
   const handleSaveSearchAlert = async () => {
@@ -253,14 +230,14 @@ export const SearchPage: React.FC = () => {
       return;
     }
     try {
-      const label = searchInput || filter.city || (filter.latitude ? `Nearby (${filter.radiusKm ?? 15} km)` : 'Custom Property Alert');
+      const label = searchInput || filter.city || (filter.latitude ? `Nearby (${filter.radiusKm ?? 10} km)` : 'Custom Property Alert');
       await apiClient.post('/client/engagement/saved-searches', {
         label,
         city: filter.city || (searchInput || undefined),
         maxRent: filter.maxRent,
         latitude: filter.latitude,
         longitude: filter.longitude,
-        radiusKm: filter.radiusKm ?? 15,
+        radiusKm: filter.radiusKm ?? 10,
       });
       toast.success('Search alert saved! Check Notification Center for matches.');
     } catch {
@@ -270,17 +247,22 @@ export const SearchPage: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setFilter({ query: searchInput, pageNumber: 1 });
+    setFilter({
+      query: searchInput.trim() || undefined,
+      latitude: undefined,
+      longitude: undefined,
+      radiusKm: undefined,
+      pageNumber: 1,
+    });
   };
 
-  const handleQuickRegion = (region: string) => {
-    if (region === 'All') {
-      setSearchInput('');
-      setFilter({ query: undefined, pageNumber: 1 });
-    } else {
-      setSearchInput(region);
-      setFilter({ query: region, pageNumber: 1 });
-    }
+  const handleClearAll = () => {
+    setSearchInput('');
+    setBdLocation({});
+    setIsUserGps(false);
+    setSelectedId(null);
+    setMapCenter({ lat: 23.8103, lng: 90.4125, zoom: 11 });
+    resetFilter();
   };
 
   const toggleAmenity = (a: string) => {
@@ -290,222 +272,423 @@ export const SearchPage: React.FC = () => {
     });
   };
 
-  const currentDistricts = React.useMemo(() => {
+  const currentDistricts = useMemo(() => {
     if (selectedDivision === 'All') {
       return BANGLADESH_DIVISIONS.flatMap((d) => d.districts);
     }
     return BANGLADESH_DIVISIONS.find((d) => d.division === selectedDivision)?.districts ?? [];
   }, [selectedDivision]);
 
+  const exactItems = data?.items ?? [];
+  const fallbackItems = data?.relatedSuggestions ?? [];
+  const showingFallback = !isLoading && exactItems.length === 0 && fallbackItems.length > 0;
+  const visibleProperties = exactItems.length > 0 ? exactItems : fallbackItems;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
-      {/* Top search bar */}
-      <div className="mb-3 flex flex-wrap gap-3">
-        <form onSubmit={handleSearch} className="flex flex-1 min-w-60 items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <Search className="h-5 w-5 shrink-0 text-slate-400" />
-          <input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by campus, city, area (e.g. DIU Smart City, Rajshahi, Dhanmondi, CU, SUST)..."
-            className="flex-1 bg-transparent text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
-          />
-          {searchInput && (
-            <button type="button" onClick={() => { setSearchInput(''); setFilter({ query: undefined }); }}>
-              <X className="h-4 w-4 text-slate-400 hover:text-slate-600" />
-            </button>
-          )}
-        </form>
-
-        <button
-          type="button"
-          onClick={handleNearMe}
-          disabled={locating}
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-sm transition-colors ${
-            filter.latitude
-              ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-              : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700'
-          }`}
-        >
-          <LocateFixed className={`h-4 w-4 ${locating ? 'animate-spin' : ''}`} />
-          {filter.latitude ? `Nearby (${filter.radiusKm ?? 15}km)` : 'Near Me (GPS)'}
-        </button>
-
-        {filter.latitude && (
-          <select
-            value={filter.radiusKm ?? 15}
-            onChange={(e) => setFilter({ radiusKm: Number(e.target.value), pageNumber: 1 })}
-            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-3 text-sm font-medium text-indigo-700 focus:outline-none"
+    <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-5 pb-20 lg:pb-8">
+      {/* ─── Top Nearby-First Search & Controls Bar ─── */}
+      <div className="space-y-2.5 mb-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Primary Near Me GPS Button */}
+          <button
+            type="button"
+            onClick={handleNearMe}
+            disabled={locating}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer shrink-0',
+              filter.latitude && isUserGps
+                ? 'bg-teal-600 text-white ring-2 ring-teal-500/30'
+                : 'bg-slate-900 text-white hover:bg-teal-700',
+            )}
           >
-            <option value={3}>Within 3 km</option>
-            <option value={5}>Within 5 km</option>
-            <option value={15}>Within 15 km</option>
-            <option value={50}>Within 50 km</option>
-          </select>
-        )}
+            <LocateFixed className={cn('h-4 w-4 text-teal-300', locating && 'animate-spin')} />
+            <span>
+              {filter.latitude && isUserGps
+                ? isBn
+                  ? `নিকটস্থ (${filter.radiusKm ?? 10} কিমি)`
+                  : `Near Me (${filter.radiusKm ?? 10}km)`
+                : isBn
+                ? 'আমার কাছাকাছি (GPS)'
+                : 'Near Me (GPS)'}
+            </span>
+          </button>
 
-        <button
-          type="button"
-          onClick={handleSaveSearchAlert}
-          title="Save search criteria for nearby alerts"
-          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-sm hover:border-teal-300 hover:text-teal-700 transition-colors"
-        >
-          <BellPlus className="h-4 w-4 text-teal-600" /> Save Alert
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-700 shadow-sm hover:border-teal-300 hover:text-teal-700 transition-colors"
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-          Filters
-          {(filter.propertyType ?? filter.rentalTarget ?? filter.genderTarget ?? filter.minRent ?? filter.minFlatSizeSqFt ?? filter.minRooms) && (
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600 text-xs text-white">!</span>
-          )}
-        </button>
-      </div>
-
-      {/* Regional Quick Filter Pills */}
-      <div className="mb-6 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold text-slate-400 mr-1 flex items-center gap-1">
-          <MapPin className="h-3.5 w-3.5 text-teal-600" /> Hubs:
-        </span>
-        {['All', 'Dhaka', 'Chattogram', 'Rajshahi', 'Savar / Ashulia', 'Sylhet', 'Khulna', 'Mymensingh'].map((r) => {
-          const isActive = (r === 'All' && !searchInput) || searchInput === r;
-          return (
-            <button
-              key={r}
-              onClick={() => handleQuickRegion(r)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
-                isActive
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-700'
-              }`}
-            >
-              {r}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Results header */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">
-          {isLoading ? 'Searching...' : `${data?.totalCount ?? 0} properties found`}
-          {data?.queryElapsedMs != null && !isLoading && (
-            <span className="ml-2 text-xs text-slate-400">({data.queryElapsedMs} ms)</span>
-          )}
           {filter.latitude && (
+            <select
+              value={filter.radiusKm ?? 10}
+              onChange={(e) => setFilter({ radiusKm: Number(e.target.value), pageNumber: 1 })}
+              aria-label="Search radius in km"
+              className="rounded-xl border border-teal-300 bg-teal-50 px-3 py-2.5 text-xs font-bold text-teal-800 focus:outline-none cursor-pointer"
+            >
+              <option value={3}>3 km</option>
+              <option value={5}>5 km</option>
+              <option value={10}>10 km</option>
+              <option value={25}>25 km</option>
+              <option value={65}>65 km</option>
+            </select>
+          )}
+
+          {/* Text Search Form */}
+          <form
+            onSubmit={handleSearch}
+            className="flex flex-1 min-w-52 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-2xs focus-within:border-teal-500"
+          >
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder={
+                isBn
+                  ? 'এলাকা, রাস্তা বা বাসার নাম লিখুন (যেমন: ধানমন্ডি, উত্তরা, চট্টগ্রাম)...'
+                  : 'Search area, neighborhood, or landmark (e.g. Dhanmondi, Uttara, Chattogram)...'
+              }
+              className="flex-1 bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  setFilter({ query: undefined, pageNumber: 1 });
+                }}
+              >
+                <X className="h-4 w-4 text-slate-400 hover:text-slate-600" />
+              </button>
+            )}
+          </form>
+
+          <button
+            type="button"
+            onClick={handleSaveSearchAlert}
+            title={isBn ? 'নিকটস্থ অ্যালার্ট সেভ করুন' : 'Save alert for nearby matches'}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs hover:border-teal-300 hover:text-teal-700 transition-colors cursor-pointer"
+          >
+            <BellPlus className="h-4 w-4 text-teal-600" />
+            <span className="hidden sm:inline">{isBn ? 'অ্যালার্ট' : 'Save Alert'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs hover:border-teal-300 hover:text-teal-700 transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>{isBn ? 'ফিল্টার' : 'Filters'}</span>
+            {(filter.propertyType ?? filter.rentalTarget ?? filter.genderTarget ?? filter.minRent ?? filter.maxRent ?? filter.minFlatSizeSqFt ?? filter.minRooms) && (
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">!</span>
+            )}
+          </button>
+
+          {/* Desktop Split vs Grid Switcher */}
+          <div className="hidden lg:inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5">
             <button
               type="button"
-              onClick={() => setFilter({ latitude: undefined, longitude: undefined, radiusKm: undefined, sortBy: undefined })}
-              className="ml-3 text-xs font-semibold text-indigo-600 hover:underline"
+              onClick={() => setViewMode('split')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer',
+                viewMode === 'split' ? 'bg-white text-teal-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+              )}
             >
-              Clear GPS Radius
+              <MapIcon className="h-3.5 w-3.5" />
+              <span>{isBn ? 'ম্যাপ ও তালিকা' : 'Map Split'}</span>
             </button>
-          )}
-          {isFetching && !isLoading && (
-            <span className="ml-2 text-teal-600 animate-pulse">· updating...</span>
-          )}
-        </p>
-        <select
-          value={filter.sortBy ?? ''}
-          onChange={(e) => setFilter({ sortBy: e.target.value as typeof filter.sortBy })}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
-        >
-          <option value="">Sort: Default (Boosted First)</option>
-          {filter.latitude && <option value="Nearest">Nearest Distance</option>}
-          <option value="LowestRent">Lowest Rent</option>
-          <option value="HighestRent">Highest Rent</option>
-          <option value="Newest">Newest</option>
-          <option value="MostAvailable">Most Available</option>
-        </select>
-      </div>
-
-      {/* Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-72 rounded-2xl bg-slate-100 animate-pulse" />
-          ))}
-        </div>
-      ) : data?.items?.length === 0 ? (
-        <div className="space-y-10">
-          <div className="flex flex-col items-center justify-center py-14 text-center rounded-2xl border border-dashed border-slate-200 bg-white">
-            <Search className="h-10 w-10 text-slate-300 mb-3" />
-            <p className="text-slate-700 font-semibold">No exact property matches found</p>
-            <p className="text-sm text-slate-400 mt-1">Try broadening your filters or explore related listings below</p>
-            <button onClick={() => { setSearchInput(''); resetFilter(); }} className="mt-4 text-sm font-semibold text-teal-600 hover:underline">
-              Clear all filters
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer',
+                viewMode === 'grid' ? 'bg-white text-teal-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900',
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>{isBn ? 'গ্রিড' : 'Grid'}</span>
             </button>
           </div>
+        </div>
 
-          {data?.relatedSuggestions && data.relatedSuggestions.length > 0 && (
-            <div>
-              <div className="mb-4 flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-800">Related &amp; Featured Alternatives</h2>
-                  <p className="text-xs text-slate-500">Suggested active properties tailored near your search area (SRS FR-2 fallback)</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                {data.relatedSuggestions.map((p: PropertySearchResult) => (
-                  <PropertyCard
-                    key={p.id}
-                    property={p}
-                    isFavorited={favoriteIds.includes(p.id)}
-                    onToggleFavorite={handleToggleFavorite}
-                  />
+        {/* Row 2: Client's 6-Level Bangladesh Location Cascade Bar */}
+        <BDLocationCascade
+          value={bdLocation}
+          onChange={setBdLocation}
+          onApplyLocation={handleApplyBDHierarchy}
+        />
+
+        {/* Row 3: Quick Property Type & Sort Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleNearMe}
+              className={cn(
+                'rounded-full px-3 py-1 text-xs font-bold transition-all cursor-pointer',
+                filter.sortBy === 'Nearest'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-700 hover:border-teal-300',
+              )}
+            >
+              {isBn ? 'সবচেয়ে কাছের' : 'Nearby First'}
+            </button>
+
+            {PROPERTY_TYPES.map((pt) => {
+              const active = filter.propertyType === pt.value;
+              return (
+                <button
+                  key={pt.value}
+                  type="button"
+                  onClick={() =>
+                    setFilter({ propertyType: active ? undefined : pt.value, pageNumber: 1 })
+                  }
+                  className={cn(
+                    'rounded-full px-3 py-1 text-xs font-semibold transition-all cursor-pointer',
+                    active
+                      ? 'bg-teal-600 text-white shadow-2xs'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:border-teal-300 hover:text-teal-700',
+                  )}
+                >
+                  {isBn ? pt.labelBn : pt.label}
+                </button>
+              );
+            })}
+
+            {(filter.query || filter.propertyType || filter.latitude || filter.minRent || filter.maxRent) && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="rounded-full px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                {isBn ? 'সব মুছুন' : 'Reset'}
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500">
+              {isLoading
+                ? isBn
+                  ? 'খোঁজা হচ্ছে...'
+                  : 'Searching...'
+                : `${data?.totalCount ?? 0} ${isBn ? 'টি বাসা' : 'found'}`}
+              {isFetching && !isLoading && (
+                <span className="ml-1.5 text-teal-600 animate-pulse">·</span>
+              )}
+            </span>
+            <select
+              value={filter.sortBy ?? ''}
+              onChange={(e) => setFilter({ sortBy: (e.target.value || undefined) as typeof filter.sortBy })}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="">{isBn ? 'সর্ট: ডিফল্ট' : 'Sort: Featured'}</option>
+              {filter.latitude && <option value="Nearest">{isBn ? 'সবচেয়ে কাছাকাছি' : 'Nearest Distance'}</option>}
+              <option value="LowestRent">{isBn ? 'কম ভাড়া আগে' : 'Lowest Rent'}</option>
+              <option value="HighestRent">{isBn ? 'বেশি ভাড়া আগে' : 'Highest Rent'}</option>
+              <option value="Newest">{isBn ? 'নতুন তালিকা' : 'Newest'}</option>
+              <option value="MostAvailable">{isBn ? 'বেশি সিট খালি' : 'Most Available'}</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Fallback Banner When GPS/Radius Returns Zero Exact Hits ─── */}
+      {showingFallback && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs">
+          <p className="font-medium text-amber-900">
+            {isBn
+              ? 'এই নির্দিষ্ট সীমানার ভেতর সরাসরি কোনো বাসা পাওয়া যায়নি — নিচে নিকটতম ও জনপ্রিয় বিকল্পগুলো ম্যাপসহ দেখানো হচ্ছে।'
+              : 'No exact listings inside this tight radius — showing suggested homes across Bangladesh on the map below.'}
+          </p>
+          <div className="flex items-center gap-2">
+            {filter.latitude && (filter.radiusKm ?? 10) < 25 && (
+              <button
+                type="button"
+                onClick={() => setFilter({ radiusKm: 25, pageNumber: 1 })}
+                className="rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-1 font-bold text-white cursor-pointer"
+              >
+                {isBn ? '২৫ কিমি পর্যন্ত বাড়ান' : 'Expand to 25 km'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleClearAll}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1 font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+            >
+              {isBn ? 'সব বাসা দেখুন' : 'Show All'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ─── Main Split View (42% Left Feed / 58% Sticky Smart Map) OR Grid View ─── */}
+      {viewMode === 'split' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Feed Column */}
+          <div className={cn('lg:col-span-5 space-y-3', mobileShowMap && 'hidden lg:block')}>
+            {isLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="h-32 rounded-2xl bg-slate-100 animate-pulse" />
                 ))}
               </div>
+            ) : data?.apiOffline ? (
+              <div className="flex flex-col items-center justify-center py-14 text-center rounded-2xl border border-amber-200 bg-amber-50 px-6">
+                <Search className="h-9 w-9 text-amber-500 mb-3" />
+                <p className="text-slate-800 font-bold text-sm">
+                  {isBn ? 'ব্যাকএন্ড API সার্ভার চালু নেই' : 'Backend API Unreachable'}
+                </p>
+                <p className="text-xs text-slate-600 mt-1 max-w-xs">
+                  {isBn
+                    ? 'লাইভ বাসার তালিকা লোড করতে StaySpace.API সার্ভার চালু করুন বা পুনরায় চেষ্টা করুন।'
+                    : 'Could not reach the backend server to load live listings. Start StaySpace.API and retry.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  className="mt-4 rounded-xl bg-teal-600 hover:bg-teal-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  {isBn ? 'পুনরায় চেষ্টা করুন' : 'Retry Connection'}
+                </button>
+              </div>
+            ) : visibleProperties.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-14 text-center rounded-2xl border border-dashed border-slate-200 bg-white px-6">
+                <Search className="h-9 w-9 text-slate-300 mb-3" />
+                <p className="text-slate-700 font-semibold text-sm">
+                  {isBn ? 'কোনো প্রোপার্টি পাওয়া যায়নি' : 'No matching properties found'}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  {isBn ? 'ফিল্টার পরিবর্তন করুন বা সব এলাকা দেখুন' : 'Adjust your radius or clear filters to explore all listings'}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleClearAll}
+                  className="mt-4 text-xs font-bold text-teal-600 hover:underline cursor-pointer"
+                >
+                  {isBn ? 'সব ফিল্টার রিসেট করুন' : 'Clear all filters'}
+                </button>
+              </div>
+            ) : (
+              visibleProperties.map((p: PropertySearchResult) => (
+                <div
+                  key={p.id}
+                  ref={(el) => {
+                    cardRefs.current[p.id] = el;
+                  }}
+                >
+                  <PropertyCard
+                    compact
+                    property={p}
+                    isFavorited={favoriteIds.includes(p.id)}
+                    isHighlighted={hoveredId === p.id || selectedId === p.id}
+                    onMouseEnter={() => setHoveredId(p.id)}
+                    onMouseLeave={() => setHoveredId(null)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                </div>
+              ))
+            )}
+
+            {/* Pagination inside feed */}
+            {data && data.totalPages > 1 && (
+              <div className="pt-3 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilter({ pageNumber: filter.pageNumber - 1 })}
+                  disabled={filter.pageNumber <= 1}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-teal-300 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="text-xs font-semibold text-slate-600 px-2">
+                  Page {filter.pageNumber} of {data.totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilter({ pageNumber: filter.pageNumber + 1 })}
+                  disabled={filter.pageNumber >= data.totalPages}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-teal-300 disabled:opacity-40 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Right Sticky Map Column */}
+          <div
+            className={cn(
+              'lg:col-span-7 lg:sticky lg:top-20 h-[70vh] lg:h-[calc(100vh-145px)]',
+              !mobileShowMap && 'hidden lg:block',
+            )}
+          >
+            <InteractivePropertyMap
+              properties={visibleProperties}
+              center={mapCenter}
+              radiusKm={filter.radiusKm ?? 10}
+              showRadius={Boolean(filter.latitude)}
+              isUserGps={isUserGps}
+              hoveredId={hoveredId}
+              selectedId={selectedId}
+              onHoverProperty={setHoveredId}
+              onSelectProperty={setSelectedId}
+              onSearchBounds={(lat, lng, rKm) => {
+                setIsUserGps(false);
+                setMapCenter({ lat, lng, zoom: mapCenter.zoom });
+                setFilter({
+                  latitude: lat,
+                  longitude: lng,
+                  radiusKm: rKm,
+                  query: undefined,
+                  sortBy: 'Nearest',
+                  pageNumber: 1,
+                });
+              }}
+              onTriggerGps={handleNearMe}
+            />
+          </div>
+        </div>
+      ) : (
+        /* Classic Grid View */
+        <div>
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-72 rounded-2xl bg-slate-100 animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {visibleProperties.map((p: PropertySearchResult) => (
+                <PropertyCard
+                  key={p.id}
+                  property={p}
+                  isFavorited={favoriteIds.includes(p.id)}
+                  isHighlighted={false}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
             </div>
           )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-          {(data?.items ?? []).map((p: PropertySearchResult) => (
-            <PropertyCard
-              key={p.id}
-              property={p}
-              isFavorited={favoriteIds.includes(p.id)}
-              onToggleFavorite={handleToggleFavorite}
-            />
-          ))}
-        </div>
       )}
 
-      {/* Pagination */}
-      {data && data.totalPages > 1 && (
-        <div className="mt-10 flex items-center justify-center gap-2">
-          <button
-            onClick={() => setFilter({ pageNumber: filter.pageNumber - 1 })}
-            disabled={filter.pageNumber <= 1}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:text-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          {Array.from({ length: data.totalPages }, (_, i) => i + 1).map((page) => (
-            <button
-              key={page}
-              onClick={() => setFilter({ pageNumber: page })}
-              className={`flex h-10 w-10 items-center justify-center rounded-xl text-sm font-medium transition-colors ${
-                page === filter.pageNumber
-                  ? 'bg-teal-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:text-teal-700'
-              }`}
-            >
-              {page}
-            </button>
-          ))}
-          <button
-            onClick={() => setFilter({ pageNumber: filter.pageNumber + 1 })}
-            disabled={filter.pageNumber >= data.totalPages}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-teal-300 hover:text-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {/* Mobile Floating Thumb-Zone Switcher (List <-> Map) */}
+      <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+        <button
+          type="button"
+          onClick={() => setMobileShowMap((p) => !p)}
+          className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-xs font-bold text-white shadow-xl border border-slate-700 hover:bg-teal-700 transition-colors cursor-pointer"
+        >
+          {mobileShowMap ? (
+            <>
+              <LayoutGrid className="h-4 w-4 text-teal-400" />
+              <span>{isBn ? 'তালিকা দেখুন' : 'Show List'}</span>
+            </>
+          ) : (
+            <>
+              <MapIcon className="h-4 w-4 text-teal-400" />
+              <span>{isBn ? 'ম্যাপ দেখুন' : 'Show Map'}</span>
+            </>
+          )}
+        </button>
+      </div>
 
       {/* Filter Drawer */}
       {drawerOpen && (
@@ -513,14 +696,14 @@ export const SearchPage: React.FC = () => {
           <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
           <div className="relative w-full max-w-sm bg-white shadow-2xl flex flex-col h-full overflow-y-auto">
             <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
-              <h2 className="text-lg font-semibold text-slate-800">Filters</h2>
-              <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100">
+              <h2 className="text-lg font-semibold text-slate-800">{isBn ? 'অ্যাডভান্সড ফিল্টার' : 'Filters'}</h2>
+              <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
                 <X className="h-5 w-5 text-slate-500" />
               </button>
             </div>
 
             <div className="flex-1 px-6 py-6 space-y-6">
-              {/* Region & Division */}
+              {/* Division */}
               <div>
                 <h3 className="text-sm font-semibold text-slate-700 mb-2">Division (বিভাগ)</h3>
                 <select
@@ -528,11 +711,7 @@ export const SearchPage: React.FC = () => {
                   onChange={(e) => {
                     const div = e.target.value;
                     setSelectedDivision(div);
-                    if (div === 'All') {
-                      setFilter({ query: undefined });
-                    } else {
-                      setFilter({ query: div });
-                    }
+                    setFilter({ query: div === 'All' ? undefined : div, latitude: undefined, longitude: undefined });
                   }}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white"
                 >
@@ -543,55 +722,37 @@ export const SearchPage: React.FC = () => {
                 </select>
               </div>
 
-              {/* District / City */}
+              {/* District */}
               <div>
                 <h3 className="text-sm font-semibold text-slate-700 mb-2">District / City (জেলা/শহর)</h3>
                 <select
                   value={filter.query ?? ''}
-                  onChange={(e) => setFilter({ query: e.target.value || undefined, pageNumber: 1 })}
+                  onChange={(e) => setFilter({ query: e.target.value || undefined, latitude: undefined, longitude: undefined, pageNumber: 1 })}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 bg-white"
                 >
-                  <option value="">All Districts in {selectedDivision === 'All' ? 'Bangladesh' : selectedDivision}</option>
+                  <option value="">All Districts</option>
                   {currentDistricts.map((dist) => (
                     <option key={dist} value={dist}>{dist}</option>
                   ))}
                 </select>
               </div>
 
-              {/* Major Campus Hubs */}
+              {/* Popular Hubs */}
               <div>
-                <h3 className="text-sm font-semibold text-slate-700 mb-2">University & Campus Hubs</h3>
+                <h3 className="text-sm font-semibold text-slate-700 mb-2">Popular Areas</h3>
                 <div className="flex flex-wrap gap-1.5">
-                  {TOP_CAMPUS_HUBS.map((hub) => (
+                  {TOP_POPULAR_HUBS.map((hub) => (
                     <button
                       key={hub.label}
+                      type="button"
                       onClick={() => {
-                        setFilter({ query: hub.city, pageNumber: 1 });
-                        setSearchInput(hub.city);
+                        setFilter({ query: hub.tag, latitude: undefined, longitude: undefined, pageNumber: 1 });
+                        setSearchInput(hub.tag);
+                        setDrawerOpen(false);
                       }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 transition-all text-left"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-700 transition-all"
                     >
                       {hub.tag}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Property Type */}
-              <div>
-                <h3 className="text-sm font-semibold text-slate-700 mb-3">Property Type</h3>
-                <div className="flex flex-wrap gap-2">
-                  {PROPERTY_TYPES.map((t) => (
-                    <button
-                      key={t.value}
-                      onClick={() => setFilter({ propertyType: filter.propertyType === t.value ? undefined : t.value })}
-                      className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all ${
-                        filter.propertyType === t.value
-                          ? 'border-teal-600 bg-teal-600 text-white'
-                          : 'border-slate-200 text-slate-600 hover:border-teal-300'
-                      }`}
-                    >
-                      {t.label}
                     </button>
                   ))}
                 </div>
@@ -604,6 +765,7 @@ export const SearchPage: React.FC = () => {
                   {RENTAL_TARGETS.map((t) => (
                     <button
                       key={t.value}
+                      type="button"
                       onClick={() => setFilter({ rentalTarget: filter.rentalTarget === t.value ? undefined : t.value })}
                       className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all ${
                         filter.rentalTarget === t.value
@@ -617,13 +779,14 @@ export const SearchPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Gender */}
+              {/* Gender / Resident Suitability */}
               <div>
-                <h3 className="text-sm font-semibold text-slate-700 mb-3">For</h3>
+                <h3 className="text-sm font-semibold text-slate-700 mb-3">Suitable For</h3>
                 <div className="flex flex-wrap gap-2">
                   {GENDER_TARGETS.map((g) => (
                     <button
                       key={g.value}
+                      type="button"
                       onClick={() => setFilter({ genderTarget: filter.genderTarget === g.value ? undefined : g.value })}
                       className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all ${
                         filter.genderTarget === g.value
@@ -659,7 +822,7 @@ export const SearchPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Flat Size & Minimum Rooms (SRS FR-1) */}
+              {/* Size & Rooms */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-700 mb-2">Min Size (sq ft)</h3>
@@ -691,6 +854,7 @@ export const SearchPage: React.FC = () => {
                   {AMENITIES.map((a) => (
                     <button
                       key={a}
+                      type="button"
                       onClick={() => toggleAmenity(a)}
                       className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all ${
                         filter.amenities?.includes(a)
@@ -705,17 +869,21 @@ export const SearchPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Actions */}
             <div className="px-6 py-4 border-t border-slate-100 flex gap-3">
               <button
-                onClick={() => { resetFilter(); setDrawerOpen(false); }}
-                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                type="button"
+                onClick={() => {
+                  handleClearAll();
+                  setDrawerOpen(false);
+                }}
+                className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Reset All
               </button>
               <button
+                type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="flex-1 rounded-xl bg-teal-600 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors"
+                className="flex-1 rounded-xl bg-teal-600 py-2.5 text-sm font-medium text-white hover:bg-teal-700 cursor-pointer"
               >
                 Apply Filters
               </button>
@@ -726,4 +894,3 @@ export const SearchPage: React.FC = () => {
     </div>
   );
 };
-

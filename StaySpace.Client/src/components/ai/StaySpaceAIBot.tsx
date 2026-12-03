@@ -30,8 +30,8 @@ export const StaySpaceAIBot: React.FC = () => {
 
   const initialGreeting =
     lang === 'bn'
-      ? 'স্বাগতম! আমি StaySpace-এর সিস্টেম অ্যাসিস্ট্যান্ট। বাসা বা সিট খোঁজা, বুকিং, bKash-এ ভাড়া পরিশোধ বা মেসের সমস্যা সমাধান সংক্রান্ত যেকোনো প্রশ্ন আমাকে করতে পারেন।'
-      : 'Welcome! I am the StaySpace System Assistant. Ask me anything about accommodation discovery, bookings, bKash rent payments, or maintenance tickets.';
+      ? 'স্বাগতম! আমি StaySpace-এর সিস্টেম অ্যাসিস্ট্যান্ট। বাসা বা সিট খোঁজা, বুকিং, ডিজিটাল পেমেন্টে ভাড়া পরিশোধ বা মেসের সমস্যা সমাধান সংক্রান্ত যেকোনো প্রশ্ন আমাকে করতে পারেন।'
+      : 'Welcome! I am the StaySpace System Assistant. Ask me anything about accommodation discovery, bookings, digital rent payments, or maintenance tickets.';
 
   const [messages, setMessages] = React.useState<Message[]>([
     {
@@ -118,14 +118,14 @@ export const StaySpaceAIBot: React.FC = () => {
     lang === 'bn'
       ? [
           'রুম বা সিট খুঁজব কীভাবে?',
-          'ভাড়া কীভাবে bKash-এ দেব?',
+          'ডিজিটাল পেমেন্টে ভাড়া দেব কীভাবে?',
           'মেসের সমস্যা বা কমপ্লেইন জানাব কীভাবে?',
           'ডিজিটাল চুক্তিপত্র কোথায় পাব?',
           'মালিক কীভাবে নতুন প্রোপার্টি যোগ করবে?',
         ]
       : [
           'How do I search for a room?',
-          'How do I pay rent with bKash?',
+          'How do I pay rent online?',
           'How to submit a maintenance complaint?',
           'Where is my rental agreement?',
           'How does an owner list property?',

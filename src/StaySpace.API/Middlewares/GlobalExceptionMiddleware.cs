@@ -9,11 +9,16 @@ public class GlobalExceptionMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly ILogger<GlobalExceptionMiddleware> _logger;
+    private readonly IHostEnvironment _env;
 
-    public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
+    public GlobalExceptionMiddleware(
+        RequestDelegate next,
+        ILogger<GlobalExceptionMiddleware> logger,
+        IHostEnvironment env)
     {
         _next = next;
         _logger = logger;
+        _env = env;
     }
 
     public async Task InvokeAsync(HttpContext context)
@@ -25,7 +30,7 @@ public class GlobalExceptionMiddleware
         catch (Exception ex)
         {
             _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
-            await HandleExceptionAsync(context, ex);
+            await HandleExceptionAsync(context, ex, _env.IsDevelopment());
         }
     }
 
@@ -34,7 +39,7 @@ public class GlobalExceptionMiddleware
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+    private static Task HandleExceptionAsync(HttpContext context, Exception exception, bool includeDetails)
     {
         context.Response.ContentType = "application/json";
 
@@ -56,13 +61,15 @@ public class GlobalExceptionMiddleware
             {
                 IsSuccess = false,
                 Message = string.IsNullOrWhiteSpace(uaEx.Message) ? "Unauthorized access." : uaEx.Message,
-                Errors = new List<string> { uaEx.Message }
+                Errors = new List<string> { string.IsNullOrWhiteSpace(uaEx.Message) ? "Unauthorized access." : uaEx.Message }
             },
             _ => new ApiResponse<object>
             {
                 IsSuccess = false,
                 Message = "An internal server error occurred.",
-                Errors = new List<string> { exception.Message }
+                Errors = includeDetails
+                    ? new List<string> { exception.Message }
+                    : new List<string> { "An internal server error occurred." }
             }
         };
 

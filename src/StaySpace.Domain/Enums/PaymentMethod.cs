@@ -7,5 +7,6 @@ public enum PaymentMethod
     bKash = 3,
     Stripe = 4,
     Nagad = 5,
-    Card = 6
+    Card = 6,
+    DigitalPayment = 7
 }

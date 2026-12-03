@@ -22,7 +22,7 @@ public class ExtendAdvertisementDto
 
 public class CreateBoostDto
 {
-    public string BoostPlanName { get; set; } = "Campus Spotlight"; // Campus Spotlight (7d/499) | Featured Banner (14d/899) | Top National (30d/1499)
+    public string BoostPlanName { get; set; } = "Local Spotlight"; // Local Spotlight (7d/499) | Featured Banner (14d/899) | Top National (30d/1499)
     public int BoostDays { get; set; } = 7;
 }
 

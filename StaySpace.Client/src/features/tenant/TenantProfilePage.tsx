@@ -287,8 +287,8 @@ export const TenantProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Occupation / University & Dept"
-                placeholder="e.g. B.Sc. CSE, Daffodil International University"
+                label="Occupation / Organization or Institution"
+                placeholder="e.g. Software Engineer / Bank Officer / Graduate Student"
                 value={form.occupationOrInstitution}
                 onChange={(e) => setForm({ ...form, occupationOrInstitution: e.target.value })}
               />
@@ -351,7 +351,7 @@ export const TenantProfilePage: React.FC = () => {
               options={[
                 { value: 'NID_Front', label: 'NID Front Side' },
                 { value: 'NID_Back', label: 'NID Back Side' },
-                { value: 'StudentID', label: 'University / Student ID' },
+                { value: 'StudentID', label: 'Work / Institution ID' },
                 { value: 'Passport', label: 'Passport Photo Page' },
                 { value: 'ProfilePhoto', label: 'Passport-Size Portrait' },
               ]}
@@ -393,7 +393,7 @@ export const TenantProfilePage: React.FC = () => {
 
           {documents.length === 0 ? (
             <p className="text-xs text-slate-500 text-center py-6 bg-slate-50 rounded-xl border border-slate-100">
-              No identity documents uploaded yet. Upload your NID Front &amp; Back or Student ID for verification.
+              No identity documents uploaded yet. Upload your NID Front &amp; Back or Work / Institution ID for verification.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

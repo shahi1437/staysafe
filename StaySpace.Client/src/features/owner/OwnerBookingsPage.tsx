@@ -61,8 +61,8 @@ export const OwnerBookingsPage: React.FC = () => {
       const mapped: BookingEntry[] = raw.map((b: any) => ({
         id: b.id,
         applicantName: b.applicantName || 'Applicant (Seeker)',
-        applicantPhone: b.applicantPhone || '01711-XXXXXX',
-        applicantEmail: b.applicantEmail || 'applicant@diu.edu.bd',
+        applicantPhone: b.applicantPhone || 'N/A',
+        applicantEmail: b.applicantEmail || 'N/A',
         propertyTitle: b.propertyTitle || 'Property',
         roomNumber: b.roomNumber || 'N/A',
         seatLabel: b.seatLabel || 'Whole Unit',
@@ -148,7 +148,7 @@ export const OwnerBookingsPage: React.FC = () => {
           <h3 className="text-lg font-bold text-slate-700">No Applications Found</h3>
           <p className="text-slate-500 max-w-sm mt-1 text-sm">
             {filter === 'All'
-              ? 'No student booking requests have been submitted yet.'
+              ? 'No booking applications have been submitted yet.'
               : `No requests with status '${filter}'.`}
           </p>
         </div>

@@ -28,13 +28,7 @@ public class AdminAuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var response = await _authService.LoginAsync(request, ct);
-
-        if (response.User.Role != UserRole.SuperAdmin)
-        {
-            return StatusCode(StatusCodes.Status403Forbidden, new { message = "Access denied: Administrative privileges required." });
-        }
-
+        var response = await _authService.AdminLoginAsync(request, ct);
         return Ok(response);
     }
 }

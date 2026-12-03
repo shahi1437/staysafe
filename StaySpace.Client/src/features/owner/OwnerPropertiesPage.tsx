@@ -142,7 +142,7 @@ export const OwnerPropertiesPage: React.FC = () => {
           <Building2 className="h-12 w-12 text-slate-300 mb-3" />
           <h3 className="text-lg font-bold text-slate-700">No Properties Listed Yet</h3>
           <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-            Start expanding your rental business. List your student hostel, mess, or apartment on StaySpace.
+            Start expanding your rental business. List your flat, room, sublet, hostel, or mess on StaySpace.
           </p>
           <Link to="/portal/owner/properties/new">
             <Button variant="primary">Add Your First Property</Button>

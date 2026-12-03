@@ -39,11 +39,11 @@ interface OwnerPropertyOption {
 
 const BOOST_TIERS = [
   {
-    planName: 'Campus Spotlight',
+    planName: 'Local Spotlight',
     days: 7,
     cost: 499,
     priority: '+10 Priority',
-    desc: 'Highlight listing near top campus search queries for 1 week.',
+    desc: 'Highlight listing near top local & city search queries for 1 week.',
   },
   {
     planName: 'Featured Banner',
@@ -329,7 +329,7 @@ export const OwnerAdsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Advertisements & Boost Marketplace</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Publish promotional property ads, boost visibility via bKash/Nagad/SSLCommerz, extend duration, or claim early-removal refunds.
+            Publish promotional property ads, boost visibility via Digital Payment, extend duration, or claim early-removal refunds.
           </p>
         </div>
         <Button onClick={openCreateModal} disabled={properties.length === 0}>

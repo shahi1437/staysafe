@@ -19,10 +19,6 @@ namespace StaySpace.API.Controllers.Client;
 public class PropertiesController : ControllerBase
 {
     private const long MaxImageBytes = 3 * 1024 * 1024; // SRS DR-1: 3 MB max
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".jpg", ".jpeg", ".png", ".webp" };
-    private static readonly HashSet<string> AllowedMimeTypes = new(StringComparer.OrdinalIgnoreCase)
-        { "image/jpeg", "image/png", "image/webp" };
 
     private readonly IPropertyService _propertyService;
     private readonly IWebHostEnvironment _env;
@@ -100,35 +96,20 @@ public class PropertiesController : ControllerBase
     [SwaggerOperation(Summary = "Upload property or document image (strict max 3 MB, JPG/PNG/WebP per SRS DR-1)")]
     public async Task<IActionResult> UploadImage(IFormFile file, CancellationToken ct)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest(ApiResponse<object>.Failure("No image file provided."));
-
-        if (file.Length > MaxImageBytes)
-            return BadRequest(ApiResponse<object>.Failure("Image exceeds maximum allowed size of 3 MB (SRS DR-1)."));
-
-        var ext = Path.GetExtension(file.FileName);
-        if (string.IsNullOrWhiteSpace(ext) || !AllowedExtensions.Contains(ext) || !AllowedMimeTypes.Contains(file.ContentType))
-            return BadRequest(ApiResponse<object>.Failure("Invalid file format. Only JPG, PNG, and WebP images are permitted."));
-
-        var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
-            ? Path.Combine(_env.ContentRootPath, "wwwroot")
-            : _env.WebRootPath;
-
-        var uploadDir = Path.Combine(webRoot, "uploads", "properties");
-        Directory.CreateDirectory(uploadDir);
-
-        var fileName = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
-        var fullPath = Path.Combine(uploadDir, fileName);
-
-        await using var stream = new FileStream(fullPath, FileMode.Create);
-        await file.CopyToAsync(stream, ct);
+        var saved = await UploadSecurityHelper.SaveValidatedImageAsync(
+            file,
+            _env.WebRootPath,
+            _env.ContentRootPath,
+            "properties",
+            MaxImageBytes,
+            ct);
 
         return Ok(ApiResponse<object>.Success(new
         {
-            url = $"/uploads/properties/{fileName}",
-            fileName,
-            sizeBytes = file.Length,
-            contentType = file.ContentType
+            url = saved.Url,
+            fileName = saved.FileName,
+            sizeBytes = saved.SizeBytes,
+            contentType = saved.ContentType
         }, "Image uploaded cleanly (<= 3 MB)."));
     }
 

@@ -196,9 +196,7 @@ export const AccountProfilePage: React.FC = () => {
               </div>
               <Link
                 to={
-                  user.role === 'Police'
-                    ? '/portal/police'
-                    : user.role === 'Owner'
+                  user.role === 'Owner'
                     ? '/portal/owner'
                     : user.role === 'Seeker'
                     ? '/portal/tenant/bookings'

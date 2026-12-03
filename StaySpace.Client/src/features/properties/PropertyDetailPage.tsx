@@ -130,7 +130,7 @@ export const PropertyDetailPage: React.FC = () => {
   const handleBookNow = (seat?: Seat) => {
     if (!isAuthenticated) { navigate('/login'); return; }
     if (!canBook) {
-      toast.error('Property Owners, Police Officers, and Admin accounts cannot book listings. Switch to a Seeker or Tenant account.');
+      toast.error('Property Owners and Administrator accounts cannot book listings. Switch to a Seeker or Tenant account.');
       return;
     }
     if (seat) setSelectedSeat(seat);
@@ -154,7 +154,7 @@ export const PropertyDetailPage: React.FC = () => {
         roomId: selectedSeat ? undefined : property.rooms?.[0]?.id,
         seatId: selectedSeat?.id,
         moveInDate: new Date(moveInDate).toISOString(),
-        notes: notes || 'Student accommodation booking application via StaySpace.',
+        notes: notes || 'Residential booking application via StaySpace.',
       });
       toast.success('Booking application submitted!');
       setBookingOpen(false);
@@ -434,13 +434,14 @@ export const PropertyDetailPage: React.FC = () => {
                         key={starVal}
                         type="button"
                         onClick={() => setReviewRating(starVal)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
                           reviewRating === starVal
                             ? 'bg-amber-500 text-white border-amber-500'
                             : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300'
                         }`}
                       >
-                        {starVal} ★
+                        <span>{starVal}</span>
+                        <Star className="h-3 w-3 fill-current" />
                       </button>
                     ))}
                   </div>
@@ -476,7 +477,10 @@ export const PropertyDetailPage: React.FC = () => {
                         <span className="font-semibold text-sm text-slate-800">{rev.reviewerName}</span>
                         {rev.isVerifiedTenant && <Badge variant="success">Verified Tenant</Badge>}
                       </div>
-                      <span className="text-xs font-bold text-amber-600">{rev.rating} / 5 ★</span>
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+                        <span>{rev.rating} / 5</span>
+                        <Star className="h-3.5 w-3.5 fill-current" />
+                      </span>
                     </div>
                     <p className="text-xs text-slate-600">{rev.comment}</p>
                     <p className="text-[11px] text-slate-400">{new Date(rev.createdAt).toLocaleDateString()}</p>
@@ -610,7 +614,7 @@ export const PropertyDetailPage: React.FC = () => {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-              placeholder="Introduce yourself, student ID, university name..."
+              placeholder="Introduce yourself, household or occupation details, and preferred move-in dates..."
             />
           </div>
           <div className="rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-700">

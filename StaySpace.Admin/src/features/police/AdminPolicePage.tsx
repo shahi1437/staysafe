@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
-import { Shield, IdCard, ClipboardList, Check, X, Loader2 } from 'lucide-react'
+import { Shield, IdCard, ClipboardList, Check, X, Loader2, UserPlus } from 'lucide-react'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { Input } from '../../components/ui/Input'
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
 
 interface PoliceOfficerRecord {
@@ -67,6 +68,17 @@ const verificationBadge = (status: string) => {
 
 export default function AdminPolicePage() {
   const [tab, setTab] = useState<'officers' | 'tenants' | 'logs'>('officers')
+  const [createOpen, setCreateOpen] = useState(false)
+  const [officerForm, setOfficerForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    badgeNumber: '',
+    rank: 'Sub-Inspector',
+    thanaName: '',
+    district: 'Dhaka',
+  })
   const qc = useQueryClient()
 
   const { data: officers = [], isLoading: offLoading } = useQuery<PoliceOfficerRecord[]>({
@@ -121,16 +133,45 @@ export default function AdminPolicePage() {
     onError: () => toast.error('Failed to moderate tenant profile'),
   })
 
+  const createOfficerMutation = useMutation({
+    mutationFn: async () => {
+      await apiClient.post('/admin/police/officers', { ...officerForm, autoVerify: true })
+    },
+    onSuccess: () => {
+      toast.success('Police Officer account created & verified!')
+      setCreateOpen(false)
+      setOfficerForm({
+        fullName: '',
+        email: '',
+        phone: '',
+        password: '',
+        badgeNumber: '',
+        rank: 'Sub-Inspector',
+        thanaName: '',
+        district: 'Dhaka',
+      })
+      qc.invalidateQueries({ queryKey: ['admin-police-officers'] })
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Failed to provision Police Officer.')
+    },
+  })
+
   const pendingOfficers = officers.filter((o) => o.verificationStatus === 'Pending').length
   const pendingTenants = tenants.filter((t) => t.verificationStatus === 'Pending').length
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Police Verification &amp; Tenant NID Trust</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Verify law-enforcement officers before granting lookup access, moderate Tenant NID submissions, and inspect every Police query audit log.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">Police Verification &amp; Tenant NID Trust</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Provision law-enforcement accounts, moderate Tenant NID submissions, and inspect every Police lookup audit log.
+          </p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)}>
+          <UserPlus className="h-4 w-4" /> Provision Police Officer
+        </Button>
       </div>
 
       {/* KPI Strip */}
@@ -383,6 +424,93 @@ export default function AdminPolicePage() {
             )}
           </CardBody>
         </Card>
+      )}
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs" onClick={() => setCreateOpen(false)} />
+          <div className="relative w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-bold text-slate-900">Provision Police Officer Account</h3>
+              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                createOfficerMutation.mutate()
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Officer Full Name"
+                  placeholder="e.g. SI Rafiqul Islam"
+                  value={officerForm.fullName}
+                  onChange={(e) => setOfficerForm({ ...officerForm, fullName: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Official Email"
+                  type="email"
+                  placeholder="officer@police.gov.bd"
+                  value={officerForm.email}
+                  onChange={(e) => setOfficerForm({ ...officerForm, email: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Phone Number"
+                  placeholder="017XXXXXXXX"
+                  value={officerForm.phone}
+                  onChange={(e) => setOfficerForm({ ...officerForm, phone: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Password (min 6 chars)"
+                  type="password"
+                  value={officerForm.password}
+                  onChange={(e) => setOfficerForm({ ...officerForm, password: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Badge / BP No."
+                  placeholder="e.g. DMP-BP-4012"
+                  value={officerForm.badgeNumber}
+                  onChange={(e) => setOfficerForm({ ...officerForm, badgeNumber: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Rank"
+                  value={officerForm.rank}
+                  onChange={(e) => setOfficerForm({ ...officerForm, rank: e.target.value })}
+                  required
+                />
+                <Input
+                  label="Thana / Police Station"
+                  placeholder="e.g. Dhanmondi Model Thana"
+                  value={officerForm.thanaName}
+                  onChange={(e) => setOfficerForm({ ...officerForm, thanaName: e.target.value })}
+                  required
+                />
+                <Input
+                  label="District"
+                  value={officerForm.district}
+                  onChange={(e) => setOfficerForm({ ...officerForm, district: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" isLoading={createOfficerMutation.isPending}>
+                  Create &amp; Verify Account
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )

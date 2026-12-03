@@ -386,6 +386,81 @@ public class PolicePortalService : IPolicePortalService
         }).ToList();
     }
 
+    public async Task<PoliceOfficerProfileDto> CreatePoliceOfficerAsync(
+        CreatePoliceOfficerDto dto,
+        Guid adminId,
+        string? adminEmail,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(dto.FullName) || dto.FullName.Trim().Length < 2)
+            throw new ValidationException("Officer full name is required.");
+        if (string.IsNullOrWhiteSpace(dto.Email) || !dto.Email.Contains('@'))
+            throw new ValidationException("A valid officer email is required.");
+        if (string.IsNullOrWhiteSpace(dto.Phone) || dto.Phone.Trim().Length < 10)
+            throw new ValidationException("A valid phone number is required.");
+        if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 6)
+            throw new ValidationException("Password must be at least 6 characters.");
+        if (string.IsNullOrWhiteSpace(dto.BadgeNumber) || string.IsNullOrWhiteSpace(dto.ThanaName))
+            throw new ValidationException("Police Badge / BP Number and Thana name are required.");
+
+        var email = dto.Email.Trim().ToLower();
+        if (await _context.Users.AnyAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct))
+            throw new ValidationException("An account with this email already exists.");
+
+        var status = dto.AutoVerify ? "Verified" : "Pending";
+        var user = new StaySpace.Domain.Entities.Identity.ApplicationUser
+        {
+            FullName = dto.FullName.Trim(),
+            Email = email,
+            Phone = dto.Phone.Trim(),
+            PasswordHash = AuthService.HashPassword(dto.Password),
+            Role = UserRole.Police,
+            IsActive = true,
+            IsVerified = dto.AutoVerify,
+            PoliceProfile = new PoliceOfficerProfile
+            {
+                BadgeNumber = dto.BadgeNumber.Trim(),
+                Rank = string.IsNullOrWhiteSpace(dto.Rank) ? "Sub-Inspector" : dto.Rank.Trim(),
+                ThanaName = dto.ThanaName.Trim(),
+                District = string.IsNullOrWhiteSpace(dto.District) ? "Dhaka" : dto.District.Trim(),
+                VerificationStatus = status,
+                VerifiedByAdminId = dto.AutoVerify ? adminId : null,
+                VerifiedAt = dto.AutoVerify ? DateTime.UtcNow : null,
+                AdminNote = dto.AutoVerify ? "Provisioned and verified by Super Admin" : "Pending review"
+            }
+        };
+
+        _context.Users.Add(user);
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = adminId,
+            ActorEmail = adminEmail ?? adminId.ToString(),
+            Action = "POLICE_OFFICER_PROVISIONED",
+            TargetType = "PoliceOfficerProfile",
+            TargetId = user.PoliceProfile.Id.ToString(),
+            Details = $"Super Admin provisioned Police Officer {user.FullName} (Badge: {user.PoliceProfile.BadgeNumber}, {user.PoliceProfile.ThanaName}, Status: {status})."
+        });
+
+        await _context.SaveChangesAsync(ct);
+
+        return new PoliceOfficerProfileDto
+        {
+            Id = user.PoliceProfile.Id,
+            UserId = user.Id,
+            FullName = user.FullName,
+            Email = user.Email,
+            Phone = user.Phone,
+            BadgeNumber = user.PoliceProfile.BadgeNumber,
+            Rank = user.PoliceProfile.Rank,
+            ThanaName = user.PoliceProfile.ThanaName,
+            District = user.PoliceProfile.District,
+            VerificationStatus = user.PoliceProfile.VerificationStatus,
+            VerifiedAt = user.PoliceProfile.VerifiedAt,
+            AdminNote = user.PoliceProfile.AdminNote,
+            QueryCount = 0
+        };
+    }
+
     public async Task<bool> ModeratePoliceOfficerAsync(Guid profileId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default)
     {
         var profile = await _context.PoliceOfficerProfiles

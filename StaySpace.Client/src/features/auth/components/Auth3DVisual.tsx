@@ -179,10 +179,10 @@ export const Auth3DVisual: React.FC = () => {
           <Building2 className="h-9 w-9 text-white" />
         </div>
         <h2 className="text-2xl font-black text-white tracking-tight">
-          Next-Gen Student Accommodation
+          Next-Gen Residential Platform
         </h2>
         <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-          Real-time seat vacancy mapping, instant digital agreements, and verified campus hostels across Bangladesh 🇧🇩
+          Real-time unit &amp; seat availability, instant digital agreements, and verified flats, rooms &amp; hostels across Bangladesh.
         </p>
 
         {/* Floating Mini Badges */}
@@ -190,14 +190,14 @@ export const Auth3DVisual: React.FC = () => {
           <div className="flex items-center gap-1.5 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-left backdrop-blur-sm">
             <KeyRound className="h-4 w-4 text-teal-400" />
             <div>
-              <p className="text-[10px] text-slate-400">Seat Booking</p>
+              <p className="text-[10px] text-slate-400">Smart Booking</p>
               <p className="text-xs font-bold text-white">Instant Lock</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-left backdrop-blur-sm">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
             <div>
-              <p className="text-[10px] text-slate-400">Verified Mess</p>
+              <p className="text-[10px] text-slate-400">Verified Homes</p>
               <p className="text-xs font-bold text-white">100% Secure</p>
             </div>
           </div>
@@ -211,7 +211,7 @@ export const Auth3DVisual: React.FC = () => {
           <p className="text-[10px] text-slate-400">Pan-Bangladesh</p>
         </div>
         <div>
-          <p className="text-lg font-bold text-emerald-400">bKash Pay</p>
+          <p className="text-lg font-bold text-emerald-400">Digital Pay</p>
           <p className="text-[10px] text-slate-400">Instant Rent</p>
         </div>
         <div>

@@ -45,9 +45,21 @@ export function AdminSidebar({ mobileOpen = false, onClose }: AdminSidebarProps)
       >
         {/* Logo */}
         <div className="flex items-center justify-between gap-2 px-5 py-5 border-b border-slate-700/60">
-          <div className="flex items-center gap-2">
-            <span className="text-xl font-bold text-white tracking-tight">StaySpace</span>
-            <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 text-xs font-semibold text-white">Admin</span>
+          <div className="flex items-center gap-2.5">
+            <svg viewBox="0 0 36 36" fill="none" className="h-8 w-8 shrink-0" aria-hidden="true">
+              <rect width="36" height="36" rx="10" fill="#4f46e5" />
+              <path d="M8.5 17L18 9L27.5 17" stroke="#FFFFFF" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M11.5 15.8V25.2C11.5 26.0284 12.1716 26.7 13 26.7H23C23.8284 26.7 24.5 26.0284 24.5 25.2V15.8" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M15.6 26.7V21.2C15.6 19.8745 16.6745 18.8 18 18.8C19.3255 18.8 20.4 19.8745 20.4 21.2V26.7" fill="rgba(255,255,255,0.2)" stroke="#c7d2fe" strokeWidth="1.9" strokeLinecap="round" />
+            </svg>
+            <div className="flex flex-col leading-none">
+              <span className="text-base font-black tracking-[-0.03em] text-white">
+                Stay<span className="text-indigo-400">Space</span>
+              </span>
+              <span className="mt-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-indigo-300">
+                Admin Portal
+              </span>
+            </div>
           </div>
           <button
             type="button"

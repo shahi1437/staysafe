@@ -128,7 +128,7 @@ builder.Services.AddSwaggerGen(c =>
     {
         Title = "StaySpace API",
         Version = "v1",
-        Description = "Production-grade RESTful API for StaySpace: SaaS House, Hostel, Room & Seat Booking Platform (Path B / DIU Presentation #1437).",
+        Description = "Production-grade RESTful API for StaySpace: SaaS Family Apartment, Single Room, Sublet, Hostel & Mess Booking Platform.",
         Contact = new OpenApiContact
         {
             Name = "Shahidur Rahman Shahi",

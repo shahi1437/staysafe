@@ -138,7 +138,7 @@ export const OwnerInvoicesPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Rent Invoices & Cash Ledger</h1>
           <p className="text-slate-500 mt-1">
-            Track rental collections, reconcile bKash transactions, and record on-premise cash handovers in Supabase.
+            Track rental collections, reconcile digital payments, and record on-premise cash handovers.
           </p>
         </div>
         <div className="flex gap-2">

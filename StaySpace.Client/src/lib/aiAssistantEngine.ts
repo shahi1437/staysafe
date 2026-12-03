@@ -21,10 +21,10 @@ const aliases = systemAssistantData.aliases as Record<string, string>;
 
 // English translated answers for dual-language support
 const enAnswers: Record<string, string> = {
-  about: 'StaySpace is a smart SaaS accommodation discovery and rental management platform for students and bachelors across Bangladesh.',
-  search: 'Use the Search page to find accommodations by university campus or area. You can filter by division, district, property type, budget, and amenities.',
+  about: 'StaySpace is a zero-subscription housing discovery and rental platform built for Bangladesh—connecting families, working professionals, and students directly with landlords.',
+  search: 'Use the Search page to find flats, single rooms, sublets, hostels, or mess seats by city or neighborhood. Filter by division, district, property type, budget, and amenities.',
   budget: 'Set minimum and maximum monthly rent filters in the search drawer to narrow down places matching your budget.',
-  amenities: 'Filter by amenities such as WiFi, AC, Generator, Meal, CCTV, Lift, Attached Bath, or Campus Bus Stoppage.',
+  amenities: 'Filter by amenities such as WiFi, AC, Generator, Meal, CCTV, Lift, Attached Bath, or Parking.',
   property_types: 'Available property types include Hostel, Mess, Apartment, Sublet, and Single Room with per-seat or whole-flat targets.',
   register: 'Open the Register page to create your account and select your role (Seeker, Tenant, or Property Owner).',
   login: 'Sign in to access your portal, view bookings, pay invoices, or manage listings.',
@@ -32,7 +32,7 @@ const enAnswers: Record<string, string> = {
   booking_status: 'Check the status of your booking requests (Pending, Approved, CheckedIn) in your Tenant Bookings portal.',
   cancel_booking: 'You can cancel pending booking requests directly from your Tenant Bookings page.',
   invoice: 'View monthly rent invoices, previous dues, utility charges, and payment receipts in your Tenant Invoices portal.',
-  pay_rent: 'Click "Pay with bKash" on any pending invoice to complete your online rent payment instantly.',
+  pay_rent: 'Click "Pay Now" on any pending invoice to complete your digital rent payment.',
   agreement: 'Access your legally binding verified digital tenancy agreement (#AGR-2026-0001) in your Tenant Agreement page.',
   complaint: 'Submit maintenance complaints (WiFi, Plumbing, Electrical, Cleaning) with photo uploads from the Tenant Complaints portal.',
   complaint_status: 'Track real-time progress on your maintenance tickets (Pending, In Progress, Resolved).',
@@ -183,14 +183,14 @@ export function queryStaySpaceAI(question: string, lang: 'bn' | 'en' = 'bn'): AI
     intent: 'unrecognized',
     answer:
       lang === 'bn'
-        ? 'দুঃখিত, আপনার প্রশ্নটি বুঝতে পারিনি। আপনি StaySpace-এ বাসা খোঁজা, সিট বুকিং, ভাড়া পরিশোধ (bKash) বা কমপ্লেইন সংক্রান্ত প্রশ্ন করতে পারেন।'
+        ? 'দুঃখিত, আপনার প্রশ্নটি বুঝতে পারিনি। আপনি StaySpace-এ বাসা খোঁজা, সিট বুকিং, ভাড়া পরিশোধ (ডিজিটাল পেমেন্ট) বা কমপ্লেইন সংক্রান্ত প্রশ্ন করতে পারেন।'
         : "I'm sorry, I couldn't recognize your query. Please ask questions specifically regarding StaySpace accommodation search, booking, rent payments, or complaints.",
     confidence: 0,
     isRefused: true,
   };
 }
 
-// AI Classifier based on D:\shahi-paid\ai-model\complaint_category.joblib
+// Lightweight bilingual keyword classifier for maintenance ticket categories
 export function predictComplaintCategory(text: string): string | null {
   if (!text || text.trim().length < 3) return null;
   const t = text.toLowerCase();

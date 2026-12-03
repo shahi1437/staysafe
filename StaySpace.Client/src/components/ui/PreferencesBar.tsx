@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Sun, Moon, Sparkles } from 'lucide-react';
+import { Sun, Moon, Sparkles } from 'lucide-react';
 import { useI18nStore } from '../../store/i18nStore';
 import { useThemeStore } from '../../store/themeStore';
 
@@ -14,77 +14,76 @@ export const PreferencesBar: React.FC<PreferencesBarProps> = ({
 }) => {
   const { lang, toggleLang } = useI18nStore();
   const { theme, setTheme } = useThemeStore();
-
-  const btnBase = darkSurface
-    ? 'border-slate-700 bg-slate-800/80 text-slate-200 hover:border-teal-500 hover:text-white'
-    : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50';
+  const isBn = lang === 'bn';
 
   return (
-    <div className="inline-flex items-center gap-2">
+    <div className="inline-flex items-center gap-2 shrink-0">
+      {/* ON/OFF Style Language Switcher (Fixed width — zero horizontal shift) */}
       <button
         type="button"
+        role="switch"
+        aria-checked={isBn}
+        aria-label="Switch language between English and Bangla"
         onClick={toggleLang}
-        title="Switch Language (বাংলা / English)"
-        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all ${btnBase}`}
+        title={isBn ? 'Switch to English' : 'বাংলা ভাষায় দেখুন'}
+        className={`relative inline-grid h-8 w-[84px] grid-cols-2 items-center rounded-full border p-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+          darkSurface
+            ? 'border-slate-700 bg-slate-800 hover:border-teal-500'
+            : 'border-slate-200/90 bg-slate-100 hover:border-teal-400'
+        }`}
       >
-        <Globe className="h-3.5 w-3.5 text-teal-500 shrink-0" />
-        <span>{lang === 'bn' ? '🇧🇩 বাংলা' : '🇬🇧 EN'}</span>
+        <span
+          aria-hidden="true"
+          className={`absolute top-0.5 bottom-0.5 w-[39px] rounded-full bg-teal-600 shadow-xs transition-transform duration-200 ease-out ${
+            isBn ? 'translate-x-[41px]' : 'translate-x-0'
+          }`}
+        />
+        <span
+          className={`relative z-10 text-center leading-none transition-colors ${
+            !isBn ? 'text-white' : darkSurface ? 'text-slate-300' : 'text-slate-600'
+          }`}
+        >
+          EN
+        </span>
+        <span
+          className={`relative z-10 text-center leading-none transition-colors ${
+            isBn ? 'text-white' : darkSurface ? 'text-slate-300' : 'text-slate-600'
+          }`}
+        >
+          বাং
+        </span>
       </button>
 
+      {/* Theme Selector */}
       <div
-        className={`inline-flex items-center rounded-xl border p-0.5 ${
-          darkSurface ? 'border-slate-700 bg-slate-800/80' : 'border-slate-200 bg-slate-100'
+        className={`inline-flex items-center rounded-full border p-0.5 ${
+          darkSurface ? 'border-slate-700 bg-slate-800/80' : 'border-slate-200/80 bg-slate-100/80'
         }`}
         role="group"
         aria-label="Theme selector"
       >
-        <button
-          type="button"
-          onClick={() => setTheme('light')}
-          title="Light Theme (White)"
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-all ${
-            theme === 'light'
-              ? 'bg-teal-600 text-white shadow-2xs'
-              : darkSurface
-              ? 'text-slate-300 hover:text-white'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Sun className="h-3 w-3" />
-          {!compact && <span className="hidden sm:inline">{lang === 'bn' ? 'সাদা' : 'Light'}</span>}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTheme('dark')}
-          title="Dark Theme (Black)"
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-all ${
-            theme === 'dark'
-              ? 'bg-teal-600 text-white shadow-2xs'
-              : darkSurface
-              ? 'text-slate-300 hover:text-white'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Moon className="h-3 w-3" />
-          {!compact && <span className="hidden sm:inline">{lang === 'bn' ? 'কালো' : 'Dark'}</span>}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setTheme('custom')}
-          title="Custom Emerald Teal Theme"
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-all ${
-            theme === 'custom'
-              ? 'bg-teal-600 text-white shadow-2xs'
-              : darkSurface
-              ? 'text-slate-300 hover:text-white'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Sparkles className="h-3 w-3" />
-          {!compact && <span className="hidden sm:inline">{lang === 'bn' ? 'টিল' : 'Teal'}</span>}
-        </button>
+        {[
+          { id: 'light' as const, icon: Sun, title: 'Light', bnLabel: 'সাদা', enLabel: 'Light' },
+          { id: 'dark' as const, icon: Moon, title: 'Dark', bnLabel: 'কালো', enLabel: 'Dark' },
+          { id: 'custom' as const, icon: Sparkles, title: 'Teal', bnLabel: 'টিল', enLabel: 'Teal' },
+        ].map(({ id, icon: Icon, title, bnLabel, enLabel }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTheme(id)}
+            title={title}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
+              theme === id
+                ? 'bg-teal-600 text-white shadow-2xs'
+                : darkSurface
+                ? 'text-slate-300 hover:text-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Icon className="h-3 w-3 shrink-0" />
+            {!compact && <span className="hidden sm:inline">{isBn ? bnLabel : enLabel}</span>}
+          </button>
+        ))}
       </div>
     </div>
   );

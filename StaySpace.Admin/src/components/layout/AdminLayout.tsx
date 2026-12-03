@@ -8,7 +8,15 @@ export function AdminLayout() {
   const { isAuthenticated, user } = useAdminAuthStore()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
-  if (!isAuthenticated || !user || user.role !== 'SuperAdmin') {
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/admin/login" replace />
+  }
+
+  if (user.role === 'Police') {
+    return <Navigate to="/police" replace />
+  }
+
+  if (user.role !== 'SuperAdmin') {
     return <Navigate to="/admin/login" replace />
   }
 

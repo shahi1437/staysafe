@@ -15,8 +15,6 @@ namespace StaySpace.API.Controllers.Client;
 public class TenantComplianceController : ControllerBase
 {
     private const long MaxDocumentBytes = 3 * 1024 * 1024;
-    private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".webp" };
-    private static readonly HashSet<string> AllowedMimeTypes = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/jpg", "image/png", "image/webp" };
 
     private readonly ITenantComplianceService _service;
     private readonly IWebHostEnvironment _env;
@@ -51,40 +49,25 @@ public class TenantComplianceController : ControllerBase
     [SwaggerOperation(Summary = "Upload tenant NID / ID document image (max 3 MB, JPG/PNG/WebP)")]
     public async Task<IActionResult> UploadDocument(IFormFile file, CancellationToken ct)
     {
-        if (file == null || file.Length == 0)
-            return BadRequest(ApiResponse<object>.Failure("No image file provided."));
-
-        if (file.Length > MaxDocumentBytes)
-            return BadRequest(ApiResponse<object>.Failure("Document image exceeds maximum 3 MB limit."));
-
-        var ext = Path.GetExtension(file.FileName);
-        if (string.IsNullOrWhiteSpace(ext) || !AllowedExtensions.Contains(ext) || !AllowedMimeTypes.Contains(file.ContentType))
-            return BadRequest(ApiResponse<object>.Failure("Invalid format. Only JPG, PNG, and WebP images are permitted."));
-
-        var webRoot = string.IsNullOrWhiteSpace(_env.WebRootPath)
-            ? Path.Combine(_env.ContentRootPath, "wwwroot")
-            : _env.WebRootPath;
-
-        var uploadDir = Path.Combine(webRoot, "uploads", "documents");
-        Directory.CreateDirectory(uploadDir);
-
-        var fileName = $"{Guid.NewGuid():N}{ext.ToLowerInvariant()}";
-        var fullPath = Path.Combine(uploadDir, fileName);
-
-        await using var stream = new FileStream(fullPath, FileMode.Create);
-        await file.CopyToAsync(stream, ct);
+        var saved = await UploadSecurityHelper.SaveValidatedImageAsync(
+            file,
+            _env.WebRootPath,
+            _env.ContentRootPath,
+            "documents",
+            MaxDocumentBytes,
+            ct);
 
         return Ok(ApiResponse<object>.Success(new
         {
-            url = $"/uploads/documents/{fileName}",
-            fileName,
-            sizeBytes = file.Length
+            url = saved.Url,
+            fileName = saved.FileName,
+            sizeBytes = saved.SizeBytes
         }, "Document image uploaded cleanly."));
     }
 
     [HttpPost("documents")]
     [Authorize(Roles = "Tenant,Seeker,SuperAdmin")]
-    [SwaggerOperation(Summary = "Attach uploaded NID Front/Back/Student ID document metadata")]
+    [SwaggerOperation(Summary = "Attach uploaded NID Front/Back or Work/Institution ID document metadata")]
     public async Task<IActionResult> AddDocument([FromBody] AddTenantDocumentDto dto, CancellationToken ct)
     {
         var created = await _service.AddMyDocumentAsync(User.GetUserId(), dto, ct);

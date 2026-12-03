@@ -9,8 +9,7 @@ import { HomePage } from '../features/guest/HomePage';
 import { SearchPage } from '../features/search/SearchPage';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
 import { LoginPage } from '../features/auth/LoginPage';
-import { CommandCenterPage } from '../features/commandCenter/CommandCenterPage';
-import { SaaSPlansPage } from '../features/pricing/SaaSPlansPage';
+import { PricingPage } from '../features/pricing/PricingPage';
 import { FavoritesPage } from '../features/engagement/FavoritesPage';
 import { NotificationsPage } from '../features/engagement/NotificationsPage';
 import { AccountProfilePage } from '../features/profile/AccountProfilePage';
@@ -35,10 +34,6 @@ import { OwnerAllocationsPage } from '../features/owner/OwnerAllocationsPage';
 import { OwnerInvoicesPage } from '../features/owner/OwnerInvoicesPage';
 import { OwnerComplaintsPage } from '../features/owner/OwnerComplaintsPage';
 
-// Police Verification Portal
-import { PoliceLayout } from '../features/police/PoliceLayout';
-import { PolicePortalPage } from '../features/police/PolicePortalPage';
-
 export const ClientRoutes: React.FC = () => {
   return (
     <Routes>
@@ -50,9 +45,8 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/profile" element={<AccountProfilePage />} />
-        <Route path="/command-center" element={<CommandCenterPage />} />
-        <Route path="/demo" element={<CommandCenterPage />} />
-        <Route path="/pricing" element={<SaaSPlansPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
+        <Route path="/business-model" element={<PricingPage />} />
       </Route>
 
       {/* Auth */}
@@ -81,11 +75,6 @@ export const ClientRoutes: React.FC = () => {
         <Route path="allocations" element={<OwnerAllocationsPage />} />
         <Route path="invoices" element={<OwnerInvoicesPage />} />
         <Route path="complaints" element={<OwnerComplaintsPage />} />
-      </Route>
-
-      {/* Police Verification Portal */}
-      <Route path="/portal/police" element={<PoliceLayout />}>
-        <Route index element={<PolicePortalPage />} />
       </Route>
 
       {/* Fallback */}

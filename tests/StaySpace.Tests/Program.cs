@@ -85,20 +85,33 @@ var regEscAttempt = await authService.RegisterAsync(new RegisterRequest
 });
 Assert(regEscAttempt.User.Role == UserRole.Seeker, "Security-01: Registering with SuperAdmin role downgrades cleanly to Seeker");
 
-// 2. Police Verification Guard & Immutable Audit Logging (FR-12)
-var policeReg = await authService.RegisterAsync(new RegisterRequest
+// 2. Police Self-Registration Blocked, Admin Provisioning & Verification Audit Guard (FR-12)
+await AssertThrowsAsync<ValidationException>(() => authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Self Signup Police",
+    Email = "self.police@dmp.gov.bd",
+    Phone = "01711000888",
+    Password = "Police@12345",
+    Role = UserRole.Police,
+    BadgeNumber = "DMP-SELF-1",
+    ThanaName = "Mirpur Model Thana"
+}), "Security-02a: Public self-registration for Police role is blocked");
+
+var admin = await db.Users.FirstAsync(u => u.Role == UserRole.SuperAdmin);
+var policeProvisioned = await policeService.CreatePoliceOfficerAsync(new CreatePoliceOfficerDto
 {
     FullName = "Pending Officer",
     Email = "pending.police@dmp.gov.bd",
     Phone = "01711000999",
     Password = "Police@12345",
-    Role = UserRole.Police,
     BadgeNumber = "DMP-NEW-901",
-    ThanaName = "Mirpur Model Thana"
-});
-Assert(policeReg.User.Role == UserRole.Police, "Police-01: Public Police registration creates Police account");
+    ThanaName = "Mirpur Model Thana",
+    AutoVerify = false
+}, admin.Id, admin.Email);
+var policeLogin = await authService.PoliceLoginAsync(new LoginRequest { Email = "pending.police@dmp.gov.bd", Password = "Police@12345" });
+Assert(policeLogin.User.Role == UserRole.Police, "Police-01: SuperAdmin provisions Police Officer and dedicated PoliceLogin succeeds");
 
-await AssertThrowsAsync<ValidationException>(() => policeService.SearchAsync(policeReg.User.Id, new PoliceSearchRequestDto
+await AssertThrowsAsync<ValidationException>(() => policeService.SearchAsync(policeProvisioned.UserId, new PoliceSearchRequestDto
 {
     QueryType = "NID",
     SearchQuery = "19992691234001122",
@@ -106,16 +119,14 @@ await AssertThrowsAsync<ValidationException>(() => policeService.SearchAsync(pol
     Reason = "Check unverified badge denial"
 }), "Security-02: Unverified Police Officer is blocked from searching tenant records");
 
-var admin = await db.Users.FirstAsync(u => u.Role == UserRole.SuperAdmin);
-var pendingOfficerProfile = await db.PoliceOfficerProfiles.FirstAsync(p => p.UserId == policeReg.User.Id);
-await policeService.ModeratePoliceOfficerAsync(pendingOfficerProfile.Id, new ModerateVerificationDto { Status = "Verified" }, admin.Id, admin.Email);
+await policeService.ModeratePoliceOfficerAsync(policeProvisioned.Id, new ModerateVerificationDto { Status = "Verified" }, admin.Id, admin.Email);
 
-var searchRes = await policeService.SearchAsync(policeReg.User.Id, new PoliceSearchRequestDto
+var searchRes = await policeService.SearchAsync(policeProvisioned.UserId, new PoliceSearchRequestDto
 {
     QueryType = "NID",
     SearchQuery = "19992691234001122",
     CaseReferenceNumber = "GD-2026-TEST",
-    Reason = "Routine campus hostel NID verification"
+    Reason = "Routine residency NID verification"
 });
 Assert(searchRes.TotalMatches >= 1 && await db.PoliceAccessLogs.AnyAsync(l => l.Id == searchRes.AccessLogId),
     "Police-02: Verified Officer lookup returns tenant/landlord match & writes immutable PoliceAccessLog");
@@ -138,7 +149,7 @@ var unapprovedPropId = await propertyService.CreatePropertyAsync(owner.Id, new C
     TotalRooms = 4
 });
 var anonView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, null, false);
-var otherView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, policeReg.User.Id, false);
+var otherView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, policeProvisioned.UserId, false);
 var ownerView = await propertyService.GetPropertyByIdAsync(unapprovedPropId, owner.Id, false);
 Assert(anonView == null && otherView == null && ownerView != null,
     "Security-03: Unapproved property hidden from anonymous & third parties, visible only to owning Landlord");
@@ -197,7 +208,7 @@ var session = await gatewayService.InitiatePaymentAsync(owner.Id, new InitiatePa
 {
     Purpose = "AdBoost",
     ReferenceId = boostId,
-    Method = PaymentMethod.bKash
+    Method = PaymentMethod.DigitalPayment
 });
 await AssertThrowsAsync<UnauthorizedAccessException>(() => gatewayService.ProcessSignedWebhookAsync(new PaymentWebhookPayloadDto
 {

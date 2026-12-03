@@ -75,7 +75,7 @@ const statusBadge = (status: string) => {
 export default function AdminAdsPage() {
   const [tab, setTab] = useState<'ads' | 'payments' | 'refunds'>('ads')
   const [refundTarget, setRefundTarget] = useState<AdminRefund | null>(null)
-  const [adminNote, setAdminNote] = useState('Refund disbursed via bKash/bank settlement')
+  const [adminNote, setAdminNote] = useState('Refund disbursed via digital/bank settlement')
   const qc = useQueryClient()
 
   const { data: ads = [], isLoading: adsLoading } = useQuery<AdminAdvertisement[]>({
@@ -389,7 +389,7 @@ export default function AdminAdsPage() {
                                 size="sm"
                                 variant="success"
                                 onClick={() => {
-                                  setAdminNote('Refund disbursed via bKash/bank settlement')
+                                  setAdminNote('Refund disbursed via digital/bank settlement')
                                   setRefundTarget(r)
                                 }}
                               >

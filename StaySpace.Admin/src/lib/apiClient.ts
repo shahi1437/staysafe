@@ -35,7 +35,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     const requestUrl = error.config?.url ?? ''
-    const isAuthEndpoint = requestUrl.includes('/admin/auth/login')
+    const isAuthEndpoint = requestUrl.includes('/auth/login')
 
     if (error.response?.status === 401 && !isAuthEndpoint) {
       useAdminAuthStore.getState().clearAuth()

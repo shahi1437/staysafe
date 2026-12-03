@@ -124,8 +124,8 @@ export const TenantInvoicesPage: React.FC = () => {
               <CreditCard className="h-5 w-5 text-teal-600" />
             </div>
             <div>
-              <p className="text-xs text-slate-400">Payment Gateway</p>
-              <p className="font-bold text-teal-700 text-sm">bKash / Nagad / SSLCommerz</p>
+              <p className="text-xs text-slate-400">Payment Channel</p>
+              <p className="font-bold text-teal-700 text-sm">Digital Payment &amp; Cash</p>
             </div>
           </CardBody>
         </Card>

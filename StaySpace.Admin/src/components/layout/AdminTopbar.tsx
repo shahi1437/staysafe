@@ -1,6 +1,7 @@
-import { Bell, Globe, Sun, Moon, Sparkles, Menu } from 'lucide-react'
+import { Bell, Menu } from 'lucide-react'
 import { useAdminAuthStore } from '../../store/adminAuthStore'
 import { useAdminUiStore } from '../../store/adminUiStore'
+import { AdminPreferencesBar } from '../ui/AdminPreferencesBar'
 import { Link, useLocation } from 'react-router-dom'
 
 const breadcrumbMap: Record<string, { en: string; bn: string }> = {
@@ -19,7 +20,7 @@ interface AdminTopbarProps {
 
 export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
   const { user } = useAdminAuthStore()
-  const { lang, toggleLang, theme, setTheme } = useAdminUiStore()
+  const { lang } = useAdminUiStore()
   const { pathname } = useLocation()
   const crumbs = breadcrumbMap[pathname] ?? { en: 'Admin', bn: 'অ্যাডমিন' }
 
@@ -39,34 +40,7 @@ export function AdminTopbar({ onMenuClick }: AdminTopbarProps) {
         <span className="text-slate-700 sm:text-slate-500 font-medium sm:font-normal truncate">{lang === 'bn' ? crumbs.bn : crumbs.en}</span>
       </div>
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={toggleLang}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 sm:px-2.5 py-1 text-xs font-bold text-slate-700 hover:border-indigo-300"
-        >
-          <Globe className="h-3.5 w-3.5 text-indigo-600" />
-          {lang === 'bn' ? '🇧🇩 বাংলা' : '🇬🇧 EN'}
-        </button>
-
-        <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
-          {[
-            { id: 'light' as const, icon: Sun, title: 'Light' },
-            { id: 'dark' as const, icon: Moon, title: 'Dark' },
-            { id: 'custom' as const, icon: Sparkles, title: 'Teal' },
-          ].map(({ id, icon: Icon, title }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTheme(id)}
-              title={title}
-              className={`rounded-md p-1 transition-all ${
-                theme === id ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-            </button>
-          ))}
-        </div>
+        <AdminPreferencesBar compact />
 
         <Link
           to="/admin/audit"

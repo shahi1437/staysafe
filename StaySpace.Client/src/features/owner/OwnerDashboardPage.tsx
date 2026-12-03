@@ -130,7 +130,7 @@ export const OwnerDashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
-            Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'} 👋
+            Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'}
           </h1>
           <p className="text-slate-500 mt-1">
             Real-time portfolio management and tenant activity connected to Supabase.
@@ -223,7 +223,7 @@ export const OwnerDashboardPage: React.FC = () => {
             <div>
               <h2 className="text-base font-bold text-slate-800">Pending Booking Applications</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Students and tenants waiting for your approval to pay deposit.
+                Applicants and residents waiting for your approval to pay deposit.
               </p>
             </div>
             <Link to="/portal/owner/bookings" className="text-xs font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1">

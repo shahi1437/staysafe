@@ -124,7 +124,7 @@ export const TenantDashboardPage: React.FC = () => {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-800">
-          Good morning, {user?.fullName?.split(' ')[0] || 'Tenant'} 👋
+          Good morning, {user?.fullName?.split(' ')[0] || 'Tenant'}
         </h1>
         <p className="text-slate-500 mt-1">Here is your verified accommodation portal loaded live from Supabase.</p>
       </div>

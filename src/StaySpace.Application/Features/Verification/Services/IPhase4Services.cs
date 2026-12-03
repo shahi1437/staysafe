@@ -22,8 +22,9 @@ public interface IPolicePortalService
     Task<PoliceSearchResponseDto> SearchAsync(Guid officerUserId, PoliceSearchRequestDto dto, CancellationToken ct = default);
     Task<List<PoliceAccessLogDto>> GetAccessLogsAsync(Guid? officerUserId = null, CancellationToken ct = default);
 
-    // Admin Oversight (Police verification + Tenant NID moderation)
+    // Admin Oversight (Police provisioning/verification + Tenant NID moderation)
     Task<List<PoliceOfficerProfileDto>> GetAllPoliceOfficersAsync(CancellationToken ct = default);
+    Task<PoliceOfficerProfileDto> CreatePoliceOfficerAsync(CreatePoliceOfficerDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
     Task<bool> ModeratePoliceOfficerAsync(Guid profileId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
     Task<List<AdminTenantVerificationDto>> GetTenantProfilesForAdminAsync(CancellationToken ct = default);
     Task<bool> ModerateTenantProfileAsync(Guid userId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);

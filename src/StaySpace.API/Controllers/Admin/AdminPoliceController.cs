@@ -22,11 +22,23 @@ public class AdminPoliceController : ControllerBase
     }
 
     [HttpGet("officers")]
-    [SwaggerOperation(Summary = "List all registered Police Officers for Admin verification")]
+    [SwaggerOperation(Summary = "List all Police Officers for Admin verification & oversight")]
     public async Task<IActionResult> GetOfficers(CancellationToken ct)
     {
         var list = await _policeService.GetAllPoliceOfficersAsync(ct);
         return Ok(list);
+    }
+
+    [HttpPost("officers")]
+    [SwaggerOperation(Summary = "Provision a new Police Officer verification account (SuperAdmin only)")]
+    public async Task<IActionResult> CreateOfficer([FromBody] CreatePoliceOfficerDto dto, CancellationToken ct)
+    {
+        var created = await _policeService.CreatePoliceOfficerAsync(
+            dto,
+            User.GetUserId(),
+            User.FindFirstValue(ClaimTypes.Email),
+            ct);
+        return Ok(created);
     }
 
     [HttpPost("officers/{profileId}/moderate")]

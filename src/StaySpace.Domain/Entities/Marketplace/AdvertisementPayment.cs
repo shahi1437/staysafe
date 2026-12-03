@@ -14,7 +14,7 @@ public class AdvertisementPayment : BaseEntity
     // PaymentType: AdPublish | AdExtend | AdBoost
     public string PaymentType { get; set; } = "AdBoost";
     public decimal Amount { get; set; }
-    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.bKash;
+    public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.DigitalPayment;
     public string TransactionId { get; set; } = string.Empty;
     public string ReceiptNumber { get; set; } = string.Empty;
     public DateTime PaidAt { get; set; } = DateTime.UtcNow;

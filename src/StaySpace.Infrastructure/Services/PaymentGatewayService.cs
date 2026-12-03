@@ -161,10 +161,11 @@ public class PaymentGatewayService : IPaymentGatewayService
 
         var prefix = session.GatewayProvider switch
         {
+            PaymentMethod.DigitalPayment => "PAY",
+            PaymentMethod.Card => "CARD",
             PaymentMethod.bKash => "BKASH",
             PaymentMethod.Nagad => "NAGAD",
             PaymentMethod.SSLCommerz => "SSLCZ",
-            PaymentMethod.Card => "CARD",
             _ => "GW"
         };
 

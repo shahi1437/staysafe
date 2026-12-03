@@ -1,8 +1,10 @@
+export type AdminActorRole = 'SuperAdmin' | 'Police'
+
 export interface AdminUser {
   id: string
   fullName: string
   email: string
-  role: 'SuperAdmin'
+  role: AdminActorRole
 }
 
 export interface OwnerKycRecord {

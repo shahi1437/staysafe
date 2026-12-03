@@ -23,7 +23,7 @@ public class PaymentsController : ControllerBase
 
     [HttpPost("initiate")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
-    [SwaggerOperation(Summary = "Initiate a verified payment checkout session (bKash / Nagad / SSLCommerz / Card)")]
+    [SwaggerOperation(Summary = "Initiate a verified digital payment checkout session (Digital Wallet / Card)")]
     [ProducesResponseType(typeof(ApiResponse<PaymentSessionResponseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Initiate([FromBody] InitiatePaymentDto dto, CancellationToken ct)
     {

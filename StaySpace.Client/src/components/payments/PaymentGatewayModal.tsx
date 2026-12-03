@@ -7,7 +7,7 @@ import {
   XCircle,
   AlertTriangle,
   Lock,
-  Smartphone,
+  Wallet,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -49,24 +49,18 @@ interface PaymentGatewayModalProps {
   onVerifiedSuccess: (result: PaymentVerificationResult) => void;
 }
 
-const GATEWAY_THEMES: Record<string, { label: string; bg: string; badge: string; hint: string }> = {
-  bKash: {
-    label: 'bKash Checkout',
-    bg: 'bg-[#E2136E]',
-    badge: 'bKash Merchant Wallet',
-    hint: 'Enter any 11-digit bKash number (e.g. 01711223344) & OTP/PIN (e.g. 123456)',
+const GATEWAY_THEMES: Record<'DigitalPayment' | 'Card', { label: string; bg: string; badge: string; hint: string }> = {
+  DigitalPayment: {
+    label: 'Digital Payment',
+    bg: 'bg-teal-700',
+    badge: 'StaySpace Digital Wallet Checkout',
+    hint: 'Enter your 11+ digit digital wallet / account number and 4–6 digit OTP / PIN',
   },
-  Nagad: {
-    label: 'Nagad e-Com',
-    bg: 'bg-[#EC1C24]',
-    badge: 'Nagad Verified Merchant',
-    hint: 'Enter any 11-digit Nagad number (e.g. 01811223344) & PIN (e.g. 1234)',
-  },
-  SSLCommerz: {
-    label: 'SSLCommerz Gateway',
-    bg: 'bg-indigo-900',
-    badge: 'SSLCommerz Card / NetBanking',
-    hint: 'Enter test card/account (e.g. 424242424242) & OTP 123456',
+  Card: {
+    label: 'Online Card Payment',
+    bg: 'bg-slate-900',
+    badge: 'Encrypted Card / NetBanking',
+    hint: 'Enter your card / bank account number (11+ digits) and verification OTP',
   },
 };
 
@@ -79,11 +73,11 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   amount,
   onVerifiedSuccess,
 }) => {
-  const [selectedMethod, setSelectedMethod] = useState<'bKash' | 'Nagad' | 'SSLCommerz'>('bKash');
+  const [selectedMethod, setSelectedMethod] = useState<'DigitalPayment' | 'Card'>('DigitalPayment');
   const [stage, setStage] = useState<'select' | 'gateway' | 'receipt'>('select');
   const [session, setSession] = useState<PaymentSessionInfo | null>(null);
-  const [walletOrCard, setWalletOrCard] = useState('01711223344');
-  const [otpCode, setOtpCode] = useState('123456');
+  const [walletOrCard, setWalletOrCard] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [receipt, setReceipt] = useState<PaymentVerificationResult | null>(null);
 
@@ -92,6 +86,8 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
       setStage('select');
       setSession(null);
       setReceipt(null);
+      setWalletOrCard('');
+      setOtpCode('');
     }
   }, [isOpen, referenceId]);
 
@@ -140,10 +136,10 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
     }
   };
 
-  const theme = GATEWAY_THEMES[selectedMethod] ?? GATEWAY_THEMES.bKash;
+  const theme = GATEWAY_THEMES[selectedMethod] ?? GATEWAY_THEMES.DigitalPayment;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="StaySpace Secure Checkout" size="md">
+    <Modal isOpen={isOpen} onClose={onClose} title="StaySpace Digital Checkout" size="md">
       {stage === 'select' && (
         <div className="p-6 space-y-5">
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-4">
@@ -159,20 +155,20 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-2.5">
               Choose Payment Channel
             </label>
-            <div className="grid grid-cols-3 gap-3">
-              {(['bKash', 'Nagad', 'SSLCommerz'] as const).map((method) => (
+            <div className="grid grid-cols-2 gap-3">
+              {(['DigitalPayment', 'Card'] as const).map((method) => (
                 <button
                   key={method}
                   type="button"
                   onClick={() => setSelectedMethod(method)}
-                  className={`py-3.5 px-2 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
+                  className={`py-3.5 px-3 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
                     selectedMethod === method
                       ? 'border-teal-600 bg-teal-50 text-teal-800 ring-1 ring-teal-600 shadow-xs'
                       : 'border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
                 >
-                  {method === 'SSLCommerz' ? <CreditCard className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
-                  <span>{method === 'SSLCommerz' ? 'SSLCommerz / Card' : `${method} Wallet`}</span>
+                  {method === 'Card' ? <CreditCard className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
+                  <span>{method === 'Card' ? 'Card / Online Bank' : 'Digital Payment'}</span>
                 </button>
               ))}
             </div>
@@ -221,7 +217,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {selectedMethod === 'SSLCommerz' ? 'Card / Account Number' : `${selectedMethod} Account Number`}
+                {selectedMethod === 'Card' ? 'Card / Bank Account Number' : 'Digital Wallet / Account Number'}
               </label>
               <input
                 type="text"

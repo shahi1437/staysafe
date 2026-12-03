@@ -4,7 +4,7 @@ export type GenderTarget = 'Male' | 'Female' | 'Family' | 'Any';
 export type SeatStatus = 'Available' | 'Reserved' | 'Occupied' | 'Maintenance';
 export type BookingStatus = 'Pending' | 'Approved' | 'Rejected' | 'CheckedIn' | 'Cancelled';
 export type InvoiceStatus = 'Pending' | 'Paid' | 'PartiallyPaid' | 'Overdue';
-export type PaymentMethod = 'Cash' | 'SSLCommerz' | 'bKash' | 'Stripe' | 'Nagad' | 'Card';
+export type PaymentMethod = 'Cash' | 'DigitalPayment' | 'Card' | 'SSLCommerz' | 'bKash' | 'Stripe' | 'Nagad';
 
 export interface Amenity {
   id: string;
@@ -103,6 +103,7 @@ export interface PagedResult<T> {
   isRelatedFallback?: boolean;
   relatedSuggestions?: T[];
   queryElapsedMs?: number;
+  apiOffline?: boolean;
 }
 
 export interface PropertySearchResult {

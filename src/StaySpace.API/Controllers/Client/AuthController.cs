@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Auth.Services;
+using StaySpace.Domain.Enums;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Client;
@@ -21,12 +22,17 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    [SwaggerOperation(Summary = "Sign in to user/owner account")]
+    [SwaggerOperation(Summary = "Sign in to seeker, tenant, or owner account")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var response = await _authService.LoginAsync(request, ct);
+        if (response.User.Role is UserRole.SuperAdmin or UserRole.Police)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ApiResponse<object>.Failure("Administrative and Police verification accounts must sign in through the Admin & Verification Console."));
+        }
         return Ok(ApiResponse<AuthResponse>.Success(response, "Login successful."));
     }
 

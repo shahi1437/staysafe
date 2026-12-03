@@ -2,23 +2,36 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
+using StaySpace.Application.Features.Auth.DTOs;
+using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Application.Features.Verification.Services;
 using Swashbuckle.AspNetCore.Annotations;
 
-namespace StaySpace.API.Controllers.Client;
+namespace StaySpace.API.Controllers.Police;
 
 [ApiController]
-[Authorize(Roles = "Police,SuperAdmin")]
+[Authorize(Roles = "Police")]
 [Route("api/v1/police")]
 [Produces("application/json")]
 public class PolicePortalController : ControllerBase
 {
     private readonly IPolicePortalService _policeService;
+    private readonly IAuthService _authService;
 
-    public PolicePortalController(IPolicePortalService policeService)
+    public PolicePortalController(IPolicePortalService policeService, IAuthService authService)
     {
         _policeService = policeService;
+        _authService = authService;
+    }
+
+    [HttpPost("auth/login")]
+    [AllowAnonymous]
+    [SwaggerOperation(Summary = "Authenticate a verified Police Officer for the Verification Portal")]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
+    {
+        var response = await _authService.PoliceLoginAsync(request, ct);
+        return Ok(ApiResponse<AuthResponse>.Success(response, "Officer authenticated."));
     }
 
     [HttpGet("profile")]

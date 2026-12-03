@@ -178,7 +178,7 @@ export const NotificationsPage: React.FC = () => {
               {[
                 { key: 'nearbyAlertsEnabled' as const, label: 'Nearby Property Alerts', desc: 'Alert when new listings match your saved searches' },
                 { key: 'bookingAlertsEnabled' as const, label: 'Booking & Agreement Updates', desc: 'Approval, check-in, and deposit reminders' },
-                { key: 'paymentAlertsEnabled' as const, label: 'Rent & Payment Receipts', desc: 'Confirmation for bKash, Nagad, and SSLCommerz' },
+                { key: 'paymentAlertsEnabled' as const, label: 'Rent & Payment Receipts', desc: 'Confirmation for digital payments and rent receipts' },
                 { key: 'emailDigestEnabled' as const, label: 'Weekly Email Summary', desc: 'Weekly shortlist and rent balance recap' },
               ].map((item) => (
                 <label

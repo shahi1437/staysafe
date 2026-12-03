@@ -8,7 +8,7 @@ public class AdvertisementBoost : BaseEntity
     public Advertisement Advertisement { get; set; } = null!;
 
     public Guid OwnerId { get; set; }
-    public string BoostPlanName { get; set; } = "Campus Spotlight";
+    public string BoostPlanName { get; set; } = "Local Spotlight";
     public int BoostDays { get; set; } = 7;
     public int PriorityScore { get; set; } = 10;
     public decimal TotalCost { get; set; }

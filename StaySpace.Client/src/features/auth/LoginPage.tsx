@@ -8,12 +8,11 @@ import {
   EyeOff,
   UserCheck,
   Building,
-  GraduationCap,
-  Sparkles,
-  Shield,
-  ExternalLink,
+  Compass,
   AlertCircle,
   Home,
+  LogIn,
+  UserPlus,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
@@ -39,9 +38,7 @@ const registerSchema = z.object({
   password: z
     .string()
     .min(6, 'Password must be at least 6 characters / পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে'),
-  role: z.enum(['Seeker', 'Tenant', 'Owner', 'Police']),
-  badgeNumber: z.string().optional(),
-  thanaName: z.string().optional(),
+  role: z.enum(['Seeker', 'Tenant', 'Owner']),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -59,17 +56,15 @@ const extractServerError = (err: any, fallback: string): string => {
 };
 
 const roleHomeRoute = (role?: string): string => {
-  if (role === 'Police') return '/portal/police';
   if (role === 'Owner') return '/portal/owner';
   if (role === 'Tenant') return '/portal/tenant';
   return '/search';
 };
 
-const normalizeRoleParam = (raw: string | null): 'Seeker' | 'Tenant' | 'Owner' | 'Police' | null => {
+const normalizeRoleParam = (raw: string | null): 'Seeker' | 'Tenant' | 'Owner' | null => {
   const r = raw?.trim().toLowerCase();
   if (r === 'owner' || r === 'landlord') return 'Owner';
   if (r === 'tenant') return 'Tenant';
-  if (r === 'police') return 'Police';
   if (r === 'seeker') return 'Seeker';
   return null;
 };
@@ -86,7 +81,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
 
   const [tab, setTab] = useState<'signin' | 'register'>(initialTab);
   const [showPass, setShowPass] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<'Seeker' | 'Tenant' | 'Owner' | 'Police'>(initialRole);
+  const [selectedRole, setSelectedRole] = useState<'Seeker' | 'Tenant' | 'Owner'>(initialRole);
   const [serverError, setServerError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -110,7 +105,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
   const {
     register: registerLogin,
     handleSubmit: handleSubmitLogin,
-    setValue: setLoginValue,
     formState: { errors: loginErrors, isSubmitting: isLoginSubmitting },
   } = useForm<LoginFormData>({ resolver: zodResolver(loginSchema) });
 
@@ -163,8 +157,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
         phone: data.phone.trim(),
         password: data.password,
         role: selectedRole,
-        badgeNumber: data.badgeNumber?.trim() || undefined,
-        thanaName: data.thanaName?.trim() || undefined,
       };
       const res = await apiClient.post('/client/auth/register', payload);
       const loggedUser = res.data.data.user;
@@ -212,24 +204,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
             <button
               type="button"
               onClick={() => switchTab('signin')}
-              className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all ${
+              className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all ${
                 tab === 'signin'
                   ? 'bg-teal-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {lang === 'bn' ? '🔑 সাইন ইন' : '🔑 Sign In'}
+              <LogIn className="h-4 w-4" />
+              <span>{lang === 'bn' ? 'সাইন ইন' : 'Sign In'}</span>
             </button>
             <button
               type="button"
               onClick={() => switchTab('register')}
-              className={`flex-1 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all ${
+              className={`flex-1 inline-flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all ${
                 tab === 'register'
                   ? 'bg-teal-600 text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {lang === 'bn' ? '📝 নতুন অ্যাকাউন্ট' : '📝 Create Account'}
+              <UserPlus className="h-4 w-4" />
+              <span>{lang === 'bn' ? 'নতুন অ্যাকাউন্ট' : 'Create Account'}</span>
             </button>
           </div>
 
@@ -248,8 +242,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                 </h1>
                 <p className="mt-1 text-xs text-slate-500">
                   {lang === 'bn'
-                    ? 'আপনার মেস, সিট বুকিং বা রেন্টাল পোর্টাল অ্যাক্সেস করতে লগইন করুন।'
-                    : 'Sign in to access your role-specific accommodation workspace.'}
+                    ? 'আপনার ফ্ল্যাট, বুকিং বা রেন্টাল পোর্টাল অ্যাক্সেস করতে লগইন করুন।'
+                    : 'Sign in to access your residential booking or property management portal.'}
                 </p>
               </div>
 
@@ -294,92 +288,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                   {lang === 'bn' ? 'নতুন অ্যাকাউন্ট খুলুন →' : 'Create a new account →'}
                 </button>
               </p>
-
-              {/* Quick Demo Credentials Bar */}
-              <div className="mt-5 rounded-2xl bg-teal-50/70 border border-teal-200/80 p-4">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-teal-900 flex items-center gap-1">
-                    <Sparkles className="h-3 w-3 text-teal-600" />
-                    {lang === 'bn' ? 'দ্রুত টেস্ট ডেমো একাউন্ট (অটো-ফিল)' : 'Quick Demo Auto-Fill (Evaluation)'}
-                  </span>
-                  <span className="text-[10px] bg-teal-200/60 text-teal-800 px-2 py-0.5 rounded-full font-semibold">
-                    Demo
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginValue('email', 'karim@stayspace.com');
-                      setLoginValue('password', 'Owner@12345');
-                      toast('Owner demo filled — click Sign In.');
-                    }}
-                    className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200 shadow-2xs hover:border-teal-500 transition-all text-xs"
-                  >
-                    <Building className="h-4 w-4 text-teal-600 mb-1" />
-                    <span className="font-bold text-slate-800">Owner</span>
-                    <span className="text-[10px] text-teal-600">Karim</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginValue('email', 'shahi@diu.edu.bd');
-                      setLoginValue('password', 'Tenant@12345');
-                      toast('Tenant demo filled — click Sign In.');
-                    }}
-                    className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200 shadow-2xs hover:border-teal-500 transition-all text-xs"
-                  >
-                    <UserCheck className="h-4 w-4 text-teal-600 mb-1" />
-                    <span className="font-bold text-slate-800">Tenant</span>
-                    <span className="text-[10px] text-teal-600">Shahi</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginValue('email', 'tanvir@diu.edu.bd');
-                      setLoginValue('password', 'Seeker@12345');
-                      toast('Seeker demo filled — click Sign In.');
-                    }}
-                    className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-teal-200 shadow-2xs hover:border-teal-500 transition-all text-xs"
-                  >
-                    <GraduationCap className="h-4 w-4 text-teal-600 mb-1" />
-                    <span className="font-bold text-slate-800">Seeker</span>
-                    <span className="text-[10px] text-teal-600">Tanvir</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLoginValue('email', 'inspector.rafiq@dmp.gov.bd');
-                      setLoginValue('password', 'Police@12345');
-                      toast('Police demo filled — click Sign In.');
-                    }}
-                    className="flex flex-col items-center justify-center rounded-xl bg-white p-2.5 text-center border border-indigo-200 shadow-2xs hover:border-indigo-500 transition-all text-xs"
-                  >
-                    <Shield className="h-4 w-4 text-indigo-600 mb-1" />
-                    <span className="font-bold text-slate-800">Police</span>
-                    <span className="text-[10px] text-indigo-600">SI Rafiq</span>
-                  </button>
-                </div>
-
-                <div className="mt-3 pt-2.5 border-t border-teal-200/60 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-600 flex items-center gap-1 font-medium">
-                    <Shield className="h-3 w-3 text-indigo-600" />
-                    {lang === 'bn' ? 'সুপার অ্যাডমিন পোর্টাল:' : 'Super Admin Portal:'}
-                  </span>
-                  <a
-                    href="https://staysafe-4ux1.vercel.app/admin/login"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold text-indigo-700 hover:underline flex items-center gap-1"
-                  >
-                    Open Admin Portal <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              </div>
             </div>
           ) : (
             <div>
@@ -399,12 +307,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                 <label className="block text-xs font-semibold text-slate-700 mb-2">
                   {lang === 'bn' ? 'আপনি কোন ভূমিকায় অ্যাকাউন্ট খুলতে চান?' : 'Select Account Role:'}
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: 'Seeker', label: 'Seeker', sub: lang === 'bn' ? 'বাসা সন্ধানী' : 'Looking for room', icon: GraduationCap },
+                    { id: 'Seeker', label: 'Seeker', sub: lang === 'bn' ? 'বাসা সন্ধানী' : 'Looking for a home', icon: Compass },
                     { id: 'Tenant', label: 'Tenant', sub: lang === 'bn' ? 'ভাড়াটিয়া' : 'Resident tenant', icon: UserCheck },
-                    { id: 'Owner', label: 'Owner', sub: lang === 'bn' ? 'বাড়ি/মেস মালিক' : 'Hostel / landlord', icon: Building },
-                    { id: 'Police', label: 'Police', sub: lang === 'bn' ? 'পুলিশ যাচাই' : 'Police verify', icon: Shield },
+                    { id: 'Owner', label: 'Owner', sub: lang === 'bn' ? 'বাড়ি/ফ্ল্যাট মালিক' : 'Flat, room or hostel', icon: Building },
                   ].map((r) => {
                     const Icon = r.icon;
                     const isSelected = selectedRole === r.id;
@@ -455,21 +362,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                   error={regErrors.phone?.message}
                   {...registerReg('phone')}
                 />
-
-                {selectedRole === 'Police' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3">
-                    <Input
-                      label="Police Badge / BP No."
-                      placeholder="e.g. DMP-SI-9012"
-                      {...registerReg('badgeNumber')}
-                    />
-                    <Input
-                      label="Thana / Station"
-                      placeholder="e.g. Dhanmondi Model Thana"
-                      {...registerReg('thanaName')}
-                    />
-                  </div>
-                )}
 
                 <Input
                   label={lang === 'bn' ? 'পাসওয়ার্ড (সর্বনিম্ন ৬ অক্ষর)' : 'Password (min 6 characters)'}

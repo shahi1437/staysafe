@@ -20,7 +20,7 @@ export const searchProperties = async (
       items: [],
       totalCount: 0,
       pageNumber: filter.pageNumber || 1,
-      pageSize: filter.pageSize || 12,
+      pageSize: filter.pageSize || 24,
       totalPages: 0,
     };
   } catch (error) {
@@ -29,8 +29,9 @@ export const searchProperties = async (
       items: [],
       totalCount: 0,
       pageNumber: filter.pageNumber || 1,
-      pageSize: filter.pageSize || 12,
+      pageSize: filter.pageSize || 24,
       totalPages: 0,
+      apiOffline: true,
     };
   }
 };

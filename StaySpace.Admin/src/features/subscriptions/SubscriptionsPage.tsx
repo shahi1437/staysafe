@@ -14,8 +14,14 @@ import type { SubscriptionPlan } from '../../types/admin.types'
 
 const planColors: Record<string, 'neutral' | 'indigo' | 'success'> = {
   'Free Tier': 'neutral',
+  'Basic Listing': 'neutral',
+  'Personal Homeowner (Free Forever)': 'neutral',
   'Pro Landlord': 'indigo',
+  'Growth Landlord': 'indigo',
+  'Vacancy Boost + Trust Kit (Pay-Per-Vacancy)': 'indigo',
   'Enterprise SaaS': 'success',
+  'Portfolio & Complex': 'success',
+  'Shared Hostel Auto-Desk (20+ Beds Optional)': 'success',
 }
 
 const editSchema = z.object({
@@ -87,8 +93,8 @@ export default function SubscriptionsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">SaaS Subscription Plans</h1>
-        <p className="text-xs text-slate-500 mt-1">Configure pricing tiers, accommodation quotas, and commission rates stored in Supabase.</p>
+        <h1 className="text-xl font-bold text-slate-900">Service Packs &amp; Platform Tiers</h1>
+        <p className="text-xs text-slate-500 mt-1">Manage zero-subscription core tiers, pay-per-vacancy packs, and optional hostel automation settings.</p>
       </div>
 
       {isLoading ? (
@@ -116,7 +122,7 @@ export default function SubscriptionsPage() {
                   <ul className="flex flex-col gap-2 text-xs text-slate-600">
                     <li className="flex items-center gap-1.5"><CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> Up to {p.maxProperties} properties</li>
                     <li className="flex items-center gap-1.5"><CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> Up to {p.maxRooms} total rooms/units</li>
-                    <li className="flex items-center gap-1.5"><CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> {p.platformCommissionPct}% booking commission</li>
+                    <li className="flex items-center gap-1.5"><CheckCircle className="h-3.5 w-3.5 text-emerald-500" /> {p.platformCommissionPct}% online service fee (0% cash)</li>
                   </ul>
                 </CardBody>
               </Card>

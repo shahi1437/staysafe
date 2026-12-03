@@ -6,7 +6,6 @@ using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Identity;
-using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
 
@@ -32,17 +31,6 @@ public class AuthService : IAuthService
     {
         var email = request.Email.Trim().ToLower();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
-
-        if (user == null && email.EndsWith("@stayspace.com"))
-        {
-            var altEmail = email.Replace("@stayspace.com", "@diu.edu.bd");
-            user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == altEmail && !u.IsDeleted, ct);
-        }
-        else if (user == null && email.EndsWith("@diu.edu.bd"))
-        {
-            var altEmail = email.Replace("@diu.edu.bd", "@stayspace.com");
-            user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == altEmail && !u.IsDeleted, ct);
-        }
 
         if (user == null || !VerifyPassword(request.Password, user.PasswordHash))
         {
@@ -101,12 +89,16 @@ public class AuthService : IAuthService
             throw new ValidationException("Email address is already in use.");
         }
 
+        if (request.Role == UserRole.Police)
+        {
+            throw new ValidationException("Police officer accounts cannot self-register. Accounts are provisioned by StaySpace Administration.");
+        }
+
         // Prevent privilege escalation: public registration cannot assign SuperAdmin
         var assignedRole = request.Role switch
         {
             UserRole.Owner => UserRole.Owner,
             UserRole.Tenant => UserRole.Tenant,
-            UserRole.Police => UserRole.Police,
             _ => UserRole.Seeker
         };
 
@@ -118,7 +110,7 @@ public class AuthService : IAuthService
             PasswordHash = HashPassword(request.Password),
             Role = assignedRole,
             IsActive = true,
-            IsVerified = assignedRole != UserRole.Owner && assignedRole != UserRole.Police // Seekers/tenants verified immediately; Owners (KYC) & Police (Badge) require Admin verification
+            IsVerified = assignedRole != UserRole.Owner // Owners await KYC; Seekers/Tenants verified immediately
         };
 
         if (user.Role == UserRole.Owner)
@@ -130,28 +122,6 @@ public class AuthService : IAuthService
                 NidNumber = "NID-PENDING",
                 VerificationStatus = "Pending"
             };
-        }
-        else if (user.Role == UserRole.Police)
-        {
-            user.PoliceProfile = new PoliceOfficerProfile
-            {
-                User = user,
-                BadgeNumber = string.IsNullOrWhiteSpace(request.BadgeNumber) ? $"BDG-{Guid.NewGuid().ToString()[..6].ToUpper()}" : request.BadgeNumber.Trim(),
-                Rank = string.IsNullOrWhiteSpace(request.Rank) ? "Sub-Inspector" : request.Rank.Trim(),
-                ThanaName = string.IsNullOrWhiteSpace(request.ThanaName) ? "Dhanmondi Model Thana" : request.ThanaName.Trim(),
-                District = string.IsNullOrWhiteSpace(request.District) ? "Dhaka" : request.District.Trim(),
-                VerificationStatus = "Pending"
-            };
-
-            _context.AuditLogs.Add(new AuditLog
-            {
-                ActorId = user.Id,
-                ActorEmail = user.Email,
-                Action = "POLICE_ACCOUNT_REGISTERED",
-                TargetType = "PoliceOfficerProfile",
-                TargetId = user.PoliceProfile.Id.ToString(),
-                Details = $"Police Officer {user.FullName} ({user.PoliceProfile.BadgeNumber}, {user.PoliceProfile.ThanaName}) registered; awaiting Admin verification."
-            });
         }
 
         _context.Users.Add(user);
@@ -174,20 +144,37 @@ public class AuthService : IAuthService
         };
     }
 
-    public async Task<AuthResponse> AdminLoginAsync(LoginRequest request, CancellationToken ct = default)
+    public Task<AuthResponse> AdminLoginAsync(LoginRequest request, CancellationToken ct = default) =>
+        LoginByStrictRoleAsync(
+            request,
+            UserRole.SuperAdmin,
+            "Invalid administrator credentials.",
+            "Administrator account is deactivated.",
+            ct);
+
+    public Task<AuthResponse> PoliceLoginAsync(LoginRequest request, CancellationToken ct = default) =>
+        LoginByStrictRoleAsync(
+            request,
+            UserRole.Police,
+            "Invalid Police Officer credentials.",
+            "Officer account is deactivated. Contact StaySpace Super Admin.",
+            ct);
+
+    private async Task<AuthResponse> LoginByStrictRoleAsync(
+        LoginRequest request,
+        UserRole requiredRole,
+        string invalidMsg,
+        string inactiveMsg,
+        CancellationToken ct)
     {
         var email = request.Email.Trim().ToLower();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
-        if (user == null || user.Role != UserRole.SuperAdmin || !VerifyPassword(request.Password, user.PasswordHash))
-        {
-            throw new ValidationException("Invalid administrator credentials.");
-        }
+        if (user == null || user.Role != requiredRole || !VerifyPassword(request.Password, user.PasswordHash))
+            throw new ValidationException(invalidMsg);
 
         if (!user.IsActive)
-        {
-            throw new ValidationException("Administrator account is deactivated.");
-        }
+            throw new ValidationException(inactiveMsg);
 
         if (!user.PasswordHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal))
         {

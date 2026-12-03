@@ -195,6 +195,19 @@ public class ModerateVerificationDto
     public string? AdminNote { get; set; }
 }
 
+public class CreatePoliceOfficerDto
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Phone { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public string BadgeNumber { get; set; } = string.Empty;
+    public string Rank { get; set; } = "Sub-Inspector";
+    public string ThanaName { get; set; } = string.Empty;
+    public string District { get; set; } = "Dhaka";
+    public bool AutoVerify { get; set; } = true;
+}
+
 public class AdminTenantVerificationDto
 {
     public Guid UserId { get; set; }

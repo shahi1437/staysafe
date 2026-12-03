@@ -1,117 +1,177 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, Mail, Phone, MapPin, Globe, Share2, MessageCircle } from 'lucide-react';
+import { Mail, MapPin, ShieldCheck, ArrowUpRight, Sparkles } from 'lucide-react';
 import { Modal } from '../ui/Modal';
+import { BrandLogo } from '../ui/BrandLogo';
+import { useI18nStore } from '../../store/i18nStore';
+import { useAuthStore } from '../../store/authStore';
 
 export const Footer: React.FC = () => {
   const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  const { lang } = useI18nStore();
+  const { isAuthenticated, user } = useAuthStore();
+  const isBn = lang === 'bn';
+  const isOwner = isAuthenticated && user?.role === 'Owner';
+
+  const exploreLinks = [
+    { label: isBn ? 'ফ্যামিলি ফ্ল্যাট' : 'Family Apartments', to: '/search?type=Apartment' },
+    { label: isBn ? 'সিঙ্গেল রুম' : 'Single Rooms', to: '/search?type=Room' },
+    { label: isBn ? 'সাবলেট ও স্টুডিও' : 'Sublets & Studios', to: '/search?type=Sublet' },
+    { label: isBn ? 'শেয়ার্ড মেস' : 'Shared Mess', to: '/search?type=Mess' },
+    { label: isBn ? 'হোস্টেল' : 'Hostels', to: '/search?type=Hostel' },
+  ];
+
+  const ownerLinks = [
+    {
+      label: isBn ? 'প্রোপার্টি যুক্ত করুন (ফ্রি)' : 'List Your Property Free',
+      to: isOwner ? '/portal/owner/properties/new' : '/register?role=owner',
+    },
+    {
+      label: isBn ? 'বুকিং ও আবেদন ব্যবস্থাপনা' : 'Manage Bookings',
+      to: isOwner ? '/portal/owner/bookings' : '/login',
+    },
+    {
+      label: isBn ? 'লিস্টিং বুস্ট ও প্যাকেজ' : 'Vacancy Boost & Pricing',
+      to: isOwner ? '/portal/owner/ads' : '/pricing',
+    },
+    {
+      label: isBn ? 'ভাড়া ও বিল রেকর্ড' : 'Rent & Invoices',
+      to: isOwner ? '/portal/owner/invoices' : '/login',
+    },
+  ];
 
   return (
-    <footer className="bg-slate-900 text-slate-300">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
-          {/* Brand */}
-          <div className="col-span-1 md:col-span-1">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-600">
-                <Building2 className="h-5 w-5 text-white" />
-              </div>
-              <span className="text-xl font-bold text-white">
-                Stay<span className="text-teal-400">Space</span>
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-slate-400">
-              Bangladesh's smartest platform for finding and managing hostels, messes, flats, rooms, and single seat rentals.
+    <footer className="bg-slate-950 text-slate-300 border-t border-slate-800/80">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-12 pb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+          {/* Brand Column */}
+          <div className="lg:col-span-4 space-y-4">
+            <Link to="/" className="group inline-block">
+              <BrandLogo
+                surface="dark"
+                subtitle={isBn ? 'বাংলাদেশ আবাসন প্ল্যাটফর্ম' : 'Bangladesh Housing'}
+              />
+            </Link>
+
+            <p className="text-xs sm:text-sm leading-relaxed text-slate-400 max-w-sm">
+              {isBn
+                ? 'সারা বাংলাদেশের ৮ বিভাগে দালাল ছাড়াই ফ্যামিলি ফ্ল্যাট, রুম, সাবলেট ও হোস্টেল খোঁজা এবং নিরাপদে পরিচালনা করার বিশ্বস্ত মাধ্যম।'
+                : 'Broker-free residential discovery and rental management across all 8 divisions of Bangladesh—for families, professionals, and students.'}
             </p>
-            <div className="mt-6 flex gap-4">
-              <Link
-                to="/search"
-                title="Explore Listings"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:bg-teal-600 hover:text-white transition-colors"
-              >
-                <Globe className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/pricing"
-                title="SaaS Plans"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:bg-teal-600 hover:text-white transition-colors"
-              >
-                <Share2 className="h-4 w-4" />
-              </Link>
-              <a
-                href="mailto:hello@stayspace.com.bd"
-                title="Email Support"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-800 text-slate-400 hover:bg-teal-600 hover:text-white transition-colors"
-              >
-                <MessageCircle className="h-4 w-4" />
-              </a>
+
+            {/* Clean Trust Pills (Replaces dead icon buttons) */}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {[
+                isBn ? '৮ বিভাগ কাভারেজ' : '8 Divisions',
+                isBn ? '৳০ ব্রোকারেজ' : '৳0 Brokerage',
+                isBn ? 'NID যাচাইকৃত' : 'NID Verified',
+              ].map((badge) => (
+                <span
+                  key={badge}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900/90 px-2.5 py-1 text-[11px] font-semibold text-slate-300"
+                >
+                  <ShieldCheck className="h-3 w-3 text-teal-400" />
+                  {badge}
+                </span>
+              ))}
             </div>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h3 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">Explore</h3>
-            <ul className="space-y-3 text-sm">
-              {[
-                { label: 'Find a Room', to: '/search?type=Room' },
-                { label: 'Hostel Search', to: '/search?type=Hostel' },
-                { label: 'Mess Listings', to: '/search?type=Mess' },
-                { label: 'Sublet Listings', to: '/search?type=Sublet' },
-                { label: 'Family Apartments', to: '/search?type=Apartment' },
-              ].map((item) => (
+          {/* Explore Column */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
+              {isBn ? 'আবাসন খুঁজুন' : 'Explore'}
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm">
+              {exploreLinks.map((item) => (
+                <li key={item.to}>
+                  <Link
+                    to={item.to}
+                    className="text-slate-400 hover:text-teal-400 transition-colors"
+                  >
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* For Landlords Column */}
+          <div className="lg:col-span-3">
+            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
+              {isBn ? 'বাড়ি ও ফ্ল্যাট মালিক' : 'For Property Owners'}
+            </h3>
+            <ul className="space-y-2.5 text-xs sm:text-sm">
+              {ownerLinks.map((item) => (
                 <li key={item.label}>
-                  <Link to={item.to} className="text-slate-400 hover:text-teal-400 transition-colors">{item.label}</Link>
+                  <Link
+                    to={item.to}
+                    className="inline-flex items-center gap-1 text-slate-400 hover:text-teal-400 transition-colors"
+                  >
+                    <span>{item.label}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* For Owners */}
-          <div>
-            <h3 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">For Owners</h3>
-            <ul className="space-y-3 text-sm">
-              {['List Your Property', 'Manage Bookings', 'Collect Rent Online', 'Track Occupancy', 'Owner Dashboard'].map((item) => (
-                <li key={item}>
-                  <Link to="/register?role=owner" className="text-slate-400 hover:text-teal-400 transition-colors">{item}</Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h3 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">Contact</h3>
-            <ul className="space-y-3 text-sm">
+          {/* Coverage & Support Column */}
+          <div className="lg:col-span-3">
+            <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-4">
+              {isBn ? 'সহায়তা ও যোগাযোগ' : 'Support & Coverage'}
+            </h3>
+            <ul className="space-y-3 text-xs sm:text-sm">
               <li className="flex items-start gap-2 text-slate-400">
-                <MapPin className="h-4 w-4 mt-0.5 text-teal-500 shrink-0" />
-                Dhanmondi, Dhaka-1205, Bangladesh
+                <MapPin className="h-4 w-4 mt-0.5 text-teal-400 shrink-0" />
+                <span>
+                  {isBn
+                    ? 'ঢাকা, চট্টগ্রাম, রাজশাহী, সিলেট, খুলনা, বরিশাল, রংপুর ও ময়মনসিংহ'
+                    : 'Dhaka & All 8 Divisions, Bangladesh'}
+                </span>
               </li>
               <li>
-                <a href="mailto:hello@stayspace.com.bd" className="flex items-center gap-2 text-slate-400 hover:text-teal-400 transition-colors">
-                  <Mail className="h-4 w-4 text-teal-500" />
-                  hello@stayspace.com.bd
+                <a
+                  href="mailto:hello@stayspace.com.bd"
+                  className="flex items-center gap-2 text-slate-400 hover:text-teal-400 transition-colors"
+                >
+                  <Mail className="h-4 w-4 text-teal-400 shrink-0" />
+                  <span>hello@stayspace.com.bd</span>
                 </a>
               </li>
               <li>
-                <a href="tel:+8801700000000" className="flex items-center gap-2 text-slate-400 hover:text-teal-400 transition-colors">
-                  <Phone className="h-4 w-4 text-teal-500" />
-                  +880 1700-000000
-                </a>
+                <Link
+                  to="/pricing"
+                  className="inline-flex items-center gap-1.5 text-teal-400 hover:text-teal-300 font-semibold transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isBn ? 'ফি ও সার্ভিস প্যাকেজ দেখুন' : 'View Service Packages'}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-12 border-t border-slate-800 pt-8 flex flex-col sm:flex-row justify-between items-center gap-4">
+        {/* Bottom Legal Bar (Extra right clearance for floating AI chat button) */}
+        <div className="mt-10 border-t border-slate-800/80 pt-6 pr-16 md:pr-20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <p className="text-xs text-slate-500">
-            © {new Date().getFullYear()} StaySpace. All rights reserved.
+            © {new Date().getFullYear()} StaySpace Bangladesh.{' '}
+            {isBn ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
           </p>
-          <div className="flex gap-6 text-xs text-slate-500">
-            <button type="button" onClick={() => setLegalDoc('privacy')} className="hover:text-teal-400 transition-colors">
-              Privacy Policy
+          <div className="flex items-center gap-5 text-xs text-slate-400">
+            <button
+              type="button"
+              onClick={() => setLegalDoc('privacy')}
+              className="hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              {isBn ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}
             </button>
-            <button type="button" onClick={() => setLegalDoc('terms')} className="hover:text-teal-400 transition-colors">
-              Terms of Service
+            <button
+              type="button"
+              onClick={() => setLegalDoc('terms')}
+              className="hover:text-teal-400 transition-colors cursor-pointer"
+            >
+              {isBn ? 'ব্যবহারের শর্তাবলি' : 'Terms of Service'}
             </button>
           </div>
         </div>
@@ -120,7 +180,11 @@ export const Footer: React.FC = () => {
       <Modal
         isOpen={!!legalDoc}
         onClose={() => setLegalDoc(null)}
-        title={legalDoc === 'privacy' ? 'StaySpace Privacy Policy' : 'StaySpace Terms of Service'}
+        title={
+          legalDoc === 'privacy'
+            ? isBn ? 'StaySpace গোপনীয়তা নীতি' : 'StaySpace Privacy Policy'
+            : isBn ? 'StaySpace ব্যবহারের শর্তাবলি' : 'StaySpace Terms of Service'
+        }
         size="md"
       >
         <div className="p-6 space-y-3 text-sm text-slate-600 leading-relaxed">
@@ -131,7 +195,7 @@ export const Footer: React.FC = () => {
             </>
           ) : (
             <>
-              <p>Property owners are responsible for accurate seat pricing, verified NID ownership, and fair digital rental agreement execution. Seekers must provide truthful contact and identity details when booking.</p>
+              <p>Property owners are responsible for accurate rent pricing, verified ownership, and fair digital rental agreement execution. Applicants must provide truthful contact and identity details when booking.</p>
               <p>All online advance deposits and rent settlements generate verified payment receipts recorded in the StaySpace billing ledger.</p>
             </>
           )}
@@ -140,4 +204,3 @@ export const Footer: React.FC = () => {
     </footer>
   );
 };
-

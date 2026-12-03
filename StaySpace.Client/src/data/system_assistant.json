@@ -4,7 +4,7 @@
   "kb": {
     "about": {
       "intent": "about",
-      "answer_bn": "StaySpace বাংলাদেশে accommodation খোঁজা এবং owner ও tenant-এর rental management-এর ওয়েবসাইট।",
+      "answer_bn": "StaySpace বাংলাদেশে ফ্যামিলি ফ্ল্যাট, রুম, সাবলেট, মেস ও হোস্টেল খোঁজা এবং মালিক ও ভাড়াটিয়ার ডিজিটাল রেন্টাল ম্যানেজমেন্টের প্ল্যাটফর্ম।",
       "route": "/",
       "source_url": "https://staysafe-bd.vercel.app",
       "evidence": "public frontend bundle 2026-11-15",
@@ -12,7 +12,7 @@
     },
     "search": {
       "intent": "search",
-      "answer_bn": "Search পেজে এলাকা বা campus লিখে খুঁজুন। Division, city, property type, rental unit, budget ও amenities filter ব্যবহার করতে পারেন।",
+      "answer_bn": "Search পেজে শহর বা এলাকার নাম লিখে খুঁজুন। Division, city, property type, rental unit, budget ও amenities filter ব্যবহার করতে পারেন।",
       "route": "/search",
       "source_url": "https://staysafe-bd.vercel.app",
       "evidence": "public frontend bundle 2026-11-15",
@@ -171,7 +171,7 @@
     "how do i search for a room?": "search",
     "রুম খুঁজব কীভাবে?": "search",
     "room search korbo kivabe": "search",
-    "how to find accommodation near campus?": "search",
+    "how to find accommodation in my area?": "search",
     "how to set rent budget filter?": "budget",
     "ভাড়ার বাজেট ফিল্টার কোথায়?": "budget",
     "rent budget filter kivabe": "budget",

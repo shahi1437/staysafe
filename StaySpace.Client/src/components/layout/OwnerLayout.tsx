@@ -20,6 +20,7 @@ import {
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
 import { PreferencesBar } from '../ui/PreferencesBar';
+import { BrandLogo } from '../ui/BrandLogo';
 import { cn } from '../../lib/cn';
 
 export const OwnerLayout: React.FC = () => {
@@ -33,7 +34,7 @@ export const OwnerLayout: React.FC = () => {
   }
 
   if (user.role !== 'Owner' && user.role !== 'SuperAdmin') {
-    const homeRoute = user.role === 'Police' ? '/portal/police' : '/portal/tenant';
+    const homeRoute = '/portal/tenant';
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
         <div className="max-w-md w-full rounded-2xl bg-white border border-rose-200 p-8 text-center shadow-sm space-y-4">
@@ -100,17 +101,11 @@ export const OwnerLayout: React.FC = () => {
         )}
       >
         <div className="flex items-center justify-between gap-2 px-5 py-5 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500">
-              <Building2 className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <span className="text-lg font-bold text-white">Stay<span className="text-teal-400">Space</span></span>
-              <p className="text-xs text-slate-400 -mt-0.5">
-                {lang === 'bn' ? 'মালিক পোর্টাল' : 'Owner Portal'}
-              </p>
-            </div>
-          </div>
+          <BrandLogo
+            surface="dark"
+            size="sm"
+            subtitle={lang === 'bn' ? 'মালিক পোর্টাল' : 'Owner Portal'}
+          />
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
