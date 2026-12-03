@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Auth.DTOs;
+using StaySpace.Application.Features.Assistant.DTOs;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Marketplace.DTOs;
@@ -295,5 +296,18 @@ var starterSession = await gatewayService.InitiatePaymentAsync(owner.Id, new Ini
 });
 Assert(toggledFav.IsFavorited && loadedFavs.Count == 1 && loadedFavs[0].Id == activeProp.Id && starterSession.Amount == 299m,
     "FR-03 & Boost-299: Favorites load cleanly without 500 error and 7-day Vacancy Boost initializes at BDT 299");
+
+// 9. Optional Hybrid AI Assistant Proxy (Zero-key local fallback + input guard)
+var aiService = new AiAssistantService(config);
+var aiZeroKey = await aiService.AssistAsync(new AiAssistRequestDto
+{
+    Question = "Find calm room near Dhanmondi office under 7000tk",
+    Lang = "en",
+    Role = "Seeker"
+});
+await AssertThrowsAsync<ValidationException>(() => aiService.AssistAsync(new AiAssistRequestDto { Question = "   " }),
+    "AI-01a: Empty question rejected cleanly by Hybrid AI guard");
+Assert(!aiZeroKey.Enabled && aiZeroKey.Mode == "local_nlu",
+    "AI-01: Hybrid AI endpoint falls back cleanly to zero-cost local_nlu when no external key is set");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");

@@ -95,6 +95,19 @@ export const SearchPage: React.FC = () => {
   }, [searchParams, setFilter]);
 
   useEffect(() => {
+    setSearchInput(filter.query ?? '');
+  }, [filter.query]);
+
+  useEffect(() => {
+    if (filter.latitude != null && filter.longitude != null) {
+      setIsUserGps(true);
+      setMapCenter({ lat: filter.latitude, lng: filter.longitude, zoom: 13 });
+    } else {
+      setIsUserGps(false);
+    }
+  }, [filter.latitude, filter.longitude]);
+
+  useEffect(() => {
     if (!isAuthenticated || (user?.role !== 'Seeker' && user?.role !== 'Tenant')) {
       setFavoriteIds([]);
       return;

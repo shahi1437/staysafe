@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StaySpace.API.Middlewares;
 using StaySpace.Application.Features.Admin.Services;
+using StaySpace.Application.Features.Assistant.Services;
 using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Application.Features.Bookings.Services;
@@ -65,6 +66,7 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<ITenantComplianceService, TenantComplianceService>();
 builder.Services.AddScoped<IPolicePortalService, PolicePortalService>();
 builder.Services.AddScoped<IEngagementService, EngagementService>();
+builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();
 
 // 4. Authentication & JWT Bearer configuration
 var jwtKey = builder.Configuration["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
