@@ -16,6 +16,7 @@ import {
   User,
   Menu,
   X,
+  DoorOpen,
 } from 'lucide-react';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
@@ -108,6 +109,7 @@ export const TenantLayout: React.FC = () => {
         { to: '/portal/tenant/profile', label: lang === 'bn' ? 'প্রোফাইল ও এনআইডি' : 'My Profile & NID', icon: ShieldCheck, end: false },
         { to: '/portal/tenant/bookings', label: lang === 'bn' ? 'আমার বুকিং' : 'My Bookings', icon: CalendarCheck, end: false },
         { to: '/portal/tenant/invoices', label: lang === 'bn' ? 'ভাড়া ও বিল' : 'Rent & Invoices', icon: CreditCard, end: false },
+        { to: '/portal/tenant/leave-notice', label: lang === 'bn' ? 'বাসা ছাড়ার ফর্ম' : 'Leave Notice Form', icon: DoorOpen, end: false },
         { to: '/portal/tenant/agreement', label: lang === 'bn' ? 'চুক্তিপত্র' : 'Agreement', icon: FileText, end: false },
         { to: '/portal/tenant/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench, end: false },
       ];

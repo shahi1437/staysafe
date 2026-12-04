@@ -1,7 +1,8 @@
 import React from 'react';
-import { BedDouble, CreditCard, FileText, Home, TrendingUp, Wrench, Loader2, MapPin } from 'lucide-react';
+import { BedDouble, CreditCard, FileText, Home, TrendingUp, Wrench, Loader2, MapPin, DoorOpen } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { RentAlertBanner } from '../../components/billing/RentAlertBanner';
 import { useAuthStore } from '../../store/authStore';
 import { Link } from 'react-router-dom';
 import apiClient from '../../lib/apiClient';
@@ -129,6 +130,9 @@ export const TenantDashboardPage: React.FC = () => {
         <p className="text-slate-500 mt-1">Here is your verified accommodation portal loaded live from Supabase.</p>
       </div>
 
+      {/* Automated 1st-5th Monthly Rent Reminder Banner */}
+      <RentAlertBanner />
+
       {/* Current Tenancy Card */}
       {activeTenancy ? (
         <Card className="overflow-hidden">
@@ -165,9 +169,12 @@ export const TenantDashboardPage: React.FC = () => {
                 <p className="font-semibold text-slate-800 mt-1">{activeTenancy.moveInDate}</p>
               </div>
             </div>
-            <div className="mt-5 flex gap-3">
+            <div className="mt-5 flex flex-wrap gap-3">
               <Link to="/portal/tenant/invoices" className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors">
                 <CreditCard className="h-4 w-4" /> Pay Rent
+              </Link>
+              <Link to="/portal/tenant/leave-notice" className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 py-2.5 text-sm font-medium text-amber-800 hover:bg-amber-100 transition-colors">
+                <DoorOpen className="h-4 w-4" /> Leave Form (1-Month Notice)
               </Link>
               <Link to="/portal/tenant/complaints" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors">
                 <Wrench className="h-4 w-4" /> Report Issue

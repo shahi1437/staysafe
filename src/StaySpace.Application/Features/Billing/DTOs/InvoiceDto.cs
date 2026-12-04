@@ -27,3 +27,29 @@ public class InvoiceDto
     public PaymentMethod? PaymentMethod { get; set; }
 }
 
+public class RentCycleAlertStatusDto
+{
+    public bool HasActiveTenancy { get; set; }
+    public int CycleMonth { get; set; }
+    public int CycleYear { get; set; }
+    public string CycleLabel { get; set; } = string.Empty;
+    public int LocalDayOfMonth { get; set; }
+    public bool IsInDueWindow { get; set; }
+    public bool IsOverdueWindow { get; set; }
+    public bool IsSimulatedDemoAlert { get; set; }
+    public int DaysRemainingInWindow { get; set; }
+    public decimal TotalDueAmount { get; set; }
+    public Guid? CurrentInvoiceId { get; set; }
+    public string? PropertyTitle { get; set; }
+    public DateTime? DueDate { get; set; }
+}
+
+public class RentReminderRunResultDto
+{
+    public int InvoicesGenerated { get; set; }
+    public int NotificationsSent { get; set; }
+    public int MarkedOverdue { get; set; }
+    public string CycleLabel { get; set; } = string.Empty;
+    public bool SimulatedWindow { get; set; }
+}
+

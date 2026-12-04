@@ -383,6 +383,23 @@ public class TenantComplianceService : ITenantComplianceService
             Details = $"Checked out tenant '{history.TenantFullName}' from '{history.Property.Title}'."
         });
 
+        if (history.TenantUserId.HasValue)
+        {
+            var openNotices = await _context.VacateNotices
+                .Where(v => v.TenantId == history.TenantUserId.Value &&
+                            v.PropertyId == history.PropertyId &&
+                            !v.IsDeleted &&
+                            (v.Status == "PendingReview" || v.Status == "Acknowledged" || v.Status == "AdListed"))
+                .ToListAsync(ct);
+
+            foreach (var notice in openNotices)
+            {
+                notice.Status = "Completed";
+                notice.CompletedAt = moveOutUtc;
+                notice.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
         await _context.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;

@@ -27,6 +27,7 @@ public class StaySpaceDbContext : DbContext
     public DbSet<PropertyImage> PropertyImages => Set<PropertyImage>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<RentalAgreement> RentalAgreements => Set<RentalAgreement>();
+    public DbSet<VacateNotice> VacateNotices => Set<VacateNotice>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<Payment> Payments => Set<Payment>();

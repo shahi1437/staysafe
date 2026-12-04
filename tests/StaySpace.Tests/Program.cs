@@ -7,6 +7,7 @@ using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Assistant.DTOs;
 using StaySpace.Application.Features.Billing.DTOs;
+using StaySpace.Application.Features.Bookings.DTOs;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Marketplace.DTOs;
 using StaySpace.Application.Features.Properties.DTOs;
@@ -48,6 +49,8 @@ var engagementService = new EngagementService(db, tokenService);
 var policeService = new PolicePortalService(db);
 var gatewayService = new PaymentGatewayService(db, config);
 var bookingService = new BookingService(db);
+var billingService = new BillingService(db);
+var vacateService = new VacateNoticeService(db);
 var complaintService = new ComplaintService(db);
 var adService = new AdvertisementService(db);
 
@@ -407,6 +410,80 @@ Assert(sslSession.IsExternalRedirect &&
        sslIdempotentCallback.Verification.ReceiptNumber == sslCallback.Verification.ReceiptNumber &&
        settledBoost.IsPaid,
     "Payment-02b: SSLCommerz v4 session init, server validation, idempotency, and open-redirect guard succeed end-to-end");
+
+// 11. 1st-5th Monthly Rent Notifications, Idempotency & Overdue Transition
+var day3Cycle = new DateTime(2028, 3, 3, 10, 0, 0, DateTimeKind.Utc);
+var rentRun1 = await billingService.EnsureMonthlyRentCycleAndAlertsAsync(shahi.Id, null, false, day3Cycle);
+var rentRun2 = await billingService.EnsureMonthlyRentCycleAndAlertsAsync(shahi.Id, null, false, day3Cycle);
+var alertDay3 = await billingService.GetTenantRentAlertStatusAsync(shahi.Id, day3Cycle);
+
+var day10Cycle = new DateTime(2028, 3, 10, 10, 0, 0, DateTimeKind.Utc);
+var overdueRun = await billingService.EnsureMonthlyRentCycleAndAlertsAsync(shahi.Id, null, false, day10Cycle);
+var alertDay10 = await billingService.GetTenantRentAlertStatusAsync(shahi.Id, day10Cycle);
+
+Assert(rentRun1.InvoicesGenerated >= 1 &&
+       rentRun1.NotificationsSent == 1 &&
+       rentRun2.NotificationsSent == 0 &&
+       alertDay3.IsInDueWindow &&
+       alertDay3.DaysRemainingInWindow == 2 &&
+       overdueRun.MarkedOverdue >= 1 &&
+       overdueRun.NotificationsSent == 1 &&
+       alertDay10.IsOverdueWindow,
+    "RentAlert-01: 1st-5th due alerts are idempotent, track countdown days, and escalate cleanly after the 5th");
+
+// 12. 1-Month Prior Leave Form, Owner/Admin Alerts & Admin 1-Click Re-Listing Ad
+await AssertThrowsAsync<ValidationException>(() => vacateService.SubmitVacateNoticeAsync(freshSeeker.User.Id, new CreateVacateNoticeDto
+{
+    RequestedMoveOutDate = DateTime.UtcNow.AddDays(35),
+    Reason = "Relocation"
+}), "Vacate-01a: Non-tenant cannot submit a move-out leave notice");
+
+await AssertThrowsAsync<ValidationException>(() => vacateService.SubmitVacateNoticeAsync(shahi.Id, new CreateVacateNoticeDto
+{
+    RequestedMoveOutDate = DateTime.UtcNow.AddDays(10),
+    Reason = "Relocation",
+    IsEarlyLeaveException = false
+}), "Vacate-01b: Standard leave notice under 30 days is rejected unless Emergency Early Leave is specified");
+
+var vacateNotice = await vacateService.SubmitVacateNoticeAsync(shahi.Id, new CreateVacateNoticeDto
+{
+    RequestedMoveOutDate = DateTime.UtcNow.AddHours(6).Date.AddDays(35),
+    Reason = "JobTransfer",
+    Comments = "Moving near office next month, room handover ready.",
+    ForwardingPhone = "01711223344"
+});
+
+var ackedNotice = await vacateService.AcknowledgeByOwnerAsync(activeProp.OwnerId, vacateNotice.Id, new AcknowledgeVacateNoticeDto
+{
+    OwnerNote = "Acknowledged cleanly"
+});
+
+var listedNotice = await vacateService.PublishVacateAdByAdminAsync(
+    admin.Id,
+    admin.Email,
+    vacateNotice.Id,
+    new PublishVacateAdDto { DurationDays = 30 });
+
+var createdAd = await db.Advertisements.AsNoTracking().FirstOrDefaultAsync(a => a.Id == listedNotice.LinkedAdvertisementId);
+var ownerVacateAlertExists = await db.Notifications.AnyAsync(n => n.UserId == activeProp.OwnerId && n.Title.Contains("Move-Out Notice"));
+var adminVacateAlertExists = await db.Notifications.AnyAsync(n => n.UserId == admin.Id && n.TargetUrl == "/admin/vacate-notices");
+
+await AssertThrowsAsync<ValidationException>(() => vacateService.WithdrawVacateNoticeAsync(shahi.Id, vacateNotice.Id),
+    "Vacate-01c: Tenant cannot withdraw leave notice after Admin publishes the vacancy ad");
+
+await AssertThrowsAsync<UnauthorizedAccessException>(() => vacateService.MarkCompletedAsync(freshOwner.User.Id, vacateNotice.Id),
+    "Vacate-01d: Non-owning landlord blocked from finalizing another owner's vacate handover");
+
+Assert(vacateNotice.IsOneMonthCompliant &&
+       ownerVacateAlertExists &&
+       adminVacateAlertExists &&
+       ackedNotice.Status == "Acknowledged" &&
+       listedNotice.Status == "AdListed" &&
+       createdAd != null &&
+       createdAd.IsApprovedByAdmin &&
+       createdAd.Status == "Active" &&
+       createdAd.PackageFee == 0m,
+    "Vacate-01e: 1-month leave notice alerts Owner & Admin and enables Admin 1-click free vacancy re-listing");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 

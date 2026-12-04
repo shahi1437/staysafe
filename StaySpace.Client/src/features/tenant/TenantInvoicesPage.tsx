@@ -1,8 +1,10 @@
 import React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { PaymentGatewayModal } from '../../components/payments/PaymentGatewayModal';
+import { RentAlertBanner } from '../../components/billing/RentAlertBanner';
 import { CreditCard, Download, CheckCircle2, Clock, Loader2, Receipt } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
@@ -37,6 +39,8 @@ const MONTH_NAMES = [
 
 export const TenantInvoicesPage: React.FC = () => {
   const { user } = useAuthStore();
+  const [searchParams] = useSearchParams();
+  const highlightedInvoiceId = searchParams.get('inv');
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [payingInvoice, setPayingInvoice] = React.useState<Invoice | null>(null);
@@ -55,9 +59,9 @@ export const TenantInvoicesPage: React.FC = () => {
           ? `${MONTH_NAMES[inv.month - 1]} ${inv.year}`
           : `Billing Cycle ${inv.month}/${inv.year}`;
         const s: Status =
-          (inv.status === 1 || inv.status === 'Paid') ? 'Paid'
-            : (inv.status === 2 || inv.status === 'PartiallyPaid') ? 'PartiallyPaid'
-            : (inv.status === 3 || inv.status === 'Overdue') ? 'Overdue'
+          (inv.status === 2 || inv.status === 'Paid') ? 'Paid'
+            : (inv.status === 3 || inv.status === 'PartiallyPaid') ? 'PartiallyPaid'
+            : (inv.status === 4 || inv.status === 'Overdue') ? 'Overdue'
             : 'Pending';
         return {
           id: inv.id,
@@ -91,8 +95,17 @@ export const TenantInvoicesPage: React.FC = () => {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Rent & Invoices</h1>
-        <p className="text-slate-500 mt-1">Monthly rent invoice ledger with HMAC-verified digital gateway checkout.</p>
+        <p className="text-slate-500 mt-1">Monthly rent invoice ledger with SSLCommerz &amp; verified digital checkout.</p>
       </div>
+
+      <RentAlertBanner
+        onPayNow={(invId) => {
+          const target =
+            (invId && invoices.find((i) => i.id === invId && i.status !== 'Paid')) ||
+            invoices.find((i) => i.status !== 'Paid');
+          if (target) setPayingInvoice(target);
+        }}
+      />
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -148,7 +161,14 @@ export const TenantInvoicesPage: React.FC = () => {
       ) : (
         <div className="space-y-4">
           {invoices.map((inv) => (
-            <Card key={inv.id}>
+            <Card
+              key={inv.id}
+              className={
+                highlightedInvoiceId === inv.id && inv.status !== 'Paid'
+                  ? 'ring-2 ring-amber-400 border-amber-300'
+                  : undefined
+              }
+            >
               <CardBody>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">

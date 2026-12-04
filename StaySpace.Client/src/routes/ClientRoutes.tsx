@@ -22,6 +22,7 @@ import { TenantInvoicesPage } from '../features/tenant/TenantInvoicesPage';
 import { TenantAgreementPage } from '../features/tenant/TenantAgreementPage';
 import { TenantComplaintsPage } from '../features/tenant/TenantComplaintsPage';
 import { TenantProfilePage } from '../features/tenant/TenantProfilePage';
+import { TenantLeaveNoticePage } from '../features/tenant/TenantLeaveNoticePage';
 
 // Owner pages
 import { OwnerDashboardPage } from '../features/owner/OwnerDashboardPage';
@@ -61,6 +62,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="profile" element={<TenantProfilePage />} />
         <Route path="bookings" element={<TenantBookingsPage />} />
         <Route path="invoices" element={<TenantInvoicesPage />} />
+        <Route path="leave-notice" element={<TenantLeaveNoticePage />} />
         <Route path="agreement" element={<TenantAgreementPage />} />
         <Route path="complaints" element={<TenantComplaintsPage />} />
       </Route>

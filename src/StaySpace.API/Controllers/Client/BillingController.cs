@@ -114,4 +114,30 @@ public class BillingController : ControllerBase
         var count = await _billingService.GenerateMonthlyInvoicesAsync(ownerScope, utilityAmount, ct);
         return Ok(ApiResponse<int>.Success(count, $"Generated {count} monthly rent invoices."));
     }
+
+    [HttpGet("tenant/{tenantId}/rent-alert-status")]
+    [Authorize(Roles = "Tenant,Seeker,SuperAdmin")]
+    [SwaggerOperation(Summary = "Check current month 1st-5th rent due window status and ensure alert generation")]
+    [ProducesResponseType(typeof(ApiResponse<RentCycleAlertStatusDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRentAlertStatus([FromRoute] Guid tenantId, CancellationToken ct)
+    {
+        if (!User.CanAccessUserScope(tenantId))
+            return Forbid();
+
+        var status = await _billingService.GetTenantRentAlertStatusAsync(tenantId, null, ct);
+        return Ok(ApiResponse<RentCycleAlertStatusDto>.Success(status));
+    }
+
+    [HttpPost("run-rent-alerts")]
+    [Authorize(Roles = "Owner,SuperAdmin")]
+    [SwaggerOperation(Summary = "Send or simulate 1st-5th monthly rent due alerts to active unpaid tenants")]
+    [ProducesResponseType(typeof(ApiResponse<RentReminderRunResultDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RunRentAlerts([FromQuery] bool simulateWindow = false, CancellationToken ct = default)
+    {
+        Guid? ownerScope = User.IsInRole("SuperAdmin") ? null : User.GetUserId();
+        var result = await _billingService.EnsureMonthlyRentCycleAndAlertsAsync(null, ownerScope, simulateWindow, null, ct);
+        return Ok(ApiResponse<RentReminderRunResultDto>.Success(
+            result,
+            $"Sent {result.NotificationsSent} rent reminder(s) and generated {result.InvoicesGenerated} invoice(s) for {result.CycleLabel}."));
+    }
 }

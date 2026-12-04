@@ -358,6 +358,45 @@ public static class DatabaseSeeder
                     CONSTRAINT ""FK_SavedSearches_Users_UserId"" FOREIGN KEY (""UserId"") REFERENCES ""Users"" (""Id"") ON DELETE CASCADE
                 );
                 CREATE INDEX IF NOT EXISTS ""IX_Properties_Search_Perf"" ON ""Properties"" (""IsApproved"", ""IsActive"", ""IsDeleted"", ""City"", ""BaseRent"");
+
+                CREATE TABLE IF NOT EXISTS ""VacateNotices"" (
+                    ""Id"" uuid NOT NULL,
+                    ""TenantId"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""RoomId"" uuid NULL,
+                    ""SeatId"" uuid NULL,
+                    ""RoomNumber"" character varying(40) NULL,
+                    ""SeatLabel"" character varying(60) NULL,
+                    ""MonthlyRent"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""BookingId"" uuid NULL,
+                    ""OccupancyHistoryId"" uuid NULL,
+                    ""RequestedMoveOutDate"" timestamp with time zone NOT NULL,
+                    ""SubmittedAt"" timestamp with time zone NOT NULL,
+                    ""Reason"" character varying(50) NOT NULL DEFAULT 'Relocation',
+                    ""Comments"" character varying(1000) NULL,
+                    ""ForwardingPhone"" character varying(30) NULL,
+                    ""IsEarlyLeaveException"" boolean NOT NULL DEFAULT false,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'PendingReview',
+                    ""OwnerAcknowledgedAt"" timestamp with time zone NULL,
+                    ""OwnerNote"" character varying(500) NULL,
+                    ""ReviewedByAdminId"" uuid NULL,
+                    ""AdminNote"" character varying(500) NULL,
+                    ""LinkedAdvertisementId"" uuid NULL,
+                    ""AdPublishedAt"" timestamp with time zone NULL,
+                    ""CompletedAt"" timestamp with time zone NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_VacateNotices"" PRIMARY KEY (""Id""),
+                    CONSTRAINT ""FK_VacateNotices_Users_TenantId"" FOREIGN KEY (""TenantId"") REFERENCES ""Users"" (""Id"") ON DELETE RESTRICT,
+                    CONSTRAINT ""FK_VacateNotices_Users_OwnerId"" FOREIGN KEY (""OwnerId"") REFERENCES ""Users"" (""Id"") ON DELETE RESTRICT,
+                    CONSTRAINT ""FK_VacateNotices_Properties_PropertyId"" FOREIGN KEY (""PropertyId"") REFERENCES ""Properties"" (""Id"") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_TenantId_Status"" ON ""VacateNotices"" (""TenantId"", ""Status"");
+                CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_OwnerId_Status"" ON ""VacateNotices"" (""OwnerId"", ""Status"");
+                CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_PropertyId_Status"" ON ""VacateNotices"" (""PropertyId"", ""Status"");
+                CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_RequestedMoveOutDate"" ON ""VacateNotices"" (""RequestedMoveOutDate"");
             ");
         }
         else if (context.Database.IsSqlite())
@@ -622,6 +661,37 @@ public static class DatabaseSeeder
                     ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS ""IX_Properties_Search_Perf"" ON ""Properties"" (""IsApproved"", ""IsActive"", ""IsDeleted"", ""City"", ""BaseRent"");
+
+                CREATE TABLE IF NOT EXISTS ""VacateNotices"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""TenantId"" TEXT NOT NULL,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""RoomId"" TEXT NULL,
+                    ""SeatId"" TEXT NULL,
+                    ""RoomNumber"" TEXT NULL,
+                    ""SeatLabel"" TEXT NULL,
+                    ""MonthlyRent"" TEXT NOT NULL DEFAULT '0',
+                    ""BookingId"" TEXT NULL,
+                    ""OccupancyHistoryId"" TEXT NULL,
+                    ""RequestedMoveOutDate"" TEXT NOT NULL,
+                    ""SubmittedAt"" TEXT NOT NULL,
+                    ""Reason"" TEXT NOT NULL DEFAULT 'Relocation',
+                    ""Comments"" TEXT NULL,
+                    ""ForwardingPhone"" TEXT NULL,
+                    ""IsEarlyLeaveException"" INTEGER NOT NULL DEFAULT 0,
+                    ""Status"" TEXT NOT NULL DEFAULT 'PendingReview',
+                    ""OwnerAcknowledgedAt"" TEXT NULL,
+                    ""OwnerNote"" TEXT NULL,
+                    ""ReviewedByAdminId"" TEXT NULL,
+                    ""AdminNote"" TEXT NULL,
+                    ""LinkedAdvertisementId"" TEXT NULL,
+                    ""AdPublishedAt"" TEXT NULL,
+                    ""CompletedAt"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
             ");
             try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByOwner"" INTEGER NOT NULL DEFAULT 1;"); } catch { }
             try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByTenant"" INTEGER NOT NULL DEFAULT 0;"); } catch { }

@@ -75,6 +75,15 @@ export const PropertyDetailPage: React.FC = () => {
     loadEngagementData();
   }, [loadEngagementData]);
 
+  React.useEffect(() => {
+    if (!isLoading && property && typeof window !== 'undefined' && window.location.hash === '#reviews') {
+      const el = document.getElementById('reviews');
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+      }
+    }
+  }, [isLoading, property]);
+
   const canBook = !isAuthenticated || user?.role === 'Seeker' || user?.role === 'Tenant';
 
   const handleToggleFavorite = async () => {
@@ -404,7 +413,7 @@ export const PropertyDetailPage: React.FC = () => {
           )}
 
           {/* Verified Tenant Ratings & Reviews (0-5 Stars, SRS FR-7) */}
-          <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6">
+          <div id="reviews" className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6 scroll-mt-20">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-slate-800">Verified Tenant Ratings &amp; Reviews</h2>

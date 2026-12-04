@@ -9,7 +9,11 @@ import {
   Loader2,
   History,
   IdCard,
+  DoorOpen,
+  Megaphone,
+  BellRing,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -53,12 +57,37 @@ interface OwnerPropertyOption {
   }[];
 }
 
+interface OwnerVacateNotice {
+  id: string;
+  tenantName: string;
+  tenantPhone: string;
+  propertyId: string;
+  propertyTitle: string;
+  propertyArea: string;
+  roomNumber?: string;
+  seatLabel?: string;
+  monthlyRent: number;
+  requestedMoveOutDate: string;
+  submittedAt: string;
+  daysUntilMoveOut: number;
+  isEarlyLeaveException: boolean;
+  reason: string;
+  comments?: string;
+  forwardingPhone?: string;
+  status: 'PendingReview' | 'Acknowledged' | 'AdListed' | 'Completed' | 'Withdrawn';
+  ownerAcknowledgedAt?: string;
+  ownerNote?: string;
+  linkedAdvertisementId?: string;
+}
+
 export const OwnerTenantsPage: React.FC = () => {
   const { user } = useAuthStore();
-  const [tab, setTab] = React.useState<'Active' | 'CheckedOut' | 'All'>('Active');
+  const [tab, setTab] = React.useState<'Active' | 'VacateNotices' | 'CheckedOut' | 'All'>('Active');
   const [loading, setLoading] = React.useState(true);
   const [records, setRecords] = React.useState<TenantOccupancy[]>([]);
+  const [vacateNotices, setVacateNotices] = React.useState<OwnerVacateNotice[]>([]);
   const [properties, setProperties] = React.useState<OwnerPropertyOption[]>([]);
+  const [busyNoticeId, setBusyNoticeId] = React.useState<string | null>(null);
 
   // Check-in modal
   const [checkInOpen, setCheckInOpen] = React.useState(false);
@@ -87,11 +116,13 @@ export const OwnerTenantsPage: React.FC = () => {
     if (!user?.id) return;
     try {
       setLoading(true);
-      const [tenantsRes, propsRes] = await Promise.all([
+      const [tenantsRes, propsRes, vacateRes] = await Promise.all([
         apiClient.get('/client/tenant-compliance/owner/tenants'),
         apiClient.get(`/client/properties/owner/${user.id}`),
+        apiClient.get('/client/vacate-notices/owner').catch(() => ({ data: [] })),
       ]);
       setRecords(tenantsRes.data?.data ?? tenantsRes.data ?? []);
+      setVacateNotices(vacateRes.data?.data ?? vacateRes.data ?? []);
       const propList = propsRes.data?.data ?? propsRes.data ?? [];
       setProperties(propList);
     } catch {
@@ -198,9 +229,40 @@ export const OwnerTenantsPage: React.FC = () => {
     }
   };
 
+  const handleAcknowledgeNotice = async (noticeId: string) => {
+    try {
+      setBusyNoticeId(noticeId);
+      await apiClient.post(`/client/vacate-notices/${noticeId}/acknowledge`, {
+        ownerNote: 'Acknowledged by landlord for upcoming handover and re-listing.',
+      });
+      toast.success('Move-out notice acknowledged!');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not acknowledge notice.');
+    } finally {
+      setBusyNoticeId(null);
+    }
+  };
+
+  const handleCompleteNotice = async (noticeId: string) => {
+    try {
+      setBusyNoticeId(noticeId);
+      await apiClient.post(`/client/vacate-notices/${noticeId}/complete`);
+      toast.success('Move-out finalized and seat marked available!');
+      await fetchAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not finalize move-out.');
+    } finally {
+      setBusyNoticeId(null);
+    }
+  };
+
   const visible = records.filter((r) => (tab === 'All' ? true : r.status === tab));
   const activeCount = records.filter((r) => r.status === 'Active').length;
   const previousCount = records.filter((r) => r.status === 'CheckedOut').length;
+  const openNoticeCount = vacateNotices.filter((v) =>
+    v.status === 'PendingReview' || v.status === 'Acknowledged' || v.status === 'AdListed',
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -220,6 +282,7 @@ export const OwnerTenantsPage: React.FC = () => {
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'Active' as const, label: `Current Tenants (${activeCount})`, icon: Users },
+          { id: 'VacateNotices' as const, label: `Leave Notices (${openNoticeCount})`, icon: DoorOpen },
           { id: 'CheckedOut' as const, label: `Previous Tenant History (${previousCount})`, icon: History },
           { id: 'All' as const, label: `All Records (${records.length})`, icon: IdCard },
         ].map((item) => (
@@ -242,6 +305,102 @@ export const OwnerTenantsPage: React.FC = () => {
         <div className="flex justify-center py-16">
           <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
         </div>
+      ) : tab === 'VacateNotices' ? (
+        vacateNotices.length === 0 ? (
+          <Card>
+            <CardBody className="py-14 text-center text-sm text-slate-500">
+              No 1-month move-out leave notices submitted yet.
+            </CardBody>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {vacateNotices.map((n) => (
+              <Card key={n.id}>
+                <CardBody className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-slate-800">{n.tenantName}</h3>
+                        <Badge
+                          variant={
+                            n.status === 'AdListed' || n.status === 'Completed'
+                              ? 'success'
+                              : n.status === 'PendingReview'
+                                ? 'warning'
+                                : n.status === 'Acknowledged'
+                                  ? 'info'
+                                  : 'neutral'
+                          }
+                        >
+                          {n.status}
+                        </Badge>
+                        {n.isEarlyLeaveException && <Badge variant="warning">Early Leave &lt;30d</Badge>}
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {n.propertyTitle}
+                        {n.roomNumber ? ` • Room ${n.roomNumber}` : ''}
+                        {n.seatLabel ? ` • ${n.seatLabel}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-sm font-bold text-teal-700">৳{n.monthlyRent.toLocaleString()}</span>
+                      <span className="text-[11px] text-slate-400 block">
+                        Out: {new Date(n.requestedMoveOutDate).toLocaleDateString()}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs space-y-1">
+                    <p className="text-slate-700">
+                      <strong>Reason:</strong> {n.reason} • <strong>Phone:</strong> {n.forwardingPhone || n.tenantPhone}
+                    </p>
+                    {n.comments && <p className="text-slate-500">{n.comments}</p>}
+                    <p className="text-indigo-700 font-medium flex items-center gap-1 pt-0.5">
+                      <BellRing className="h-3.5 w-3.5" />
+                      {n.status === 'AdListed'
+                        ? 'Admin already published upcoming vacancy ad on StaySpace!'
+                        : n.daysUntilMoveOut >= 0
+                          ? `${n.daysUntilMoveOut} days until move-out • Admin notified for re-listing`
+                          : 'Target move-out date reached — ready to finalize handover'}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    {n.status === 'PendingReview' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        loading={busyNoticeId === n.id}
+                        onClick={() => handleAcknowledgeNotice(n.id)}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Acknowledge
+                      </Button>
+                    )}
+                    {n.status === 'AdListed' && (
+                      <Link
+                        to="/portal/owner/ads"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
+                      >
+                        <Megaphone className="h-3.5 w-3.5" /> View Live Vacancy Ad
+                      </Link>
+                    )}
+                    {(n.status === 'Acknowledged' || n.status === 'AdListed') && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-rose-600 border-rose-200 hover:bg-rose-50 ml-auto"
+                        loading={busyNoticeId === n.id}
+                        onClick={() => handleCompleteNotice(n.id)}
+                      >
+                        <LogOut className="h-3.5 w-3.5" /> Finalize Check-Out
+                      </Button>
+                    )}
+                  </div>
+                </CardBody>
+              </Card>
+            ))}
+          </div>
+        )
       ) : visible.length === 0 ? (
         <Card>
           <CardBody className="py-14 text-center text-sm text-slate-500">

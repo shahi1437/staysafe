@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Auth.DTOs;
+using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Discovery.Services;
 using StaySpace.Application.Features.Search.DTOs;
@@ -15,11 +17,19 @@ public class EngagementService : IEngagementService
 {
     private readonly StaySpaceDbContext _context;
     private readonly TokenService _tokenService;
+    private readonly IBillingService _billingService;
 
     public EngagementService(StaySpaceDbContext context, TokenService tokenService)
+        : this(context, tokenService, new BillingService(context))
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public EngagementService(StaySpaceDbContext context, TokenService tokenService, IBillingService billingService)
     {
         _context = context;
         _tokenService = tokenService;
+        _billingService = billingService;
     }
 
     public async Task<List<Guid>> GetFavoriteIdsAsync(Guid userId, CancellationToken ct = default)
@@ -275,6 +285,8 @@ public class EngagementService : IEngagementService
 
     public async Task<List<NotificationDto>> GetNotificationsAsync(Guid userId, CancellationToken ct = default)
     {
+        await _billingService.EnsureMonthlyRentCycleAndAlertsAsync(tenantId: userId, ct: ct);
+
         return await _context.Notifications
             .AsNoTracking()
             .Where(n => n.UserId == userId && !n.IsDeleted)

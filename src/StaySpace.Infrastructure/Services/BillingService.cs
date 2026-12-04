@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
@@ -19,6 +20,8 @@ public class BillingService : IBillingService
 
     public async Task<List<InvoiceDto>> GetTenantInvoicesAsync(Guid tenantId, CancellationToken ct = default)
     {
+        await EnsureMonthlyRentCycleAndAlertsAsync(tenantId: tenantId, ct: ct);
+
         return await _context.Invoices
             .AsNoTracking()
             .Where(i => i.TenantId == tenantId && !i.IsDeleted)
@@ -230,40 +233,189 @@ public class BillingService : IBillingService
 
     public async Task<int> GenerateMonthlyInvoicesAsync(Guid? ownerId = null, decimal utilityAmount = 0, CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
-        var seatsQuery = _context.Seats
+        var result = await EnsureMonthlyRentCycleCoreAsync(
+            tenantId: null,
+            ownerId: ownerId,
+            utilityAmount: utilityAmount,
+            simulateWindow: false,
+            asOfDhakaTime: null,
+            ct: ct);
+        return result.InvoicesGenerated;
+    }
+
+    public Task<RentReminderRunResultDto> EnsureMonthlyRentCycleAndAlertsAsync(
+        Guid? tenantId = null,
+        Guid? ownerId = null,
+        bool simulateWindow = false,
+        DateTime? asOfDhakaTime = null,
+        CancellationToken ct = default)
+        => EnsureMonthlyRentCycleCoreAsync(tenantId, ownerId, 0m, simulateWindow, asOfDhakaTime, ct);
+
+    public async Task<RentCycleAlertStatusDto> GetTenantRentAlertStatusAsync(
+        Guid tenantId,
+        DateTime? asOfDhakaTime = null,
+        CancellationToken ct = default)
+    {
+        var dhakaNow = asOfDhakaTime ?? GetBangladeshNow();
+        await EnsureMonthlyRentCycleCoreAsync(tenantId, null, 0m, false, dhakaNow, ct);
+
+        var targets = await GetActiveTenancyBillingTargetsAsync(tenantId, null, ct);
+        var unpaidInvoices = await _context.Invoices
+            .AsNoTracking()
+            .Include(i => i.Property)
+            .Include(i => i.Payments)
+            .Where(i => i.TenantId == tenantId && i.Status != InvoiceStatus.Paid && !i.IsDeleted)
+            .OrderByDescending(i => i.Year)
+            .ThenByDescending(i => i.Month)
+            .ToListAsync(ct);
+
+        decimal totalDue = unpaidInvoices.Sum(i => Math.Max(0m, i.TotalAmount - i.Payments.Sum(p => p.Amount)));
+        var currentInvoice = unpaidInvoices.FirstOrDefault(i => i.Month == dhakaNow.Month && i.Year == dhakaNow.Year)
+                             ?? unpaidInvoices.FirstOrDefault();
+
+        var duePrefix = $"/portal/tenant/invoices?cycle={dhakaNow.Year}-{dhakaNow.Month:D2}&alert=due";
+        bool hasUnreadSimulatedDemo = totalDue > 0 && await _context.Notifications.AsNoTracking().AnyAsync(
+            n => n.UserId == tenantId &&
+                 n.Category == "Payment" &&
+                 !n.IsRead &&
+                 !n.IsDeleted &&
+                 n.TargetUrl != null &&
+                 n.TargetUrl.StartsWith(duePrefix), ct);
+
+        bool inCalendarWindow = dhakaNow.Day is >= 1 and <= 5;
+        bool hasUnpaid = totalDue > 0;
+
+        return new RentCycleAlertStatusDto
+        {
+            HasActiveTenancy = targets.Count > 0 || unpaidInvoices.Count > 0,
+            CycleMonth = dhakaNow.Month,
+            CycleYear = dhakaNow.Year,
+            CycleLabel = new DateTime(dhakaNow.Year, dhakaNow.Month, 1).ToString("MMMM yyyy"),
+            LocalDayOfMonth = dhakaNow.Day,
+            IsInDueWindow = hasUnpaid && inCalendarWindow,
+            IsOverdueWindow = hasUnpaid && dhakaNow.Day > 5,
+            IsSimulatedDemoAlert = hasUnpaid && !inCalendarWindow && hasUnreadSimulatedDemo,
+            DaysRemainingInWindow = inCalendarWindow ? Math.Max(0, 5 - dhakaNow.Day) : 0,
+            TotalDueAmount = totalDue,
+            CurrentInvoiceId = currentInvoice?.Id,
+            PropertyTitle = currentInvoice?.Property.Title ?? targets.FirstOrDefault()?.PropertyTitle,
+            DueDate = currentInvoice?.DueDate ?? DateTime.SpecifyKind(new DateTime(dhakaNow.Year, dhakaNow.Month, 5), DateTimeKind.Utc)
+        };
+    }
+
+    private sealed record TenancyBillingTarget(Guid TenantId, Guid PropertyId, decimal RentAmount, string PropertyTitle);
+
+    private static DateTime GetBangladeshNow() => DateTime.UtcNow.AddHours(6);
+
+    private async Task<List<TenancyBillingTarget>> GetActiveTenancyBillingTargetsAsync(
+        Guid? tenantId,
+        Guid? ownerId,
+        CancellationToken ct)
+    {
+        var result = new List<TenancyBillingTarget>();
+        var seenPairs = new HashSet<(Guid TenantId, Guid PropertyId)>();
+
+        var seatQuery = _context.Seats
+            .AsNoTracking()
             .Where(s => s.Status == SeatStatus.Occupied && s.CurrentTenantId.HasValue && !s.IsDeleted)
             .Include(s => s.Room).ThenInclude(r => r.Property)
             .AsQueryable();
 
+        if (tenantId.HasValue)
+            seatQuery = seatQuery.Where(s => s.CurrentTenantId == tenantId.Value);
         if (ownerId.HasValue)
-        {
-            seatsQuery = seatsQuery.Where(s => s.Room.Property.OwnerId == ownerId.Value);
-        }
+            seatQuery = seatQuery.Where(s => s.Room.Property.OwnerId == ownerId.Value);
 
-        var activeSeats = await seatsQuery.ToListAsync(ct);
-        int count = 0;
-
+        var activeSeats = await seatQuery.ToListAsync(ct);
         foreach (var seat in activeSeats)
         {
-            var tenantId = seat.CurrentTenantId!.Value;
-            var propertyId = seat.Room.PropertyId;
+            var tid = seat.CurrentTenantId!.Value;
+            var pid = seat.Room.PropertyId;
+            if (seenPairs.Add((tid, pid)))
+            {
+                var rent = seat.SeatRent > 0 ? seat.SeatRent : seat.Room.Property.BaseRent;
+                result.Add(new TenancyBillingTarget(tid, pid, rent, seat.Room.Property.Title));
+            }
+        }
 
+        var bookingQuery = _context.Bookings
+            .AsNoTracking()
+            .Where(b => b.Status == BookingStatus.CheckedIn && !b.IsDeleted)
+            .Include(b => b.Property)
+            .AsQueryable();
+
+        if (tenantId.HasValue)
+            bookingQuery = bookingQuery.Where(b => b.SeekerId == tenantId.Value);
+        if (ownerId.HasValue)
+            bookingQuery = bookingQuery.Where(b => b.Property.OwnerId == ownerId.Value);
+
+        var activeBookings = await bookingQuery.ToListAsync(ct);
+        foreach (var b in activeBookings)
+        {
+            if (seenPairs.Add((b.SeekerId, b.PropertyId)))
+            {
+                var rent = b.MonthlyRent > 0 ? b.MonthlyRent : b.Property.BaseRent;
+                result.Add(new TenancyBillingTarget(b.SeekerId, b.PropertyId, rent, b.Property.Title));
+            }
+        }
+
+        var histQuery = _context.TenantOccupancyHistories
+            .AsNoTracking()
+            .Where(h => h.Status == "Active" && h.TenantUserId.HasValue && !h.IsDeleted)
+            .Include(h => h.Property)
+            .AsQueryable();
+
+        if (tenantId.HasValue)
+            histQuery = histQuery.Where(h => h.TenantUserId == tenantId.Value);
+        if (ownerId.HasValue)
+            histQuery = histQuery.Where(h => h.Property.OwnerId == ownerId.Value);
+
+        var activeHistories = await histQuery.ToListAsync(ct);
+        foreach (var h in activeHistories)
+        {
+            var tid = h.TenantUserId!.Value;
+            if (seenPairs.Add((tid, h.PropertyId)))
+            {
+                var rent = h.MonthlyRent > 0 ? h.MonthlyRent : h.Property.BaseRent;
+                result.Add(new TenancyBillingTarget(tid, h.PropertyId, rent, h.Property.Title));
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<RentReminderRunResultDto> EnsureMonthlyRentCycleCoreAsync(
+        Guid? tenantId,
+        Guid? ownerId,
+        decimal utilityAmount,
+        bool simulateWindow,
+        DateTime? asOfDhakaTime,
+        CancellationToken ct)
+    {
+        var dhakaNow = asOfDhakaTime ?? GetBangladeshNow();
+        var year = dhakaNow.Year;
+        var month = dhakaNow.Month;
+        var monthName = new DateTime(year, month, 1).ToString("MMMM yyyy");
+
+        var targets = await GetActiveTenancyBillingTargetsAsync(tenantId, ownerId, ct);
+        int generated = 0;
+
+        foreach (var target in targets)
+        {
             bool alreadyInvoiced = await _context.Invoices.AnyAsync(
-                i => i.TenantId == tenantId &&
-                     i.PropertyId == propertyId &&
-                     i.Month == now.Month &&
-                     i.Year == now.Year &&
+                i => i.TenantId == target.TenantId &&
+                     i.PropertyId == target.PropertyId &&
+                     i.Month == month &&
+                     i.Year == year &&
                      !i.IsDeleted, ct);
 
-            if (!alreadyInvoiced)
+            if (!alreadyInvoiced && target.RentAmount > 0)
             {
-                // Sum actual unpaid balance from earlier periods for this tenant/property
                 var priorInvoices = await _context.Invoices
                     .Include(i => i.Payments)
-                    .Where(i => i.TenantId == tenantId &&
-                                i.PropertyId == propertyId &&
-                                (i.Year < now.Year || (i.Year == now.Year && i.Month < now.Month)) &&
+                    .Where(i => i.TenantId == target.TenantId &&
+                                i.PropertyId == target.PropertyId &&
+                                (i.Year < year || (i.Year == year && i.Month < month)) &&
                                 i.Status != InvoiceStatus.Paid &&
                                 !i.IsDeleted)
                     .ToListAsync(ct);
@@ -277,26 +429,126 @@ public class BillingService : IBillingService
                 var safeUtility = Math.Max(0m, utilityAmount);
                 var invoice = new Invoice
                 {
-                    TenantId = tenantId,
-                    PropertyId = propertyId,
-                    Month = now.Month,
-                    Year = now.Year,
-                    RentAmount = seat.SeatRent,
+                    TenantId = target.TenantId,
+                    PropertyId = target.PropertyId,
+                    Month = month,
+                    Year = year,
+                    RentAmount = target.RentAmount,
                     UtilityAmount = safeUtility,
                     PreviousDue = previousDue,
-                    TotalAmount = seat.SeatRent + safeUtility + previousDue,
+                    TotalAmount = target.RentAmount + safeUtility + previousDue,
                     Status = InvoiceStatus.Pending,
-                    DueDate = DateTime.SpecifyKind(new DateTime(now.Year, now.Month, 5), DateTimeKind.Utc)
+                    DueDate = DateTime.SpecifyKind(new DateTime(year, month, 5), DateTimeKind.Utc)
                 };
                 _context.Invoices.Add(invoice);
-                count++;
+                generated++;
             }
         }
 
-        if (count > 0)
+        if (generated > 0)
         {
             await _context.SaveChangesAsync(ct);
         }
-        return count;
+
+        var unpaidQuery = _context.Invoices
+            .Include(i => i.Property)
+            .Include(i => i.Payments)
+            .Where(i => i.Month == month && i.Year == year && i.Status != InvoiceStatus.Paid && !i.IsDeleted)
+            .AsQueryable();
+
+        if (tenantId.HasValue)
+            unpaidQuery = unpaidQuery.Where(i => i.TenantId == tenantId.Value);
+        if (ownerId.HasValue)
+            unpaidQuery = unpaidQuery.Where(i => i.Property.OwnerId == ownerId.Value);
+
+        var cycleInvoices = await unpaidQuery.ToListAsync(ct);
+        int sent = 0;
+        int markedOverdue = 0;
+
+        bool isDueWindow = dhakaNow.Day is >= 1 and <= 5 || simulateWindow;
+        bool isOverdueWindow = !isDueWindow && dhakaNow.Day > 5;
+
+        if (cycleInvoices.Count > 0 && (isDueWindow || isOverdueWindow))
+        {
+            var tenantIds = cycleInvoices.Select(i => i.TenantId).Distinct().ToList();
+            var optedOutTenants = (await _context.NotificationPreferences
+                .AsNoTracking()
+                .Where(p => tenantIds.Contains(p.UserId) && !p.PaymentAlertsEnabled && !p.IsDeleted)
+                .Select(p => p.UserId)
+                .ToListAsync(ct)).ToHashSet();
+
+            var existingNotifs = await _context.Notifications
+                .Where(n => tenantIds.Contains(n.UserId) && n.Category == "Payment" && !n.IsDeleted && n.TargetUrl != null)
+                .ToListAsync(ct);
+
+            var alertKind = isDueWindow ? "due" : "overdue";
+            var daysLeft = Math.Max(0, 5 - dhakaNow.Day);
+
+            foreach (var inv in cycleInvoices)
+            {
+                var remaining = Math.Max(0m, inv.TotalAmount - inv.Payments.Sum(p => p.Amount));
+                if (remaining <= 0)
+                    continue;
+
+                if (isOverdueWindow && inv.Status == InvoiceStatus.Pending)
+                {
+                    inv.Status = InvoiceStatus.Overdue;
+                    inv.UpdatedAt = DateTime.UtcNow;
+                    markedOverdue++;
+                }
+
+                if (!simulateWindow && optedOutTenants.Contains(inv.TenantId))
+                    continue;
+
+                var targetUrl = $"/portal/tenant/invoices?cycle={year}-{month:D2}&alert={alertKind}&inv={inv.Id}";
+                var existing = existingNotifs.FirstOrDefault(n => n.UserId == inv.TenantId && n.TargetUrl == targetUrl);
+
+                if (existing != null)
+                {
+                    if (simulateWindow && existing.IsRead)
+                    {
+                        existing.IsRead = false;
+                        existing.UpdatedAt = DateTime.UtcNow;
+                        sent++;
+                    }
+                    continue;
+                }
+
+                var title = isDueWindow
+                    ? "Monthly Rent Due (1st–5th Reminder)"
+                    : "Overdue Monthly Rent Alert";
+
+                var message = isDueWindow
+                    ? $"{inv.Property.Title}: Please pay {monthName} rent (৳{remaining:N0}) between the 1st and 5th.{(dhakaNow.Day <= 5 ? $" {daysLeft} day(s) remaining before due date." : "")}"
+                    : $"{inv.Property.Title}: {monthName} rent balance (৳{remaining:N0}) is past the 5th due date. Please pay now via SSLCommerz or cash handover.";
+
+                var notif = new Notification
+                {
+                    UserId = inv.TenantId,
+                    Title = title,
+                    Message = message,
+                    Category = "Payment",
+                    TargetUrl = targetUrl,
+                    IsRead = false
+                };
+                _context.Notifications.Add(notif);
+                existingNotifs.Add(notif);
+                sent++;
+            }
+
+            if (sent > 0 || markedOverdue > 0)
+            {
+                await _context.SaveChangesAsync(ct);
+            }
+        }
+
+        return new RentReminderRunResultDto
+        {
+            InvoicesGenerated = generated,
+            NotificationsSent = sent,
+            MarkedOverdue = markedOverdue,
+            CycleLabel = monthName,
+            SimulatedWindow = simulateWindow
+        };
     }
 }

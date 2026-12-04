@@ -9,6 +9,7 @@ import {
   Search,
   Loader2,
   DollarSign,
+  BellRing,
 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -58,7 +59,7 @@ export const OwnerInvoicesPage: React.FC = () => {
         const monthLabel = inv.month && inv.month <= 12
           ? `${MONTH_NAMES[inv.month - 1]} ${inv.year}`
           : `Cycle ${inv.month}/${inv.year}`;
-        const s = (inv.status === 1 || inv.status === 'Paid') ? 'Paid' : (inv.status === 2 || inv.status === 'Overdue') ? 'Overdue' : 'Pending';
+        const s = (inv.status === 2 || inv.status === 'Paid') ? 'Paid' : (inv.status === 4 || inv.status === 'Overdue') ? 'Overdue' : 'Pending';
         return {
           id: inv.id,
           tenantName: inv.tenantName || 'Resident Tenant',
@@ -121,6 +122,16 @@ export const OwnerInvoicesPage: React.FC = () => {
     }
   };
 
+  const handleSendRentAlerts = async (simulateWindow: boolean) => {
+    try {
+      const res = await apiClient.post(`/client/billing/run-rent-alerts?simulateWindow=${simulateWindow}`);
+      toast.success(res.data?.message || 'Rent reminders dispatched cleanly.');
+      loadInvoices();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not dispatch rent alerts.');
+    }
+  };
+
   const filtered = invoices.filter(
     (i) =>
       i.tenantName.toLowerCase().includes(search.toLowerCase()) ||
@@ -141,9 +152,12 @@ export const OwnerInvoicesPage: React.FC = () => {
             Track rental collections, reconcile digital payments, and record on-premise cash handovers.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={handleRunBillingCycle}>
             <Clock className="h-4 w-4" /> Run Monthly Cycle
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => handleSendRentAlerts(true)}>
+            <BellRing className="h-4 w-4" /> Send 1–5th Rent Alerts
           </Button>
         </div>
       </div>
