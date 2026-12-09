@@ -24,10 +24,14 @@ x-credentials/
 shahi1437 mid defence slide.pdf
 
 # Environment files with private secrets
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Private uploaded KYC/NID documents (never commit)
+App_Data/
+private-uploads/
 
 # Database files
 *.db

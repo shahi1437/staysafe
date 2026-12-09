@@ -37,8 +37,9 @@ public class AiAssistantService : IAiAssistantService
         if (question.Length > 500)
             throw new ValidationException("Question cannot exceed 500 characters.");
 
-        var apiKey = _config["AiAssistant:GeminiApiKey"]
-                     ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        var apiKey = !string.IsNullOrWhiteSpace(_config["AiAssistant:GeminiApiKey"])
+            ? _config["AiAssistant:GeminiApiKey"]
+            : Environment.GetEnvironmentVariable("GEMINI_API_KEY");
 
         // Zero-cost default when no external key is configured: signal client NLU to continue seamlessly
         if (string.IsNullOrWhiteSpace(apiKey))

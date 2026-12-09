@@ -18,14 +18,14 @@ public class TokenService
 
     public (string Token, DateTime ExpiresAt) GenerateToken(ApplicationUser user)
     {
-        var secretKey = _config["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
+        var secretKey = FirstNonEmpty(_config["Jwt:Key"], Environment.GetEnvironmentVariable("JWT_KEY"));
         if (string.IsNullOrWhiteSpace(secretKey) || secretKey.Length < 32)
         {
             throw new InvalidOperationException("Jwt:Key must be configured and at least 32 characters long.");
         }
 
-        var issuer = _config["Jwt:Issuer"] ?? "StaySpace.API";
-        var audience = _config["Jwt:Audience"] ?? "StaySpace.Client";
+        var issuer = FirstNonEmpty(_config["Jwt:Issuer"], "StaySpace.API")!;
+        var audience = FirstNonEmpty(_config["Jwt:Audience"], "StaySpace.Client")!;
 
         var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
@@ -52,6 +52,16 @@ public class TokenService
         var tokenHandler = new JwtSecurityTokenHandler();
         var securityToken = tokenHandler.CreateToken(tokenDescriptor);
         return (tokenHandler.WriteToken(securityToken), expiresAt);
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                return value.Trim();
+        }
+        return null;
     }
 }
 
