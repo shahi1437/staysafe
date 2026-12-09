@@ -56,6 +56,85 @@ public static class UploadSecurityHelper
         return ($"/uploads/{subFolder}/{fileName}", fileName, file.Length, file.ContentType);
     }
 
+    public static async Task<(string Url, string FileName, long SizeBytes, string ContentType)> SavePrivateDocumentAsync(
+        IFormFile file,
+        string contentRootPath,
+        string subFolder,
+        Guid ownerUserId,
+        long maxBytes,
+        CancellationToken ct)
+    {
+        if (file == null || file.Length == 0)
+            throw new ValidationException("No document file provided.");
+
+        if (file.Length > maxBytes)
+            throw new ValidationException($"Document exceeds maximum allowed size of {maxBytes / (1024 * 1024)} MB.");
+
+        var ext = Path.GetExtension(file.FileName)?.ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(ext) || !AllowedExtensions.Contains(ext) || !AllowedMimeTypes.Contains(file.ContentType))
+            throw new ValidationException("Invalid file format. Only JPG, PNG, and WebP images are permitted.");
+
+        var header = new byte[12];
+        await using (var peek = file.OpenReadStream())
+        {
+            var read = await peek.ReadAsync(header.AsMemory(0, header.Length), ct);
+            if (!IsValidImageMagicBytes(header, read, ext))
+                throw new ValidationException("File contents do not match a valid JPG, PNG, or WebP image signature.");
+        }
+
+        var privateDir = Path.Combine(contentRootPath, "App_Data", "private-uploads", subFolder);
+        Directory.CreateDirectory(privateDir);
+
+        var fileName = $"{ownerUserId:N}_{Guid.NewGuid():N}{ext}";
+        var fullPath = Path.Combine(privateDir, fileName);
+
+        await using var stream = new FileStream(fullPath, FileMode.Create);
+        await file.CopyToAsync(stream, ct);
+
+        return ($"/api/v1/client/tenant-compliance/files/{fileName}", fileName, file.Length, file.ContentType);
+    }
+
+    public static string? ResolvePrivateDocumentPath(
+        string contentRootPath,
+        string? webRootPath,
+        string subFolder,
+        string fileUrlOrName)
+    {
+        var safeFileName = Path.GetFileName(fileUrlOrName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeFileName) || safeFileName.Contains(".."))
+            return null;
+
+        var privateBase = Path.GetFullPath(Path.Combine(contentRootPath, "App_Data", "private-uploads", subFolder));
+        var primaryPath = Path.GetFullPath(Path.Combine(privateBase, safeFileName));
+        if (primaryPath.StartsWith(privateBase, StringComparison.OrdinalIgnoreCase) && File.Exists(primaryPath))
+            return primaryPath;
+
+        // Legacy fallback for pre-migration documents stored under wwwroot/uploads/{documents|kyc}
+        var webRoot = string.IsNullOrWhiteSpace(webRootPath)
+            ? Path.Combine(contentRootPath, "wwwroot")
+            : webRootPath;
+
+        foreach (var legacyFolder in new[] { subFolder, "kyc", "documents" })
+        {
+            var legacyBase = Path.GetFullPath(Path.Combine(webRoot, "uploads", legacyFolder));
+            var legacyPath = Path.GetFullPath(Path.Combine(legacyBase, safeFileName));
+            if (legacyPath.StartsWith(legacyBase, StringComparison.OrdinalIgnoreCase) && File.Exists(legacyPath))
+                return legacyPath;
+        }
+
+        return null;
+    }
+
+    public static string GetImageContentType(string filePath)
+    {
+        return Path.GetExtension(filePath).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => "image/jpeg"
+        };
+    }
+
     private static bool IsValidImageMagicBytes(byte[] header, int bytesRead, string ext)
     {
         if (ext is ".jpg" or ".jpeg")

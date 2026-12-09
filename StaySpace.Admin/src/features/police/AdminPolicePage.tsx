@@ -7,7 +7,8 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
+import apiClient from '../../lib/apiClient'
+import { openProtectedDocument } from '../../components/ui/ProtectedImage'
 
 interface PoliceOfficerRecord {
   id: string
@@ -333,15 +334,14 @@ export default function AdminPolicePage() {
                       {t.documents.length > 0 && (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {t.documents.map((d) => (
-                            <a
+                            <button
                               key={d.id}
-                              href={resolveMediaUrl(d.fileUrl)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                              type="button"
+                              onClick={() => openProtectedDocument(d.fileUrl)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                             >
                               {d.documentType} ({d.verificationStatus})
-                            </a>
+                            </button>
                           ))}
                         </div>
                       )}

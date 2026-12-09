@@ -17,11 +17,16 @@ public class TenantComplianceController : ControllerBase
     private const long MaxDocumentBytes = 3 * 1024 * 1024;
 
     private readonly ITenantComplianceService _service;
+    private readonly IDocumentAccessService _documentAccess;
     private readonly IWebHostEnvironment _env;
 
-    public TenantComplianceController(ITenantComplianceService service, IWebHostEnvironment env)
+    public TenantComplianceController(
+        ITenantComplianceService service,
+        IDocumentAccessService documentAccess,
+        IWebHostEnvironment env)
     {
         _service = service;
+        _documentAccess = documentAccess;
         _env = env;
     }
 
@@ -46,14 +51,14 @@ public class TenantComplianceController : ControllerBase
     [HttpPost("upload-document")]
     [Authorize(Roles = "Tenant,Seeker,SuperAdmin")]
     [RequestSizeLimit(MaxDocumentBytes + 1024 * 64)]
-    [SwaggerOperation(Summary = "Upload tenant NID / ID document image (max 3 MB, JPG/PNG/WebP)")]
+    [SwaggerOperation(Summary = "Upload private tenant NID / ID document image (max 3 MB, JPG/PNG/WebP, stored outside wwwroot)")]
     public async Task<IActionResult> UploadDocument(IFormFile file, CancellationToken ct)
     {
-        var saved = await UploadSecurityHelper.SaveValidatedImageAsync(
+        var saved = await UploadSecurityHelper.SavePrivateDocumentAsync(
             file,
-            _env.WebRootPath,
             _env.ContentRootPath,
             "documents",
+            User.GetUserId(),
             MaxDocumentBytes,
             ct);
 
@@ -62,7 +67,47 @@ public class TenantComplianceController : ControllerBase
             url = saved.Url,
             fileName = saved.FileName,
             sizeBytes = saved.SizeBytes
-        }, "Document image uploaded cleanly."));
+        }, "Private document image uploaded securely."));
+    }
+
+    [HttpGet("documents/{docId:guid}/file")]
+    [Authorize(Roles = "Tenant,Seeker,Owner,Police,SuperAdmin")]
+    [SwaggerOperation(Summary = "Download/view an authorized private tenant identity document")]
+    public async Task<IActionResult> GetDocumentFile([FromRoute] Guid docId, CancellationToken ct)
+    {
+        var decision = await _documentAccess.AuthorizeTenantDocumentAsync(docId, User.GetUserId(), User.GetUserRole(), ct);
+        if (!decision.IsAllowed || string.IsNullOrWhiteSpace(decision.FileUrl))
+            return Forbid();
+
+        return ServePrivateDocument(decision.FileUrl, "documents");
+    }
+
+    [HttpGet("files/{fileName}")]
+    [Authorize(Roles = "Tenant,Seeker,Owner,Police,SuperAdmin")]
+    [SwaggerOperation(Summary = "Download/view an authorized private tenant identity document by filename")]
+    public async Task<IActionResult> GetDocumentFileByName([FromRoute] string fileName, CancellationToken ct)
+    {
+        var decision = await _documentAccess.AuthorizeTenantDocumentByFileNameAsync(fileName, User.GetUserId(), User.GetUserRole(), ct);
+        if (!decision.IsAllowed || string.IsNullOrWhiteSpace(decision.FileUrl))
+            return Forbid();
+
+        return ServePrivateDocument(decision.FileUrl, "documents");
+    }
+
+    private IActionResult ServePrivateDocument(string fileUrl, string subFolder)
+    {
+        var physicalPath = UploadSecurityHelper.ResolvePrivateDocumentPath(
+            _env.ContentRootPath,
+            _env.WebRootPath,
+            subFolder,
+            fileUrl);
+
+        if (string.IsNullOrWhiteSpace(physicalPath))
+            return NotFound(ApiResponse<object>.Failure("Private document file not found."));
+
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(physicalPath, UploadSecurityHelper.GetImageContentType(physicalPath));
     }
 
     [HttpPost("documents")]

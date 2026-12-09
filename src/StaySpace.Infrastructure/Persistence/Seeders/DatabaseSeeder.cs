@@ -707,11 +707,15 @@ public static class DatabaseSeeder
         }
     }
 
-    public static async Task SeedAsync(StaySpaceDbContext context)
+    /// <summary>
+    /// Runs incremental schema updates (non-destructive CREATE TABLE/INDEX/ADD COLUMN IF NOT EXISTS)
+    /// and enables Supabase RLS. Only call in Development/Test or controlled deployment runs.
+    /// </summary>
+    public static async Task EnsureSchemaAsync(StaySpaceDbContext context)
     {
         await EnsurePhase1SchemaAsync(context);
 
-        // 0. Enable Row Level Security (RLS) on all public tables in PostgreSQL/Supabase
+        // Enable Row Level Security (RLS) on all public tables in PostgreSQL/Supabase
         if (context.Database.IsNpgsql())
         {
             try
@@ -732,7 +736,14 @@ public static class DatabaseSeeder
                 // Ignore if not supported or permission denied
             }
         }
+    }
 
+    /// <summary>
+    /// Seeds ONLY non-sensitive lookup reference data (subscription plans and amenities).
+    /// Never creates default user accounts or credentials.
+    /// </summary>
+    public static async Task SeedReferenceDataAsync(StaySpaceDbContext context)
+    {
         // 1. Subscription Plans
         if (!await context.SubscriptionPlans.AnyAsync())
         {
@@ -761,8 +772,25 @@ public static class DatabaseSeeder
             );
             await context.SaveChangesAsync();
         }
+    }
 
-        // 3. User Accounts (Admin, Owners, Tenants, Seekers)
+    /// <summary>
+    /// Convenience method for isolated Test/Development environments only.
+    /// </summary>
+    public static async Task SeedAsync(StaySpaceDbContext context)
+    {
+        await EnsureSchemaAsync(context);
+        await SeedReferenceDataAsync(context);
+        await SeedDevelopmentDemoDataAsync(context);
+    }
+
+    /// <summary>
+    /// Seeds development/test demo accounts and sample listings.
+    /// MUST NEVER be invoked in Production.
+    /// </summary>
+    public static async Task SeedDevelopmentDemoDataAsync(StaySpaceDbContext context)
+    {
+        // 3. User Accounts (Development/Test Demo Accounts ONLY)
         if (!await context.Users.AnyAsync())
         {
             var admin = new ApplicationUser

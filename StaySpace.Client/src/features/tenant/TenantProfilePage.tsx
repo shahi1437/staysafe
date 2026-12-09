@@ -17,7 +17,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+import apiClient from '../../lib/apiClient';
+import { ProtectedImage } from '../../components/ui/ProtectedImage';
 
 interface TenantProfile {
   userId: string;
@@ -400,8 +401,8 @@ export const TenantProfilePage: React.FC = () => {
               {documents.map((doc) => (
                 <div key={doc.id} className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-2xs">
                   <div className="h-36 bg-slate-100 overflow-hidden relative">
-                    <img
-                      src={resolveMediaUrl(doc.fileUrl)}
+                    <ProtectedImage
+                      src={doc.fileUrl}
                       alt={doc.documentType}
                       className="h-full w-full object-cover"
                     />

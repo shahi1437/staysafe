@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
+using StaySpace.Application.Features.Verification.Services;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Admin;
@@ -17,10 +18,17 @@ public record KycActionRequest(Guid OwnerId, string? Reason);
 public class AdminKycController : ControllerBase
 {
     private readonly IAdminService _adminService;
+    private readonly IDocumentAccessService _documentAccess;
+    private readonly IWebHostEnvironment _env;
 
-    public AdminKycController(IAdminService adminService)
+    public AdminKycController(
+        IAdminService adminService,
+        IDocumentAccessService documentAccess,
+        IWebHostEnvironment env)
     {
         _adminService = adminService;
+        _documentAccess = documentAccess;
+        _env = env;
     }
 
     [HttpGet]
@@ -56,5 +64,28 @@ public class AdminKycController : ControllerBase
         var success = await _adminService.VerifyOwnerKycAsync(req.OwnerId, false, req.Reason, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Owner KYC record not found." });
         return Ok(new { success = true, message = "Owner KYC rejected." });
+    }
+
+    [HttpGet("{kycId:guid}/document/{slot?}")]
+    [Authorize(Roles = "SuperAdmin,Owner")]
+    [SwaggerOperation(Summary = "Retrieve an authorized owner KYC document image (front, back, or license)")]
+    public async Task<IActionResult> GetOwnerKycDocument([FromRoute] Guid kycId, [FromRoute] string? slot = "front", CancellationToken ct = default)
+    {
+        var decision = await _documentAccess.AuthorizeOwnerKycDocumentAsync(kycId, slot ?? "front", User.GetUserId(), User.GetUserRole(), ct);
+        if (!decision.IsAllowed || string.IsNullOrWhiteSpace(decision.FileUrl))
+            return Forbid();
+
+        var physicalPath = UploadSecurityHelper.ResolvePrivateDocumentPath(
+            _env.ContentRootPath,
+            _env.WebRootPath,
+            "kyc",
+            decision.FileUrl);
+
+        if (string.IsNullOrWhiteSpace(physicalPath))
+            return NotFound(new { message = "Owner KYC document file not found." });
+
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return PhysicalFile(physicalPath, UploadSecurityHelper.GetImageContentType(physicalPath));
     }
 }

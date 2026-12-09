@@ -17,7 +17,8 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
+import apiClient from '../../lib/apiClient'
+import { ProtectedImage, openProtectedDocument } from '../../components/ui/ProtectedImage'
 
 interface PoliceProfile {
   id: string
@@ -362,15 +363,14 @@ export default function PoliceVerifyPage() {
                           </p>
                           <div className="flex flex-wrap gap-3">
                             {m.documents.map((doc) => (
-                              <a
+                              <button
                                 key={doc.id}
-                                href={resolveMediaUrl(doc.fileUrl)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="group block w-36 rounded-lg overflow-hidden border border-slate-200 hover:border-indigo-400"
+                                type="button"
+                                onClick={() => openProtectedDocument(doc.fileUrl)}
+                                className="group block w-36 rounded-lg overflow-hidden border border-slate-200 hover:border-indigo-400 text-left cursor-pointer"
                               >
-                                <img
-                                  src={resolveMediaUrl(doc.fileUrl)}
+                                <ProtectedImage
+                                  src={doc.fileUrl}
                                   alt={doc.documentType}
                                   className="h-20 w-full object-cover"
                                 />
@@ -378,7 +378,7 @@ export default function PoliceVerifyPage() {
                                   <span>{doc.documentType}</span>
                                   <span>{doc.verificationStatus}</span>
                                 </div>
-                              </a>
+                              </button>
                             ))}
                           </div>
                         </div>
