@@ -26,7 +26,8 @@ var config = new ConfigurationBuilder()
         ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
         ["Jwt:Issuer"] = "StaySpace.Tests",
         ["Jwt:Audience"] = "StaySpace.Tests",
-        ["PaymentGateway:WebhookSecret"] = "StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!"
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!",
+        ["PaymentGateway:AllowSimulatedCheckout"] = "true"
     })
     .Build();
 
@@ -484,6 +485,333 @@ Assert(vacateNotice.IsOneMonthCompliant &&
        createdAd.Status == "Active" &&
        createdAd.PackageFee == 0m,
     "Vacate-01e: 1-month leave notice alerts Owner & Admin and enables Admin 1-click free vacancy re-listing");
+
+// =========================================================================
+// PHASE 1 SECURITY REGRESSION TESTS
+// =========================================================================
+
+// 13. Private KYC & Document Authorization (TenantDocument & OwnerKycDocument)
+var docAccessService = new DocumentAccessService(db);
+var shahiDoc = await db.TenantDocuments.FirstAsync(d => d.UserId == shahi.Id && !d.IsDeleted);
+var ownerKyc = await db.OwnerKycDocuments.FirstAsync(k => k.UserId == owner.Id && !k.IsDeleted);
+ownerKyc.NidFrontImageUrl = "/api/v1/admin/owner-kyc/front-test.jpg";
+await db.SaveChangesAsync();
+
+var unverifiedOfficer = await policeService.CreatePoliceOfficerAsync(new CreatePoliceOfficerDto
+{
+    FullName = "Unverified Badge Check",
+    Email = "unverified.kyc@dmp.gov.bd",
+    Phone = "01711000777",
+    Password = "Police@12345",
+    BadgeNumber = "DMP-UNV-001",
+    ThanaName = "Dhanmondi Thana",
+    AutoVerify = false
+}, admin.Id, admin.Email);
+
+var dSelf = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, shahi.Id, UserRole.Tenant);
+var dAdmin = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, admin.Id, UserRole.SuperAdmin);
+var dVerifiedPolice = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, policeProvisioned.UserId, UserRole.Police);
+var dUnverifiedPolice = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, unverifiedOfficer.UserId, UserRole.Police);
+var dOtherSeeker = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, freshSeeker.User.Id, UserRole.Seeker);
+var dUnrelatedOwner = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, freshOwner.User.Id, UserRole.Owner);
+var dOwningLandlord = await docAccessService.AuthorizeTenantDocumentAsync(shahiDoc.Id, activeProp.OwnerId, UserRole.Owner);
+
+Assert(dSelf.IsAllowed && dAdmin.IsAllowed && dVerifiedPolice.IsAllowed && dOwningLandlord.IsAllowed &&
+       !dUnverifiedPolice.IsAllowed && !dOtherSeeker.IsAllowed && !dUnrelatedOwner.IsAllowed,
+    "SecReg-01: Private tenant KYC documents allow owner/admin/verified-police/landlord and block unauthorized actors");
+
+var kycSelf = await docAccessService.AuthorizeOwnerKycDocumentAsync(ownerKyc.Id, "front", owner.Id, UserRole.Owner);
+var kycAdmin = await docAccessService.AuthorizeOwnerKycDocumentAsync(ownerKyc.Id, "front", admin.Id, UserRole.SuperAdmin);
+var kycOtherOwner = await docAccessService.AuthorizeOwnerKycDocumentAsync(ownerKyc.Id, "front", freshOwner.User.Id, UserRole.Owner);
+var kycSeeker = await docAccessService.AuthorizeOwnerKycDocumentAsync(ownerKyc.Id, "front", freshSeeker.User.Id, UserRole.Seeker);
+Assert(kycSelf.IsAllowed && kycAdmin.IsAllowed && !kycOtherOwner.IsAllowed && !kycSeeker.IsAllowed,
+    "SecReg-02: Private owner KYC documents restrict access strictly to owning landlord and SuperAdmin");
+
+// 14. Production Simulated-Payment Rejection
+var prodConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ASPNETCORE_ENVIRONMENT"] = "Production",
+        ["Jwt:Key"] = "StaySpace_Prod_Jwt_Secret_Minimum_32_Chars_Long_2026!",
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Prod_Webhook_Secret_Minimum_32_Chars_2026!",
+        ["PaymentGateway:AllowSimulatedCheckout"] = "false"
+    })
+    .Build();
+var prodGateway = new PaymentGatewayService(db, prodConfig);
+await AssertThrowsAsync<ValidationException>(() => prodGateway.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = boostId,
+    Method = PaymentMethod.DigitalPayment
+}), "SecReg-03a: Production config blocks initiating simulated DigitalPayment sessions");
+
+await AssertThrowsAsync<UnauthorizedAccessException>(() => prodGateway.ConfirmSimulatedCheckoutAsync(owner.Id, new ConfirmSimulatedGatewayDto
+{
+    SessionId = session.SessionId,
+    Outcome = "SUCCESS",
+    WalletOrCardNumber = "01711112233",
+    OtpCode = "1234"
+}), "SecReg-03b: Production config rejects ConfirmSimulatedCheckoutAsync with UnauthorizedAccessException");
+
+// 15. Missing Webhook Secret (Must NEVER fall back to Jwt:Key)
+var noWebhookSecretConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = "StaySpace_Jwt_Only_Secret_Minimum_32_Chars_Long_2026!"
+    })
+    .Build();
+var noWebhookGateway = new PaymentGatewayService(db, noWebhookSecretConfig);
+await AssertThrowsAsync<InvalidOperationException>(() => noWebhookGateway.ProcessSignedWebhookAsync(new PaymentWebhookPayloadDto
+{
+    OrderId = session.OrderId,
+    Amount = session.Amount,
+    Currency = "BDT",
+    GatewayTransactionId = "NO-SECRET-TRX",
+    Status = "SUCCESS"
+}, "any-signature"), "SecReg-04: Missing PaymentGateway:WebhookSecret throws InvalidOperationException without falling back to Jwt:Key");
+
+// 16. Direct Unverified Online Payment Disabled & Partial Invoice Payment Calculation + Duplicate Callback Guard
+await AssertThrowsAsync<ValidationException>(() => billingService.ProcessOnlinePaymentAsync(shahi.Id, Guid.NewGuid(), PaymentMethod.DigitalPayment),
+    "SecReg-05: Direct unverified BillingService.ProcessOnlinePaymentAsync is disabled");
+
+var partialInvoice = new Invoice
+{
+    TenantId = shahi.Id,
+    PropertyId = activeProp.Id,
+    Month = 11,
+    Year = 2029,
+    RentAmount = 10000m,
+    UtilityAmount = 0m,
+    PreviousDue = 0m,
+    TotalAmount = 10000m,
+    Status = InvoiceStatus.Pending,
+    DueDate = new DateTime(2029, 11, 5, 0, 0, 0, DateTimeKind.Utc)
+};
+db.Invoices.Add(partialInvoice);
+
+var partialSession1 = new PaymentSession
+{
+    OrderId = "ORD-PARTIAL-001",
+    SessionToken = "SES-PARTIAL-001",
+    PayerId = shahi.Id,
+    Purpose = "RentInvoice",
+    ReferenceId = partialInvoice.Id,
+    ExpectedAmount = 4000m,
+    Currency = "BDT",
+    GatewayProvider = PaymentMethod.SSLCommerz,
+    Status = "Pending",
+    ExpiresAt = DateTime.UtcNow.AddMinutes(15)
+};
+var partialSession2 = new PaymentSession
+{
+    OrderId = "ORD-PARTIAL-002",
+    SessionToken = "SES-PARTIAL-002",
+    PayerId = shahi.Id,
+    Purpose = "RentInvoice",
+    ReferenceId = partialInvoice.Id,
+    ExpectedAmount = 6000m,
+    Currency = "BDT",
+    GatewayProvider = PaymentMethod.SSLCommerz,
+    Status = "Pending",
+    ExpiresAt = DateTime.UtcNow.AddMinutes(15)
+};
+db.PaymentSessions.AddRange(partialSession1, partialSession2);
+await db.SaveChangesAsync();
+
+string SignTestWebhook(PaymentWebhookPayloadDto p)
+{
+    var canonical = $"{p.OrderId}|{p.Amount:F2}|{p.Currency}|{p.GatewayTransactionId}|{p.Status.Trim().ToUpperInvariant()}";
+    using var hmac = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes("StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!"));
+    return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+}
+
+var p1Payload = new PaymentWebhookPayloadDto
+{
+    OrderId = partialSession1.OrderId,
+    Amount = 4000m,
+    Currency = "BDT",
+    GatewayTransactionId = "TRX-PARTIAL-UNIQUE-1",
+    Status = "SUCCESS"
+};
+var p1Res = await gatewayService.ProcessSignedWebhookAsync(p1Payload, SignTestWebhook(p1Payload));
+var p1Replay = await gatewayService.ProcessSignedWebhookAsync(p1Payload, SignTestWebhook(p1Payload));
+var invAfterP1 = await db.Invoices.AsNoTracking().Include(i => i.Payments).FirstAsync(i => i.Id == partialInvoice.Id);
+Assert(p1Res.Succeeded &&
+       p1Replay.ReceiptNumber == p1Res.ReceiptNumber &&
+       invAfterP1.Status == InvoiceStatus.PartiallyPaid &&
+       invAfterP1.PaidAt == null &&
+       invAfterP1.Payments.Count == 1,
+    "SecReg-06a: Partial payment (4000/10000) sets InvoiceStatus.PartiallyPaid and duplicate OrderId callback is idempotent");
+
+// Replay same GatewayTransactionId on a DIFFERENT order must be blocked
+var replayTrxPayload = new PaymentWebhookPayloadDto
+{
+    OrderId = partialSession2.OrderId,
+    Amount = 6000m,
+    Currency = "BDT",
+    GatewayTransactionId = "TRX-PARTIAL-UNIQUE-1",
+    Status = "SUCCESS"
+};
+await AssertThrowsAsync<ValidationException>(() => gatewayService.ProcessSignedWebhookAsync(replayTrxPayload, SignTestWebhook(replayTrxPayload)),
+    "SecReg-06b: Replaying a used GatewayTransactionId across another payment session is blocked");
+
+var p2Payload = new PaymentWebhookPayloadDto
+{
+    OrderId = partialSession2.OrderId,
+    Amount = 6000m,
+    Currency = "BDT",
+    GatewayTransactionId = "TRX-PARTIAL-UNIQUE-2",
+    Status = "SUCCESS"
+};
+var p2Res = await gatewayService.ProcessSignedWebhookAsync(p2Payload, SignTestWebhook(p2Payload));
+var invAfterP2 = await db.Invoices.AsNoTracking().Include(i => i.Payments).FirstAsync(i => i.Id == partialInvoice.Id);
+Assert(p2Res.Succeeded && invAfterP2.Status == InvoiceStatus.Paid && invAfterP2.PaidAt != null && invAfterP2.Payments.Sum(p => p.Amount) == 10000m,
+    "SecReg-06c: Second verified partial payment (6000/10000) settles invoice to Paid");
+
+// 17. AdBoost Moderation Guard (Payment must NOT auto-approve Pending or revive Rejected ads)
+var pendingAdId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Moderation Guard Ad",
+    Description = "Must stay pending after boost payment",
+    MonthlyRent = 7500,
+    DurationDays = 30
+});
+var pendingBoostId = await adService.CreatePendingBoostAsync(pendingAdId, owner.Id, new CreateBoostDto
+{
+    BoostPlanName = "Vacancy Boost (7 Days)",
+    BoostDays = 7
+});
+var pendingBoostSession = await gatewayService.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = pendingBoostId,
+    Method = PaymentMethod.DigitalPayment
+});
+await gatewayService.ConfirmSimulatedCheckoutAsync(owner.Id, new ConfirmSimulatedGatewayDto
+{
+    SessionId = pendingBoostSession.SessionId,
+    Outcome = "SUCCESS",
+    WalletOrCardNumber = "01711112233",
+    OtpCode = "1234"
+});
+var adAfterBoostPay = await db.Advertisements.AsNoTracking().Include(a => a.Boosts).FirstAsync(a => a.Id == pendingAdId);
+Assert(!adAfterBoostPay.IsApprovedByAdmin &&
+       adAfterBoostPay.Status == "PendingModeration" &&
+       !adAfterBoostPay.IsBoosted &&
+       adAfterBoostPay.Boosts.Any(b => b.Id == pendingBoostId && b.IsPaid && !b.IsActive),
+    "SecReg-07a: Paying for AdBoost never auto-approves or publishes a PendingModeration advertisement");
+
+await adService.ModerateAdvertisementAsync(pendingAdId, true, admin.Id, admin.Email);
+var adAfterAdminApprove = await db.Advertisements.AsNoTracking().Include(a => a.Boosts).FirstAsync(a => a.Id == pendingAdId);
+Assert(adAfterAdminApprove.IsApprovedByAdmin &&
+       adAfterAdminApprove.Status == "Active" &&
+       adAfterAdminApprove.IsBoosted &&
+       adAfterAdminApprove.Boosts.Any(b => b.Id == pendingBoostId && b.IsActive),
+    "SecReg-07b: SuperAdmin approval activates both the advertisement and its pre-paid boost");
+
+var rejectedAdId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Rejected Ad Guard",
+    Description = "Must reject boost",
+    MonthlyRent = 7500,
+    DurationDays = 30
+});
+await adService.ModerateAdvertisementAsync(rejectedAdId, false, admin.Id, admin.Email);
+await AssertThrowsAsync<ValidationException>(() => adService.CreatePendingBoostAsync(rejectedAdId, owner.Id, new CreateBoostDto
+{
+    BoostPlanName = "Vacancy Boost (7 Days)",
+    BoostDays = 7
+}), "SecReg-07c: Rejected advertisement cannot be boosted");
+
+// 18. Concurrent Seat Booking Atomicity (Isolated SQLite DB, 5 competing seekers -> exactly 1 succeeds)
+var tempDbPath = Path.Combine(Path.GetTempPath(), $"stayspace_concurrency_{Guid.NewGuid():N}.db");
+try
+{
+    var tempConnStr = $"Data Source={tempDbPath};Default Timeout=5";
+    var tempOpts = new DbContextOptionsBuilder<StaySpaceDbContext>().UseSqlite(tempConnStr).Options;
+
+    Guid targetPropId;
+    Guid targetRoomId;
+    Guid targetSeatId;
+    var competitorIds = new List<Guid>();
+
+    await using (var setupDb = new StaySpaceDbContext(tempOpts))
+    {
+        await setupDb.Database.EnsureCreatedAsync();
+        await DatabaseSeeder.SeedAsync(setupDb);
+        var availSeat = await setupDb.Seats
+            .Include(s => s.Room).ThenInclude(r => r.Property)
+            .FirstAsync(s => s.Status == SeatStatus.Available && s.Room.Property.IsApproved && s.Room.Property.IsActive && !s.IsDeleted);
+        targetPropId = availSeat.Room.PropertyId;
+        targetRoomId = availSeat.RoomId;
+        targetSeatId = availSeat.Id;
+
+        var setupAuth = new AuthService(setupDb, tokenService);
+        for (int i = 0; i < 5; i++)
+        {
+            var u = await setupAuth.RegisterAsync(new RegisterRequest
+            {
+                FullName = $"Concurrent Seeker {i}",
+                Email = $"race.seeker{i}@example.com",
+                Phone = $"0175500000{i}",
+                Password = "Password@123",
+                Role = UserRole.Seeker
+            });
+            competitorIds.Add(u.User.Id);
+        }
+    }
+
+    var startGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var raceTasks = competitorIds.Select(async uid =>
+    {
+        await startGate.Task;
+        await using var workerDb = new StaySpaceDbContext(tempOpts);
+        var workerBooking = new BookingService(workerDb);
+        try
+        {
+            var id = await workerBooking.CreateBookingRequestAsync(uid, new CreateBookingDto
+            {
+                PropertyId = targetPropId,
+                RoomId = targetRoomId,
+                SeatId = targetSeatId,
+                MoveInDate = DateTime.UtcNow.AddDays(10),
+                Notes = "Concurrent race attempt"
+            });
+            return (Succeeded: true, BookingId: id);
+        }
+        catch
+        {
+            return (Succeeded: false, BookingId: Guid.Empty);
+        }
+    }).ToArray();
+
+    startGate.SetResult();
+    var raceResults = await Task.WhenAll(raceTasks);
+    var winners = raceResults.Where(r => r.Succeeded).ToList();
+
+    await using (var verifyDb = new StaySpaceDbContext(tempOpts))
+    {
+        var seatState = await verifyDb.Seats.AsNoTracking().FirstAsync(s => s.Id == targetSeatId);
+        var activeBookingsForSeat = await verifyDb.Bookings.CountAsync(b => b.SeatId == targetSeatId && b.Status == BookingStatus.Pending && !b.IsDeleted);
+        Assert(winners.Count == 1 && seatState.Status == SeatStatus.Reserved && activeBookingsForSeat == 1,
+            $"SecReg-08a: Concurrent seat booking race (5 seekers) allowed exactly 1 reservation (winners={winners.Count})");
+
+        // Cancel winning booking and confirm seat is released back to Available
+        var verifyBookingSvc = new BookingService(verifyDb);
+        var winningSeeker = await verifyDb.Bookings.AsNoTracking().Where(b => b.Id == winners[0].BookingId).Select(b => b.SeekerId).FirstAsync();
+        await verifyBookingSvc.UpdateBookingStatusAsync(winners[0].BookingId, winningSeeker, BookingStatus.Cancelled);
+        var seatAfterCancel = await verifyDb.Seats.AsNoTracking().FirstAsync(s => s.Id == targetSeatId);
+        Assert(seatAfterCancel.Status == SeatStatus.Available,
+            "SecReg-08b: Cancelling a reserved booking releases the seat back to Available");
+    }
+}
+finally
+{
+    SqliteConnection.ClearAllPools();
+    if (File.Exists(tempDbPath)) File.Delete(tempDbPath);
+}
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
