@@ -49,7 +49,13 @@ public class PaymentGatewayService : IPaymentGatewayService
             throw new ValidationException("Online gateway session cannot be opened for Cash payments.");
 
         if (dto.Method == PaymentMethod.SSLCommerz)
+        {
             GetSslCommerzSettings();
+        }
+        else if (!IsSimulatedCheckoutAllowed())
+        {
+            throw new ValidationException("Only SSLCommerz hosted checkout is enabled. Simulated payment channels are disabled in this environment.");
+        }
 
         decimal amount;
         string itemDescription;
@@ -67,7 +73,7 @@ public class PaymentGatewayService : IPaymentGatewayService
             if (invoice.Status == InvoiceStatus.Paid)
                 throw new ValidationException("This invoice has already been paid.");
 
-            var paid = invoice.Payments.Sum(p => p.Amount);
+            var paid = invoice.Payments.Where(p => !p.IsDeleted).Sum(p => p.Amount);
             amount = invoice.TotalAmount - paid;
             if (amount <= 0)
                 throw new ValidationException("No remaining balance due on this invoice.");
@@ -103,6 +109,9 @@ public class PaymentGatewayService : IPaymentGatewayService
 
             if (boost.IsPaid)
                 throw new ValidationException("This advertisement boost has already been paid.");
+
+            if (boost.Advertisement.Status is "Rejected" or "Removed")
+                throw new ValidationException($"Cannot pay for a boost on an advertisement with status '{boost.Advertisement.Status}'.");
 
             amount = boost.TotalCost;
             itemDescription = $"{boost.BoostPlanName} ({boost.BoostDays}d) - {boost.Advertisement.Title}";
@@ -319,11 +328,17 @@ public class PaymentGatewayService : IPaymentGatewayService
 
     public async Task<PaymentVerificationResultDto> ConfirmSimulatedCheckoutAsync(Guid payerId, ConfirmSimulatedGatewayDto dto, CancellationToken ct = default)
     {
+        if (!IsSimulatedCheckoutAllowed())
+            throw new UnauthorizedAccessException("Simulated gateway confirmation is disabled outside explicitly enabled Development/Testing environments.");
+
         var session = await _context.PaymentSessions
             .FirstOrDefaultAsync(s => s.Id == dto.SessionId && s.PayerId == payerId && !s.IsDeleted, ct);
 
         if (session == null)
             throw new NotFoundException("Payment checkout session not found.");
+
+        if (session.GatewayProvider == PaymentMethod.SSLCommerz)
+            throw new ValidationException("SSLCommerz sessions must be verified through SSLCommerz server-side validation, not simulated confirmation.");
 
         var normalizedOutcome = dto.Outcome.Trim().ToUpperInvariant();
         if (normalizedOutcome is not ("SUCCESS" or "FAILED" or "CANCELLED"))
@@ -442,6 +457,18 @@ public class PaymentGatewayService : IPaymentGatewayService
             };
         }
 
+        if (string.IsNullOrWhiteSpace(payload.GatewayTransactionId))
+            throw new ValidationException("Gateway transaction ID is required.");
+
+        var duplicateTrxUsedElsewhere = await _context.PaymentSessions
+            .AsNoTracking()
+            .AnyAsync(s => s.Id != session.Id &&
+                           s.GatewayTransactionId == payload.GatewayTransactionId &&
+                           s.Status == "Succeeded" &&
+                           !s.IsDeleted, ct);
+        if (duplicateTrxUsedElsewhere)
+            throw new ValidationException("Duplicate gateway transaction ID detected (replay blocked).");
+
         // Verified SUCCESS callback — fulfill target business entity atomically
         var receiptNo = $"REC-{DateTime.UtcNow.Year}-{Guid.NewGuid().ToString("N")[..6].ToUpper()}";
         session.Status = "Succeeded";
@@ -462,8 +489,26 @@ public class PaymentGatewayService : IPaymentGatewayService
             if (invoice.Status == InvoiceStatus.Paid)
                 throw new ValidationException("Invoice is already marked Paid (idempotency violation blocked).");
 
-            invoice.Status = InvoiceStatus.Paid;
-            invoice.PaidAt = DateTime.UtcNow;
+            var duplicatePaymentRecord = invoice.Payments.Any(p => !p.IsDeleted && p.TransactionId == payload.GatewayTransactionId);
+            if (duplicatePaymentRecord)
+                throw new ValidationException("Duplicate payment transaction for this invoice was blocked.");
+
+            var alreadyPaid = invoice.Payments.Where(p => !p.IsDeleted).Sum(p => p.Amount);
+            var remaining = invoice.TotalAmount - alreadyPaid;
+            if (remaining <= 0m)
+                throw new ValidationException("No remaining balance due on this invoice.");
+
+            if (session.ExpectedAmount > remaining + 0.01m)
+                throw new ValidationException("Payment amount exceeds remaining balance on this invoice.");
+
+            var cumulativePaid = alreadyPaid + session.ExpectedAmount;
+            invoice.Status = cumulativePaid >= invoice.TotalAmount - 0.01m
+                ? InvoiceStatus.Paid
+                : InvoiceStatus.PartiallyPaid;
+            if (invoice.Status == InvoiceStatus.Paid)
+            {
+                invoice.PaidAt = DateTime.UtcNow;
+            }
             invoice.PaymentMethod = session.GatewayProvider;
             invoice.UpdatedAt = DateTime.UtcNow;
 
@@ -484,7 +529,7 @@ public class PaymentGatewayService : IPaymentGatewayService
                 Action = "RENT_PAYMENT_VERIFIED",
                 TargetType = "Invoice",
                 TargetId = invoice.Id.ToString(),
-                Details = $"Verified {session.GatewayProvider} payment of ৳{session.ExpectedAmount:N0} (Trx: {payload.GatewayTransactionId}, Receipt: {receiptNo})."
+                Details = $"Verified {session.GatewayProvider} payment of ৳{session.ExpectedAmount:N0} (Status: {invoice.Status}, Trx: {payload.GatewayTransactionId}, Receipt: {receiptNo})."
             });
         }
         else if (session.Purpose.Equals("BookingDeposit", StringComparison.OrdinalIgnoreCase))
@@ -519,17 +564,22 @@ public class PaymentGatewayService : IPaymentGatewayService
                 throw new NotFoundException("Target advertisement boost not found during webhook processing.");
 
             boost.IsPaid = true;
-            boost.IsActive = true;
             boost.StartDate = DateTime.UtcNow;
             boost.EndDate = DateTime.UtcNow.AddDays(boost.BoostDays);
             boost.UpdatedAt = DateTime.UtcNow;
 
-            boost.Advertisement.IsBoosted = true;
-            boost.Advertisement.BoostPriority = boost.PriorityScore;
-            boost.Advertisement.BoostExpiresAt = boost.EndDate;
-            boost.Advertisement.IsApprovedByAdmin = true;
-            boost.Advertisement.Status = "Active";
-            boost.Advertisement.UpdatedAt = DateTime.UtcNow;
+            // Preserve SuperAdmin moderation: paying for a boost NEVER auto-approves or revives a Pending/Rejected/Removed ad.
+            var canActivateBoost = boost.Advertisement.IsApprovedByAdmin &&
+                                   string.Equals(boost.Advertisement.Status, "Active", StringComparison.OrdinalIgnoreCase);
+
+            boost.IsActive = canActivateBoost;
+            if (canActivateBoost)
+            {
+                boost.Advertisement.IsBoosted = true;
+                boost.Advertisement.BoostPriority = boost.PriorityScore;
+                boost.Advertisement.BoostExpiresAt = boost.EndDate;
+                boost.Advertisement.UpdatedAt = DateTime.UtcNow;
+            }
 
             _context.AdvertisementPayments.Add(new AdvertisementPayment
             {
@@ -547,10 +597,12 @@ public class PaymentGatewayService : IPaymentGatewayService
             _context.AuditLogs.Add(new AuditLog
             {
                 ActorId = session.PayerId,
-                Action = "AD_BOOST_VERIFIED",
+                Action = canActivateBoost ? "AD_BOOST_VERIFIED" : "AD_BOOST_PAID_PENDING_MODERATION",
                 TargetType = "Advertisement",
                 TargetId = boost.AdvertisementId.ToString(),
-                Details = $"Boosted '{boost.Advertisement.Title}' ({boost.BoostPlanName}, {boost.BoostDays}d) via {session.GatewayProvider} for ৳{session.ExpectedAmount:N0}."
+                Details = canActivateBoost
+                    ? $"Boosted '{boost.Advertisement.Title}' ({boost.BoostPlanName}, {boost.BoostDays}d) via {session.GatewayProvider} for ৳{session.ExpectedAmount:N0}."
+                    : $"Boost payment recorded for '{boost.Advertisement.Title}' (Ad status: {boost.Advertisement.Status}); activation held pending SuperAdmin moderation."
             });
         }
         else if (session.Purpose.Equals("AdPublish", StringComparison.OrdinalIgnoreCase))
@@ -593,12 +645,32 @@ public class PaymentGatewayService : IPaymentGatewayService
         };
     }
 
+    private bool IsSimulatedCheckoutAllowed()
+    {
+        if (!string.Equals(_config["PaymentGateway:AllowSimulatedCheckout"], "true", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var env = FirstNonEmpty(
+            _config["ASPNETCORE_ENVIRONMENT"],
+            Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+            _config["DOTNET_ENVIRONMENT"],
+            Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
+
+        // If environment is explicitly Production, never allow simulated checkout even if misconfigured
+        if (string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return true;
+    }
+
     private string ComputeHmacSignature(PaymentWebhookPayloadDto payload)
     {
-        var secret = _config["PaymentGateway:WebhookSecret"]
-                     ?? _config["Jwt:Key"]
-                     ?? Environment.GetEnvironmentVariable("JWT_KEY")
-                     ?? throw new InvalidOperationException("Webhook signing key is not configured.");
+        var secret = FirstNonEmpty(
+            _config["PaymentGateway:WebhookSecret"],
+            Environment.GetEnvironmentVariable("PAYMENT_WEBHOOK_SECRET"));
+
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+            throw new InvalidOperationException("PaymentGateway:WebhookSecret is not configured or shorter than 32 characters.");
 
         var canonical = $"{payload.OrderId}|{payload.Amount:F2}|{payload.Currency}|{payload.GatewayTransactionId}|{payload.Status.Trim().ToUpperInvariant()}";
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
@@ -612,15 +684,25 @@ public class PaymentGatewayService : IPaymentGatewayService
         if (!enabled)
             throw new ValidationException("SSLCommerz gateway is currently disabled.");
 
-        var storeId = _config["SslCommerz:StoreId"] ?? Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_ID");
-        var storePassword = _config["SslCommerz:StorePassword"] ?? Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_PASSWORD");
+        var storeId = FirstNonEmpty(_config["SslCommerz:StoreId"], Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_ID"));
+        var storePassword = FirstNonEmpty(_config["SslCommerz:StorePassword"], Environment.GetEnvironmentVariable("SSLCOMMERZ_STORE_PASSWORD"));
 
         if (string.IsNullOrWhiteSpace(storeId) || string.IsNullOrWhiteSpace(storePassword))
             throw new ValidationException("SSLCommerz store credentials are not configured.");
 
-        var gatewayUrl = _config["SslCommerz:GatewayUrl"] ?? "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
-        var validationUrl = _config["SslCommerz:ValidationUrl"] ?? "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php";
-        return (storeId.Trim(), storePassword.Trim(), gatewayUrl.Trim(), validationUrl.Trim());
+        var gatewayUrl = FirstNonEmpty(_config["SslCommerz:GatewayUrl"], "https://sandbox.sslcommerz.com/gwprocess/v4/api.php")!;
+        var validationUrl = FirstNonEmpty(_config["SslCommerz:ValidationUrl"], "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php")!;
+        return (storeId, storePassword, gatewayUrl, validationUrl);
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+    {
+        foreach (var value in values)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                return value.Trim();
+        }
+        return null;
     }
 
     private async Task<string> CreateSslCommerzSessionAsync(
@@ -788,7 +870,7 @@ public class PaymentGatewayService : IPaymentGatewayService
 
     private string ResolveSafeFrontendOrigin(string? requestedOrigin)
     {
-        var fallback = (_config["SslCommerz:DefaultFrontendUrl"] ?? "https://staysafe-bd.vercel.app").TrimEnd('/');
+        var fallback = FirstNonEmpty(_config["SslCommerz:DefaultFrontendUrl"], "https://staysafe-bd.vercel.app")!.TrimEnd('/');
         if (string.IsNullOrWhiteSpace(requestedOrigin))
             return fallback;
 

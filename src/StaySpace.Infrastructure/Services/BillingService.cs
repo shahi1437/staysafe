@@ -91,7 +91,7 @@ public class BillingService : IBillingService
         if (amount <= 0)
             throw new ValidationException("Payment amount must be greater than zero.");
 
-        var alreadyPaid = invoice.Payments.Sum(p => p.Amount);
+        var alreadyPaid = invoice.Payments.Where(p => !p.IsDeleted).Sum(p => p.Amount);
         var remaining = invoice.TotalAmount - alreadyPaid;
         if (amount > remaining)
             throw new ValidationException($"Payment amount ({amount}) exceeds remaining balance ({remaining}).");
@@ -123,42 +123,10 @@ public class BillingService : IBillingService
         return true;
     }
 
-    public async Task<bool> ProcessOnlinePaymentAsync(Guid tenantId, Guid invoiceId, PaymentMethod method, CancellationToken ct = default)
+    public Task<bool> ProcessOnlinePaymentAsync(Guid tenantId, Guid invoiceId, PaymentMethod method, CancellationToken ct = default)
     {
-        var invoice = await _context.Invoices
-            .Include(i => i.Payments)
-            .FirstOrDefaultAsync(i => i.Id == invoiceId && i.TenantId == tenantId && !i.IsDeleted, ct);
-
-        if (invoice == null) return false;
-
-        if (invoice.Status == InvoiceStatus.Paid)
-            throw new ValidationException("Invoice is already settled.");
-
-        var alreadyPaid = invoice.Payments.Sum(p => p.Amount);
-        var amountDue = invoice.TotalAmount - alreadyPaid;
-        if (amountDue <= 0)
-            throw new ValidationException("No remaining balance due on this invoice.");
-
-        invoice.Status = InvoiceStatus.Paid;
-        invoice.PaidAt = DateTime.UtcNow;
-        invoice.PaymentMethod = method;
-        invoice.UpdatedAt = DateTime.UtcNow;
-
-        var uniqueSuffix = Guid.NewGuid().ToString("N")[..8].ToUpper();
-        var payment = new Payment
-        {
-            InvoiceId = invoice.Id,
-            PayerId = tenantId,
-            Amount = amountDue,
-            PaymentMethod = method,
-            TransactionId = $"TXN-{uniqueSuffix}",
-            ReceiptNumber = $"REC-{DateTime.UtcNow.Year}-{uniqueSuffix[..6]}",
-            PaidAt = DateTime.UtcNow
-        };
-        _context.Payments.Add(payment);
-
-        await _context.SaveChangesAsync(ct);
-        return true;
+        throw new ValidationException(
+            "Direct unverified online payment is disabled. Initiate and verify payment via IPaymentGatewayService.");
     }
 
     public async Task<RentalAgreementDto?> GetActiveTenantAgreementAsync(Guid tenantId, CancellationToken ct = default)

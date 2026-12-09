@@ -77,6 +77,8 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   amount,
   onVerifiedSuccess,
 }) => {
+  const allowDevSimulated =
+    import.meta.env.DEV && import.meta.env.VITE_ENABLE_SIMULATED_PAYMENTS === 'true';
   const [selectedMethod, setSelectedMethod] = useState<CheckoutChannel>('SSLCommerz');
   const [stage, setStage] = useState<'select' | 'gateway' | 'receipt'>('select');
   const [session, setSession] = useState<PaymentSessionInfo | null>(null);
@@ -203,23 +205,25 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
               />
             </button>
 
-            <div className="grid grid-cols-2 gap-3">
-              {(['DigitalPayment', 'Card'] as const).map((method) => (
-                <button
-                  key={method}
-                  type="button"
-                  onClick={() => setSelectedMethod(method)}
-                  className={`py-3 px-3 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
-                    selectedMethod === method
-                      ? 'border-teal-600 bg-teal-50 text-teal-800 ring-1 ring-teal-600 shadow-xs'
-                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
-                >
-                  {method === 'Card' ? <CreditCard className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
-                  <span>{method === 'Card' ? 'Demo Card' : 'Demo Wallet'}</span>
-                </button>
-              ))}
-            </div>
+            {allowDevSimulated && (
+              <div className="grid grid-cols-2 gap-3">
+                {(['DigitalPayment', 'Card'] as const).map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setSelectedMethod(method)}
+                    className={`py-3 px-3 rounded-xl text-xs font-bold border transition-all flex flex-col items-center gap-1.5 ${
+                      selectedMethod === method
+                        ? 'border-teal-600 bg-teal-50 text-teal-800 ring-1 ring-teal-600 shadow-xs'
+                        : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {method === 'Card' ? <CreditCard className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
+                    <span>{method === 'Card' ? 'Dev Test Card' : 'Dev Test Wallet'}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2.5 text-[11px] text-indigo-800 flex items-start gap-2">

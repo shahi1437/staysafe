@@ -702,7 +702,7 @@ export const OwnerAdsPage: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold text-slate-800">Vacancy Boost Packages &amp; Direct Purchase</h2>
                 <p className="text-xs text-slate-500">
-                  All packs pay via Digital Payment Gateway (bKash / Nagad / Card sandbox) and activate top search placement.
+                  All packs pay via SSLCommerz Sandbox hosted checkout and activate top search placement once approved by admin.
                 </p>
               </div>
               <Badge variant="teal">Zero Auto-Renewal</Badge>

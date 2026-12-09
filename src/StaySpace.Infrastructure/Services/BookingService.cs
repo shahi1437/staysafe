@@ -51,29 +51,51 @@ public class BookingService : IBookingService
             b.SeekerId == seekerId &&
             b.PropertyId == dto.PropertyId &&
             b.SeatId == dto.SeatId &&
-            (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved) &&
+            (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved || b.Status == BookingStatus.CheckedIn) &&
             !b.IsDeleted, ct);
 
         if (hasDuplicate)
             throw new ValidationException("You already have an active booking request for this accommodation unit.");
 
         decimal rent = property.BaseRent;
+        Guid? resolvedRoomId = dto.RoomId;
 
         if (dto.SeatId.HasValue)
         {
-            var seat = await _context.Seats
+            var seatInfo = await _context.Seats
+                .AsNoTracking()
                 .Include(s => s.Room)
                 .FirstOrDefaultAsync(s => s.Id == dto.SeatId.Value && !s.IsDeleted, ct);
 
-            if (seat == null || seat.Room.PropertyId != dto.PropertyId)
-                throw new ValidationException("Selected seat does not belong to this property.");
+            if (seatInfo == null || seatInfo.Room.PropertyId != dto.PropertyId ||
+                (dto.RoomId.HasValue && seatInfo.RoomId != dto.RoomId.Value))
+            {
+                throw new ValidationException("Selected seat does not belong to this property or room.");
+            }
 
-            if (seat.Status != SeatStatus.Available)
-                throw new ValidationException($"Selected seat '{seat.SeatLabel}' is currently {seat.Status} and unavailable.");
+            // Atomic conditional reservation prevents double-booking race conditions
+            var now = DateTime.UtcNow;
+            var reservedRows = await _context.Seats
+                .Where(s => s.Id == dto.SeatId.Value &&
+                            !s.IsDeleted &&
+                            s.Status == SeatStatus.Available &&
+                            s.Room.PropertyId == dto.PropertyId)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Status, SeatStatus.Reserved)
+                    .SetProperty(s => s.UpdatedAt, now), ct);
 
-            rent = seat.SeatRent;
-            seat.Status = SeatStatus.Reserved;
-            seat.UpdatedAt = DateTime.UtcNow;
+            if (reservedRows == 0)
+            {
+                var latestStatus = await _context.Seats
+                    .AsNoTracking()
+                    .Where(s => s.Id == dto.SeatId.Value)
+                    .Select(s => s.Status)
+                    .FirstOrDefaultAsync(ct);
+                throw new ValidationException($"Selected seat '{seatInfo.SeatLabel}' is currently {latestStatus} and unavailable.");
+            }
+
+            rent = seatInfo.SeatRent;
+            resolvedRoomId = seatInfo.RoomId;
         }
         else if (dto.RoomId.HasValue)
         {
@@ -88,7 +110,7 @@ public class BookingService : IBookingService
         {
             SeekerId = seekerId,
             PropertyId = dto.PropertyId,
-            RoomId = dto.RoomId,
+            RoomId = resolvedRoomId,
             SeatId = dto.SeatId,
             MoveInDate = DateTime.SpecifyKind(dto.MoveInDate, DateTimeKind.Utc),
             BookingFee = Math.Min(2000, rent * 0.3m),
@@ -174,6 +196,8 @@ public class BookingService : IBookingService
 
     public async Task<bool> UpdateBookingStatusAsync(Guid bookingId, Guid actorId, BookingStatus newStatus, bool isAdmin = false, CancellationToken ct = default)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(ct);
+
         var booking = await _context.Bookings
             .Include(b => b.Property)
             .Include(b => b.Seat)
@@ -203,9 +227,15 @@ public class BookingService : IBookingService
         booking.Status = newStatus;
         booking.UpdatedAt = DateTime.UtcNow;
 
-        if (newStatus == BookingStatus.Rejected || newStatus == BookingStatus.Cancelled)
+        if ((newStatus == BookingStatus.Rejected || newStatus == BookingStatus.Cancelled) && booking.SeatId.HasValue)
         {
-            if (booking.Seat != null && booking.Seat.Status == SeatStatus.Reserved)
+            var hasOtherActiveBooking = await _context.Bookings.AnyAsync(b =>
+                b.Id != booking.Id &&
+                b.SeatId == booking.SeatId &&
+                (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved || b.Status == BookingStatus.CheckedIn) &&
+                !b.IsDeleted, ct);
+
+            if (!hasOtherActiveBooking && booking.Seat != null && booking.Seat.Status == SeatStatus.Reserved)
             {
                 booking.Seat.Status = SeatStatus.Available;
                 booking.Seat.UpdatedAt = DateTime.UtcNow;
@@ -213,6 +243,7 @@ public class BookingService : IBookingService
         }
 
         await _context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return true;
     }
 

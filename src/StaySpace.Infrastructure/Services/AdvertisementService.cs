@@ -288,13 +288,50 @@ public class AdvertisementService : IAdvertisementService
     public async Task<bool> ModerateAdvertisementAsync(Guid adId, bool approve, Guid adminId, string? adminEmail, CancellationToken ct = default)
     {
         var ad = await _context.Advertisements
+            .Include(a => a.Boosts)
             .FirstOrDefaultAsync(a => a.Id == adId && !a.IsDeleted, ct);
 
         if (ad == null) return false;
 
+        if (ad.Status == "Removed")
+            throw new ValidationException("Cannot moderate a removed advertisement.");
+
+        var now = DateTime.UtcNow;
         ad.IsApprovedByAdmin = approve;
         ad.Status = approve ? "Active" : "Rejected";
-        ad.UpdatedAt = DateTime.UtcNow;
+        ad.UpdatedAt = now;
+
+        if (approve)
+        {
+            // Activate any paid boost that was queued while awaiting SuperAdmin moderation
+            var queuedBoost = ad.Boosts
+                .Where(b => !b.IsDeleted && b.IsPaid && !b.IsActive)
+                .OrderByDescending(b => b.PriorityScore)
+                .ThenByDescending(b => b.CreatedAt)
+                .FirstOrDefault();
+
+            if (queuedBoost != null)
+            {
+                queuedBoost.IsActive = true;
+                queuedBoost.StartDate = now;
+                queuedBoost.EndDate = now.AddDays(queuedBoost.BoostDays);
+                queuedBoost.UpdatedAt = now;
+
+                ad.IsBoosted = true;
+                ad.BoostPriority = queuedBoost.PriorityScore;
+                ad.BoostExpiresAt = queuedBoost.EndDate;
+            }
+        }
+        else
+        {
+            ad.IsBoosted = false;
+            ad.BoostPriority = 0;
+            foreach (var activeBoost in ad.Boosts.Where(b => b.IsActive))
+            {
+                activeBoost.IsActive = false;
+                activeBoost.UpdatedAt = now;
+            }
+        }
 
         _context.AuditLogs.Add(new AuditLog
         {

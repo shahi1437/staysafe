@@ -17,10 +17,17 @@ namespace StaySpace.API.Controllers.Client;
 public class PaymentsController : ControllerBase
 {
     private readonly IPaymentGatewayService _gatewayService;
+    private readonly IHostEnvironment _env;
+    private readonly IConfiguration _config;
 
-    public PaymentsController(IPaymentGatewayService gatewayService)
+    public PaymentsController(
+        IPaymentGatewayService gatewayService,
+        IHostEnvironment env,
+        IConfiguration config)
     {
         _gatewayService = gatewayService;
+        _env = env;
+        _config = config;
     }
 
     [HttpPost("initiate")]
@@ -101,10 +108,19 @@ public class PaymentsController : ControllerBase
 
     [HttpPost("gateway-confirm")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
-    [SwaggerOperation(Summary = "Confirm simulated gateway checkout (OTP/PIN) and dispatch HMAC-signed webhook verification")]
+    [SwaggerOperation(Summary = "Confirm simulated gateway checkout (Development/Testing only when explicitly enabled)")]
     [ProducesResponseType(typeof(ApiResponse<PaymentVerificationResultDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmSimulated([FromBody] ConfirmSimulatedGatewayDto dto, CancellationToken ct)
     {
+        var isAllowedEnv = _env.IsDevelopment() || _env.IsEnvironment("Testing");
+        var isExplicitlyEnabled = string.Equals(_config["PaymentGateway:AllowSimulatedCheckout"], "true", StringComparison.OrdinalIgnoreCase);
+        if (!isAllowedEnv || !isExplicitlyEnabled)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                ApiResponse<object>.Failure("Simulated payment confirmation is disabled in this environment. Use SSLCommerz checkout."));
+        }
+
         var payerId = User.GetUserId();
         var result = await _gatewayService.ConfirmSimulatedCheckoutAsync(payerId, dto, ct);
         if (!result.Succeeded)
