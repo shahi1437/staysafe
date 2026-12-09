@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -8,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Npgsql;
 using StaySpace.API.Middlewares;
 using StaySpace.API.Services;
 using StaySpace.Application.Features.Admin.Services;
@@ -48,28 +50,88 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
     });
 
-// 2. Reverse-proxy forwarded headers (IIS / MonsterASP / Vercel)
+// 2. Reverse-proxy forwarded headers (trust only loopback by default + explicitly configured verified proxies/networks)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 1;
+
+    var configuredProxies = builder.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? Array.Empty<string>();
+    foreach (var proxyIp in configuredProxies)
+    {
+        if (IPAddress.TryParse(proxyIp?.Trim(), out var ip))
+        {
+            options.KnownProxies.Add(ip);
+        }
+    }
+
+    var configuredNetworks = builder.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>() ?? Array.Empty<string>();
+    foreach (var cidr in configuredNetworks)
+    {
+        if (string.IsNullOrWhiteSpace(cidr)) continue;
+        var parts = cidr.Trim().Split('/', 2);
+        if (parts.Length == 2 &&
+            IPAddress.TryParse(parts[0], out var prefix) &&
+            int.TryParse(parts[1], out var prefixLen) &&
+            prefixLen >= 0)
+        {
+            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLen));
+        }
+    }
 });
 
-// 3. Database Context configuration (SQLite default fallback + PostgreSQL support)
-var dbProvider = FirstNonEmpty(builder.Configuration["DatabaseProvider"], "Sqlite")!;
+// 3. Database Context configuration (PostgreSQL mandatory in Production; SQLite allowed only in Development/Testing)
+var isDevOrTestEnv = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
+var configuredProvider = FirstNonEmpty(builder.Configuration["DatabaseProvider"]);
+
+string dbProvider;
+if (!isDevOrTestEnv)
+{
+    if (!string.Equals(configuredProvider, "PostgreSql", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            $"Production/non-development environments require DatabaseProvider='PostgreSql' (configured: '{configuredProvider ?? "<missing>"}'). Silent fallback to SQLite is prohibited.");
+    }
+    dbProvider = "PostgreSql";
+}
+else
+{
+    dbProvider = configuredProvider ?? "Sqlite";
+}
+
+string? validatedPgConn = null;
+if (dbProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase))
+{
+    validatedPgConn = FirstNonEmpty(builder.Configuration.GetConnectionString("PostgreSqlConnection"));
+    if (string.IsNullOrWhiteSpace(validatedPgConn))
+    {
+        throw new InvalidOperationException(
+            "ConnectionStrings:PostgreSqlConnection is missing. Configure it via User Secrets (local) or ConnectionStrings__PostgreSqlConnection (hosting environment).");
+    }
+
+    try
+    {
+        var npgBuilder = new NpgsqlConnectionStringBuilder(validatedPgConn);
+        if (string.IsNullOrWhiteSpace(npgBuilder.Host) ||
+            string.IsNullOrWhiteSpace(npgBuilder.Database) ||
+            string.IsNullOrWhiteSpace(npgBuilder.Username) ||
+            string.IsNullOrWhiteSpace(npgBuilder.Password))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:PostgreSqlConnection is incomplete (Host, Database, Username, and Password are all required).");
+        }
+    }
+    catch (ArgumentException ex)
+    {
+        throw new InvalidOperationException("ConnectionStrings:PostgreSqlConnection format is invalid.", ex);
+    }
+}
+
 builder.Services.AddDbContext<StaySpaceDbContext>(options =>
 {
     if (dbProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase))
     {
-        var pgConn = FirstNonEmpty(
-            builder.Configuration.GetConnectionString("PostgreSqlConnection"),
-            Environment.GetEnvironmentVariable("POSTGRESQL_CONNECTION"));
-        if (string.IsNullOrWhiteSpace(pgConn))
-        {
-            throw new InvalidOperationException("ConnectionStrings:PostgreSqlConnection is not configured.");
-        }
-        options.UseNpgsql(pgConn);
+        options.UseNpgsql(validatedPgConn!);
     }
     else
     {
@@ -276,21 +338,31 @@ app.MapGet("/", () => swaggerEnabled
     ? Results.Redirect("/swagger")
     : Results.Ok(new { status = "ok", service = "StaySpace API" }));
 
-// 9. Controlled database initialization (never auto-create tables or seed demo credentials in Production)
-var autoApplySchema = string.Equals(app.Configuration["Database:AutoApplySchemaUpdates"], "true", StringComparison.OrdinalIgnoreCase);
-var seedDemoData = (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) &&
-                   string.Equals(app.Configuration["Database:SeedDemoData"], "true", StringComparison.OrdinalIgnoreCase);
+// 9. Controlled database initialization (strictly prohibited outside Development/Testing even if config flags are true)
+var requestedAutoSchema = string.Equals(app.Configuration["Database:AutoApplySchemaUpdates"], "true", StringComparison.OrdinalIgnoreCase);
+var requestedDemoSeed = string.Equals(app.Configuration["Database:SeedDemoData"], "true", StringComparison.OrdinalIgnoreCase);
+var isDevOrTestRuntime = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing");
 
-if (autoApplySchema || seedDemoData)
+if (!isDevOrTestRuntime)
+{
+    if (requestedAutoSchema || requestedDemoSeed)
+    {
+        var startupLogger = app.Services.GetRequiredService<ILogger<Program>>();
+        startupLogger.LogWarning(
+            "Ignoring Database:AutoApplySchemaUpdates/SeedDemoData in environment '{Env}'. Automatic DDL and demo seeding are strictly prohibited outside Development/Testing.",
+            app.Environment.EnvironmentName);
+    }
+}
+else if (requestedAutoSchema || requestedDemoSeed)
 {
     using var scope = app.Services.CreateScope();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<StaySpaceDbContext>();
-        if (autoApplySchema)
+        if (requestedAutoSchema)
         {
-            logger.LogInformation("Applying controlled non-destructive schema setup...");
+            logger.LogInformation("Applying Development/Testing non-destructive schema setup...");
             try
             {
                 var dbCreator = db.Database.GetService<IRelationalDatabaseCreator>();
@@ -309,9 +381,9 @@ if (autoApplySchema || seedDemoData)
             await DatabaseSeeder.SeedReferenceDataAsync(db);
         }
 
-        if (seedDemoData)
+        if (requestedDemoSeed)
         {
-            logger.LogInformation("Seeding isolated Development/Test demo data...");
+            logger.LogInformation("Seeding isolated Development/Testing demo data...");
             await DatabaseSeeder.SeedDevelopmentDemoDataAsync(db);
         }
     }

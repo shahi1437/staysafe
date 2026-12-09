@@ -652,15 +652,14 @@ public class PaymentGatewayService : IPaymentGatewayService
 
         var env = FirstNonEmpty(
             _config["ASPNETCORE_ENVIRONMENT"],
-            Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
             _config["DOTNET_ENVIRONMENT"],
+            Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
             Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
 
-        // If environment is explicitly Production, never allow simulated checkout even if misconfigured
-        if (string.Equals(env, "Production", StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        return true;
+        // Strict allowlist: ONLY explicitly Development or Testing environments may use simulated checkout.
+        // Always denied in Production, Staging, empty/unset, or unknown environments.
+        return string.Equals(env, "Development", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(env, "Testing", StringComparison.OrdinalIgnoreCase);
     }
 
     private string ComputeHmacSignature(PaymentWebhookPayloadDto payload)

@@ -23,6 +23,7 @@ using StaySpace.Infrastructure.Services;
 var config = new ConfigurationBuilder()
     .AddInMemoryCollection(new Dictionary<string, string?>
     {
+        ["ASPNETCORE_ENVIRONMENT"] = "Testing",
         ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
         ["Jwt:Issuer"] = "StaySpace.Tests",
         ["Jwt:Audience"] = "StaySpace.Tests",
@@ -552,6 +553,43 @@ await AssertThrowsAsync<UnauthorizedAccessException>(() => prodGateway.ConfirmSi
     WalletOrCardNumber = "01711112233",
     OtpCode = "1234"
 }), "SecReg-03b: Production config rejects ConfirmSimulatedCheckoutAsync with UnauthorizedAccessException");
+
+// Verify strict allowlist denies Staging and unknown environments even if AllowSimulatedCheckout=true
+var stagingConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ASPNETCORE_ENVIRONMENT"] = "Staging",
+        ["Jwt:Key"] = "StaySpace_Staging_Jwt_Secret_Minimum_32_Chars_Long_2026!",
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Staging_Webhook_Secret_Minimum_32_Chars_2026!",
+        ["PaymentGateway:AllowSimulatedCheckout"] = "true"
+    })
+    .Build();
+var stagingGateway = new PaymentGatewayService(db, stagingConfig);
+await AssertThrowsAsync<UnauthorizedAccessException>(() => stagingGateway.ConfirmSimulatedCheckoutAsync(owner.Id, new ConfirmSimulatedGatewayDto
+{
+    SessionId = session.SessionId,
+    Outcome = "SUCCESS",
+    WalletOrCardNumber = "01711112233",
+    OtpCode = "1234"
+}), "SecReg-03c: Staging environment denies simulated checkout even when AllowSimulatedCheckout=true");
+
+var unknownEnvConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["ASPNETCORE_ENVIRONMENT"] = "UAT",
+        ["Jwt:Key"] = "StaySpace_Uat_Jwt_Secret_Minimum_32_Chars_Long_2026!",
+        ["PaymentGateway:WebhookSecret"] = "StaySpace_Uat_Webhook_Secret_Minimum_32_Chars_2026!",
+        ["PaymentGateway:AllowSimulatedCheckout"] = "true"
+    })
+    .Build();
+var unknownEnvGateway = new PaymentGatewayService(db, unknownEnvConfig);
+await AssertThrowsAsync<UnauthorizedAccessException>(() => unknownEnvGateway.ConfirmSimulatedCheckoutAsync(owner.Id, new ConfirmSimulatedGatewayDto
+{
+    SessionId = session.SessionId,
+    Outcome = "SUCCESS",
+    WalletOrCardNumber = "01711112233",
+    OtpCode = "1234"
+}), "SecReg-03d: Unknown environment denies simulated checkout even when AllowSimulatedCheckout=true");
 
 // 15. Missing Webhook Secret (Must NEVER fall back to Jwt:Key)
 var noWebhookSecretConfig = new ConfigurationBuilder()
