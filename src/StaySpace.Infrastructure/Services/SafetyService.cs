@@ -805,22 +805,42 @@ public class SafetyService : ISafetyService
     public async Task<List<SafetyAuditLogDto>> GetSafetyAuditLogsAsync(int limit = 100, CancellationToken ct = default)
     {
         var take = Math.Clamp(limit, 1, 200);
-        return await _context.AuditLogs
+        var rawLogs = await _context.AuditLogs
             .AsNoTracking()
             .Where(a => a.TargetType == "PropertySafetyProfile" || a.TargetType == "SafetyCheckIn")
             .OrderByDescending(a => a.CreatedAt)
             .Take(take)
-            .Select(a => new SafetyAuditLogDto
-            {
-                Id = a.Id,
-                ActorEmail = a.ActorEmail,
-                Action = a.Action,
-                TargetType = a.TargetType,
-                TargetId = a.TargetId,
-                Details = a.Details,
-                CreatedAt = a.CreatedAt
-            })
             .ToListAsync(ct);
+
+        var missingEmailActorIds = rawLogs
+            .Where(a => string.IsNullOrWhiteSpace(a.ActorEmail) && a.ActorId.HasValue && a.ActorId.Value != Guid.Empty)
+            .Select(a => a.ActorId!.Value)
+            .Distinct()
+            .ToList();
+
+        var actorEmailMap = missingEmailActorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _context.Users
+                .AsNoTracking()
+                .Where(u => missingEmailActorIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.Email, ct);
+
+        return rawLogs.Select(a => new SafetyAuditLogDto
+        {
+            Id = a.Id,
+            ActorEmail = !string.IsNullOrWhiteSpace(a.ActorEmail)
+                ? a.ActorEmail
+                : a.ActorId.HasValue && actorEmailMap.TryGetValue(a.ActorId.Value, out var resolvedEmail) && !string.IsNullOrWhiteSpace(resolvedEmail)
+                    ? resolvedEmail
+                    : a.ActorId.HasValue && a.ActorId.Value != Guid.Empty
+                        ? $"user:{a.ActorId.Value}"
+                        : "system",
+            Action = a.Action,
+            TargetType = a.TargetType,
+            TargetId = a.TargetId,
+            Details = a.Details,
+            CreatedAt = a.CreatedAt
+        }).ToList();
     }
 
     // =========================================================================

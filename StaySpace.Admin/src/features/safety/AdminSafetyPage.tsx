@@ -128,7 +128,7 @@ export default function AdminSafetyPage() {
     },
   })
 
-  const { data: auditLogs = [], isLoading: auditLoading, refetch: refetchAudit } = useQuery<SafetyAuditLogItem[]>({
+  const { data: auditLogs = [], isLoading: auditLoading, isError: auditError, refetch: refetchAudit } = useQuery<SafetyAuditLogItem[]>({
     queryKey: ['admin-safety-audit-logs'],
     queryFn: async () => {
       const res = await apiClient.get('/admin/safety/audit-logs?limit=100')
@@ -147,6 +147,7 @@ export default function AdminSafetyPage() {
     onSuccess: (res) => {
       toast.success(res?.message || 'Safety profile updated')
       qc.invalidateQueries({ queryKey: ['admin-safety-profiles'] })
+      qc.invalidateQueries({ queryKey: ['admin-safety-audit-logs'] })
       setNoteModal(null)
       setNoteText('')
     },
@@ -166,6 +167,7 @@ export default function AdminSafetyPage() {
     onSuccess: (res) => {
       toast.success(res?.message || 'Incident resolved')
       qc.invalidateQueries({ queryKey: ['admin-safety-incidents'] })
+      qc.invalidateQueries({ queryKey: ['admin-safety-audit-logs'] })
       setNoteModal(null)
       setNoteText('')
     },
@@ -520,6 +522,15 @@ export default function AdminSafetyPage() {
             {auditLoading ? (
               <div className="flex items-center justify-center py-12 text-slate-500">
                 <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading audit logs...
+              </div>
+            ) : auditError ? (
+              <div className="py-10 text-center space-y-3">
+                <p className="text-sm text-rose-600 font-medium">
+                  Failed to load safety audit history. Please try again.
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => refetchAudit()}>
+                  Retry
+                </Button>
               </div>
             ) : auditLogs.length === 0 ? (
               <p className="py-10 text-center text-sm text-slate-500">No safety audit events recorded yet.</p>
