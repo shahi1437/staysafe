@@ -1608,6 +1608,13 @@ Assert(publicSafetyProfile != null &&
        !string.IsNullOrEmpty(ownerSafetyProfileView.AdminNote),
     "Safety-26: Public safety profile redacts OwnerName & internal AdminNote from anonymous callers");
 
+// Safety-27: Admin safety audit log query returns immutable trail
+var safetyAuditList = await safetyService.GetSafetyAuditLogsAsync(50);
+Assert(safetyAuditList.Count >= 4 &&
+       safetyAuditList.Any(a => a.Action == "SAFETY_PROFILE_VERIFIED") &&
+       safetyAuditList.Any(a => a.Action == "SAFETY_INCIDENT_RESOLVED"),
+    "Safety-27: GetSafetyAuditLogsAsync returns immutable safety audit trail for Admin portal");
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
 class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

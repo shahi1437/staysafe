@@ -802,6 +802,27 @@ public class SafetyService : ISafetyService
         return MapCheckInDto(checkIn, includeUserName: true);
     }
 
+    public async Task<List<SafetyAuditLogDto>> GetSafetyAuditLogsAsync(int limit = 100, CancellationToken ct = default)
+    {
+        var take = Math.Clamp(limit, 1, 200);
+        return await _context.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.TargetType == "PropertySafetyProfile" || a.TargetType == "SafetyCheckIn")
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(take)
+            .Select(a => new SafetyAuditLogDto
+            {
+                Id = a.Id,
+                ActorEmail = a.ActorEmail,
+                Action = a.Action,
+                TargetType = a.TargetType,
+                TargetId = a.TargetId,
+                Details = a.Details,
+                CreatedAt = a.CreatedAt
+            })
+            .ToListAsync(ct);
+    }
+
     // =========================================================================
     // HELPERS (SCORE, VALIDATION, TOKENS, HONEST NOTIFICATION DISPATCH)
     // =========================================================================

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Safety.DTOs;
@@ -146,6 +147,7 @@ public class SafetyController : ControllerBase
 
     [HttpPost("sos")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
+    [EnableRateLimiting("SafetySos")]
     [SwaggerOperation(Summary = "Trigger one-tap SOS emergency alert (works with or without location consent)")]
     public async Task<IActionResult> TriggerSos([FromBody] TriggerSosDto dto, CancellationToken ct)
     {
@@ -155,6 +157,7 @@ public class SafetyController : ControllerBase
 
     [HttpGet("share/{token}")]
     [AllowAnonymous]
+    [EnableRateLimiting("SafetyPublicShare")]
     [SwaggerOperation(Summary = "Public sanitized read-only view of an active/shared safety check-in link (no PII)")]
     public async Task<IActionResult> GetPublicShare([FromRoute] string token, CancellationToken ct)
     {

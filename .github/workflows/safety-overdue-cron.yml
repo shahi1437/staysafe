@@ -1,0 +1,57 @@
+name: StaySpace Safety Overdue Monitor
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: safety-overdue-monitor
+  cancel-in-progress: false
+
+jobs:
+  process-overdue:
+    name: Process Overdue Safety Check-Ins
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger authenticated HTTPS overdue check-in processor
+        env:
+          SAFETY_CRON_SECRET: ${{ secrets.SAFETY_CRON_SECRET }}
+          STAYSPACE_API_BASE_URL: ${{ secrets.STAYSPACE_API_BASE_URL }}
+        run: |
+          BD_TIME=$(TZ="Asia/Dhaka" date "+%Y-%m-%d %H:%M:%S %Z")
+          echo "Execution time (Bangladesh): ${BD_TIME}"
+
+          if [ -z "${SAFETY_CRON_SECRET}" ]; then
+            echo "::error::SAFETY_CRON_SECRET is not configured in GitHub Actions Secrets."
+            exit 1
+          fi
+
+          if [ -z "${STAYSPACE_API_BASE_URL}" ]; then
+            echo "::warning::STAYSPACE_API_BASE_URL is not configured yet (waiting for verified backend HTTPS certificate). Skipping remote call."
+            exit 0
+          fi
+
+          if [[ "${STAYSPACE_API_BASE_URL}" != https://* ]]; then
+            echo "::error::STAYSPACE_API_BASE_URL must use HTTPS (plain HTTP is rejected)."
+            exit 1
+          fi
+
+          BASE_URL="${STAYSPACE_API_BASE_URL%/}"
+          ENDPOINT="${BASE_URL}/api/v1/system/safety/process-overdue"
+
+          HTTP_CODE=$(curl --silent --show-error --output /tmp/cron_response.json --write-out "%{http_code}" \
+            --retry 2 --retry-delay 3 --max-time 25 \
+            -X POST \
+            -H "X-Safety-Cron-Secret: ${SAFETY_CRON_SECRET}" \
+            -H "Accept: application/json" \
+            "${ENDPOINT}")
+
+          echo "HTTP status: ${HTTP_CODE}"
+          if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+            echo "::error::Overdue processor failed with HTTP ${HTTP_CODE}"
+            cat /tmp/cron_response.json || true
+            exit 1
+          fi
+          cat /tmp/cron_response.json

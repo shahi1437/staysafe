@@ -29,4 +29,5 @@ public interface ISafetyService
     Task<OverdueProcessingResultDto> ProcessOverdueCheckInsAsync(DateTime? asOfUtc = null, CancellationToken ct = default);
     Task<List<SafetyCheckInDto>> GetAdminSafetyIncidentsAsync(string? status = null, CancellationToken ct = default);
     Task<SafetyCheckInDto?> ResolveIncidentAsync(Guid checkInId, ResolveSafetyIncidentDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
+    Task<List<SafetyAuditLogDto>> GetSafetyAuditLogsAsync(int limit = 100, CancellationToken ct = default);
 }

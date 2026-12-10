@@ -77,4 +77,12 @@ public class AdminSafetyController : ControllerBase
 
         return Ok(ApiResponse<SafetyCheckInDto>.Success(resolved, "Safety incident resolved."));
     }
+
+    [HttpGet("audit-logs")]
+    [SwaggerOperation(Summary = "List immutable Women & Solo Safety audit trail entries")]
+    public async Task<IActionResult> GetAuditLogs([FromQuery] int limit = 100, CancellationToken ct = default)
+    {
+        var logs = await _safetyService.GetSafetyAuditLogsAsync(limit, ct);
+        return Ok(ApiResponse<List<SafetyAuditLogDto>>.Success(logs));
+    }
 }

@@ -164,3 +164,14 @@ public class OverdueProcessingResultDto
     public DateTime ProcessedAtUtc { get; set; }
     public List<NotificationChannelStatusDto> LastDeliveryStatuses { get; set; } = new();
 }
+
+public class SafetyAuditLogDto
+{
+    public Guid Id { get; set; }
+    public string ActorEmail { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string TargetType { get; set; } = string.Empty;
+    public string TargetId { get; set; } = string.Empty;
+    public string Details { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
