@@ -55,7 +55,13 @@ export const EditPropertyPage: React.FC = () => {
   const [images, setImages] = React.useState<string[]>([]);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([]);
 
-  const { register, handleSubmit, watch, reset } = useForm<EditPropertyForm>({
+  const {
+    register,
+    handleSubmit,
+    watch,
+    reset,
+    formState: { errors },
+  } = useForm<EditPropertyForm>({
     defaultValues: {
       division: 'Dhaka',
       city: 'Dhaka',
@@ -163,8 +169,8 @@ export const EditPropertyPage: React.FC = () => {
         gasBill: Number(data.gasBill || 0),
         waterBill: Number(data.waterBill || 0),
         termsAndConditions: data.termsAndConditions?.trim() || undefined,
-        totalFloors: Number(data.totalFloors || 1),
-        totalRooms: Number(data.totalRooms || 1),
+        totalFloors: Math.max(1, Math.trunc(Number(data.totalFloors || 1))),
+        totalRooms: Math.trunc(Number(data.totalRooms)),
         amenities: selectedAmenities,
         coverImageUrl: images[0] || undefined,
         imageUrls: images,
@@ -274,26 +280,56 @@ export const EditPropertyPage: React.FC = () => {
             <h2 className="font-bold text-slate-800 text-base">Rent, Size, Utilities & Terms</h2>
           </CardHeader>
           <CardBody className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Input
                 label="Base Rent (BDT/mo)"
                 type="number"
+                min={1}
                 {...register('baseRent', { valueAsNumber: true })}
               />
               <Input
                 label="Gas Bill (BDT/mo)"
                 type="number"
+                min={0}
                 {...register('gasBill', { valueAsNumber: true })}
               />
               <Input
                 label="Water Bill (BDT/mo)"
                 type="number"
+                min={0}
                 {...register('waterBill', { valueAsNumber: true })}
               />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Flat Size (sq ft)"
                 type="number"
-                {...register('flatSizeSqFt', { valueAsNumber: true })}
+                min={1}
+                step={1}
+                error={errors.flatSizeSqFt?.message}
+                {...register('flatSizeSqFt', {
+                  valueAsNumber: true,
+                  validate: (value) =>
+                    value === undefined ||
+                    Number.isNaN(value) ||
+                    (Number.isInteger(value) && value >= 1) ||
+                    'Flat size must be a positive whole number.',
+                })}
+              />
+              <Input
+                label="Room Count"
+                type="number"
+                min={1}
+                step={1}
+                error={errors.totalRooms?.message}
+                {...register('totalRooms', {
+                  valueAsNumber: true,
+                  required: 'Room count is required.',
+                  validate: (value) =>
+                    (Number.isInteger(value) && value >= 1) ||
+                    'Room count must be a positive whole number (at least 1).',
+                })}
               />
             </div>
 
