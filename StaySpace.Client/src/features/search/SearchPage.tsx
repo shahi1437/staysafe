@@ -326,6 +326,25 @@ export const SearchPage: React.FC = () => {
             </span>
           </button>
 
+          {/* One-Click Women & Solo Safety Filter */}
+          <button
+            type="button"
+            onClick={() =>
+              setFilter({
+                womenSoloSafeOnly: filter.womenSoloSafeOnly ? undefined : true,
+                pageNumber: 1,
+              })
+            }
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold border transition-all cursor-pointer shrink-0',
+              filter.womenSoloSafeOnly
+                ? 'border-rose-600 bg-rose-600 text-white shadow-sm ring-2 ring-rose-500/20'
+                : 'border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100',
+            )}
+          >
+            <span>{isBn ? 'নারী ও একাকী নিরাপদ' : 'Women & Solo Safe'}</span>
+          </button>
+
           {filter.latitude && (
             <select
               value={filter.radiusKm ?? 10}

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AdminLayout } from '../components/layout/AdminLayout'
 import AdminLoginPage from '../features/auth/AdminLoginPage'
@@ -12,6 +13,8 @@ import AuditLogsPage from '../features/audit/AuditLogsPage'
 import { PolicePortalLayout } from '../features/police-portal/PolicePortalLayout'
 import PoliceVerifyPage from '../features/police-portal/PoliceVerifyPage'
 
+const AdminSafetyPage = lazy(() => import('../features/safety/AdminSafetyPage'))
+
 export function AdminRoutes() {
   return (
     <BrowserRouter>
@@ -25,6 +28,7 @@ export function AdminRoutes() {
           <Route index element={<DashboardPage />} />
           <Route path="kyc" element={<OwnerKycPage />} />
           <Route path="police" element={<AdminPolicePage />} />
+          <Route path="safety" element={<Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading Safety Management...</div>}><AdminSafetyPage /></Suspense>} />
           <Route path="moderation" element={<PropertyModerationPage />} />
           <Route path="ads" element={<AdminAdsPage />} />
           <Route path="vacate-notices" element={<AdminVacateNoticesPage />} />

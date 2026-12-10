@@ -85,6 +85,19 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
                   </span>
                 )}
                 <Badge variant="teal">{property.propertyType}</Badge>
+                {property.isSafetyVerified && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700"
+                    title={
+                      property.safetyVerifiedAt
+                        ? `Safety Verified on ${new Date(property.safetyVerifiedAt).toLocaleDateString()}`
+                        : 'Admin Safety Verified'
+                    }
+                  >
+                    <ShieldCheck className="h-2.5 w-2.5" />
+                    Safe {property.safetyScore ?? 0}/100
+                  </span>
+                )}
                 {property.isVerified && (
                   <ShieldCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                 )}

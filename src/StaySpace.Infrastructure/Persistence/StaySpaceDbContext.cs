@@ -8,6 +8,7 @@ using StaySpace.Domain.Entities.Maintenance;
 using StaySpace.Domain.Entities.Marketplace;
 using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Entities.Properties;
+using StaySpace.Domain.Entities.Safety;
 using StaySpace.Domain.Entities.Subscriptions;
 
 namespace StaySpace.Infrastructure.Persistence;
@@ -51,6 +52,9 @@ public class StaySpaceDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
+    public DbSet<PropertySafetyProfile> PropertySafetyProfiles => Set<PropertySafetyProfile>();
+    public DbSet<EmergencyContact> EmergencyContacts => Set<EmergencyContact>();
+    public DbSet<SafetyCheckIn> SafetyCheckIns => Set<SafetyCheckIn>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
