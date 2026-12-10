@@ -26,11 +26,25 @@ public static class SpreadsheetExportHelper
         return $"\"{safe.Replace("\"", "\"\"")}\"";
     }
 
+    public static string StripIllegalXmlChars(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return string.Empty;
+        var sb = new StringBuilder(raw.Length);
+        foreach (var ch in raw)
+        {
+            if (ch == '\t' || ch == '\n' || ch == '\r' || (ch >= 0x20 && ch <= 0xD7FF) || (ch >= 0xE000 && ch <= 0xFFFD))
+            {
+                sb.Append(ch);
+            }
+        }
+        return sb.ToString();
+    }
+
     public static byte[] BuildXlsx(string sheetName, IReadOnlyList<string> headers, IReadOnlyList<IReadOnlyList<string>> rows)
     {
         var cleanSheetName = string.IsNullOrWhiteSpace(sheetName)
             ? "Report"
-            : new string(sheetName.Where(c => c is not ('[' or ']' or ':' or '*' or '?' or '/' or '\\')).Take(31).ToArray());
+            : new string(StripIllegalXmlChars(sheetName).Where(c => c is not ('[' or ']' or ':' or '*' or '?' or '/' or '\\')).Take(31).ToArray());
 
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
@@ -69,7 +83,7 @@ public static class SpreadsheetExportHelper
         for (int c = 0; c < cells.Count; c++)
         {
             var colRef = ColumnIndexToLetters(c) + rowIndex;
-            var safeVal = SecurityElement.Escape(SanitizeFormulaCell(cells[c])) ?? string.Empty;
+            var safeVal = SecurityElement.Escape(StripIllegalXmlChars(SanitizeFormulaCell(cells[c]))) ?? string.Empty;
             sb.Append($"<c r=\"{colRef}\" t=\"inlineStr\"><is><t>{safeVal}</t></is></c>");
         }
         sb.Append("</row>");

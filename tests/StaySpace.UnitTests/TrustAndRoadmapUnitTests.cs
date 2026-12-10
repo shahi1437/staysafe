@@ -253,6 +253,27 @@ public class TrustAndRoadmapUnitTests
 
         var embedJs = Assert.IsType<ContentResult>(controller.GetWidgetEmbedScript());
         Assert.Contains("document.createElement", embedJs.Content);
+        Assert.Contains("safeHttpUrl", embedJs.Content);
+        Assert.Contains("^https?:\\/\\/", embedJs.Content);
         Assert.DoesNotContain("innerHTML", embedJs.Content);
+    }
+
+    [Fact]
+    public async Task SpreadsheetExportHelper_BuildXlsx_StripsIllegalXmlControlCharacters()
+    {
+        var dirtyTitle = "Hostel\u0000\u0007\u001F Clean Name";
+        var bytes = SpreadsheetExportHelper.BuildXlsx(
+            "Report\u000B",
+            new[] { "Title" },
+            new[] { new[] { dirtyTitle } });
+
+        using var ms = new MemoryStream(bytes);
+        using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var xml = await reader.ReadToEndAsync();
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+        var values = doc.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value).ToList();
+
+        Assert.Contains("Hostel Clean Name", values);
     }
 }

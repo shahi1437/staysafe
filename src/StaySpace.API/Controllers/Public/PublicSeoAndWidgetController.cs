@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -267,6 +268,7 @@ public class PublicSeoAndWidgetController : ControllerBase
     // =========================================================================
 
     [HttpGet("widget/listings")]
+    [EnableCors("PublicWidgetCors")]
     [EnableRateLimiting("PublicWidget")]
     [Produces("application/json")]
     public async Task<IActionResult> GetWidgetListings(
@@ -316,7 +318,6 @@ public class PublicSeoAndWidgetController : ControllerBase
         }).ToList();
 
         Response.Headers.CacheControl = "public, max-age=120";
-        Response.Headers.AccessControlAllowOrigin = "*";
         return Ok(ApiResponse<object>.Success(new
         {
             attribution = "Powered by StaySpace BD",
@@ -327,6 +328,7 @@ public class PublicSeoAndWidgetController : ControllerBase
     }
 
     [HttpGet("widget/embed.js")]
+    [EnableCors("PublicWidgetCors")]
     [EnableRateLimiting("PublicWidget")]
     [Produces("application/javascript")]
     public IActionResult GetWidgetEmbedScript()
@@ -334,12 +336,17 @@ public class PublicSeoAndWidgetController : ControllerBase
         var defaultApi = $"{Request.Scheme}://{Request.Host}/api/v1/public/widget/listings";
         var js = $$"""
         (function(){
+          function safeHttpUrl(u, fallback){
+            if (typeof u === 'string' && /^https?:\/\//i.test(u.trim())) return u.trim();
+            return fallback;
+          }
           var script = document.currentScript;
           if (!script) return;
           var area = script.getAttribute('data-area') || '';
           var limit = script.getAttribute('data-limit') || '4';
           var theme = script.getAttribute('data-theme') || 'light';
-          var apiBase = script.getAttribute('data-api-base') || {{JsonSerializer.Serialize(defaultApi)}};
+          var defaultApi = {{JsonSerializer.Serialize(defaultApi)}};
+          var apiBase = safeHttpUrl(script.getAttribute('data-api-base'), defaultApi);
           var host = document.createElement('div');
           host.className = 'stayspace-embed-widget';
           host.style.cssText = 'font-family:system-ui,-apple-system,sans-serif;border-radius:14px;padding:16px;border:1px solid ' + (theme==='dark'?'#334155':'#e2e8f0') + ';background:' + (theme==='dark'?'#0f172a':'#ffffff') + ';color:' + (theme==='dark'?'#f8fafc':'#0f172a') + ';';
@@ -355,7 +362,7 @@ public class PublicSeoAndWidgetController : ControllerBase
               grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;';
               items.forEach(function(item){
                 var card = document.createElement('a');
-                card.href = item.listingUrl;
+                card.href = safeHttpUrl(item && item.listingUrl, 'https://staysafe-bd.vercel.app');
                 card.target = '_blank';
                 card.rel = 'noopener noreferrer';
                 card.style.cssText = 'display:block;text-decoration:none;color:inherit;border:1px solid #cbd5e1;border-radius:10px;padding:12px;';
@@ -375,7 +382,7 @@ public class PublicSeoAndWidgetController : ControllerBase
               var footer = document.createElement('div');
               footer.style.cssText = 'margin-top:10px;font-size:11px;text-align:right;opacity:0.75;';
               var link = document.createElement('a');
-              link.href = (payload && payload.attributionUrl) || 'https://staysafe-bd.vercel.app';
+              link.href = safeHttpUrl(payload && payload.attributionUrl, 'https://staysafe-bd.vercel.app');
               link.target = '_blank'; link.rel = 'noopener noreferrer';
               link.textContent = (payload && payload.attribution) || 'Powered by StaySpace BD';
               footer.appendChild(link);
@@ -387,7 +394,6 @@ public class PublicSeoAndWidgetController : ControllerBase
         })();
         """;
         Response.Headers.CacheControl = "public, max-age=300";
-        Response.Headers.AccessControlAllowOrigin = "*";
         return Content(js, "application/javascript", Encoding.UTF8);
     }
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { MessageSquare, Wallet, Send, AlertTriangle, Calendar, Download, Loader2 } from 'lucide-react';
 import apiClient from '../../lib/apiClient';
@@ -51,7 +52,10 @@ interface VisitSchedule {
 
 export const ChatAndDepositsPage: React.FC = () => {
   const { user } = useAuthStore();
-  const [tab, setTab] = useState<'chat' | 'deposits' | 'visits'>('chat');
+  const location = useLocation();
+  const [tab, setTab] = useState<'chat' | 'deposits' | 'visits'>(() =>
+    location.pathname.includes('/deposits') ? 'deposits' : 'chat',
+  );
   const [convs, setConvs] = useState<ChatConversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -60,6 +64,14 @@ export const ChatAndDepositsPage: React.FC = () => {
   const [visits, setVisits] = useState<VisitSchedule[]>([]);
   const [disputeReason, setDisputeReason] = useState('');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (location.pathname.includes('/deposits')) {
+      setTab('deposits');
+    } else if (location.pathname.includes('/chat')) {
+      setTab('chat');
+    }
+  }, [location.pathname]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -73,13 +85,15 @@ export const ChatAndDepositsPage: React.FC = () => {
       setConvs(cList);
       setLedgers(dRes.data?.data ?? []);
       setVisits(vRes.data?.data ?? []);
-      if (cList.length > 0 && !activeConvId) setActiveConvId(cList[0].id);
+      if (cList.length > 0) {
+        setActiveConvId((prev) => prev ?? cList[0].id);
+      }
     } catch {
       toast.error('Failed to load workspace data.');
     } finally {
       setLoading(false);
     }
-  }, [activeConvId]);
+  }, []);
 
   useEffect(() => {
     loadAll();
