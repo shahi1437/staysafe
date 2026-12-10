@@ -85,7 +85,7 @@ public class PropertyService : IPropertyService
             Latitude = property.Latitude,
             Longitude = property.Longitude,
             FlatSizeSqFt = property.FlatSizeSqFt,
-            RoomCount = property.RoomCount > 0 ? property.RoomCount : property.Rooms.Count,
+            RoomCount = Math.Max(property.RoomCount, property.Rooms.Count),
             BaseRent = property.BaseRent,
             GasBill = property.GasBill,
             WaterBill = property.WaterBill,
@@ -154,7 +154,7 @@ public class PropertyService : IPropertyService
             City = p.City,
             HouseHoldingNumber = p.HouseHoldingNumber,
             FlatSizeSqFt = p.FlatSizeSqFt,
-            RoomCount = p.RoomCount > 0 ? p.RoomCount : p.Rooms.Count,
+            RoomCount = Math.Max(p.RoomCount, p.Rooms.Count),
             BaseRent = p.BaseRent,
             GasBill = p.GasBill,
             WaterBill = p.WaterBill,
@@ -198,10 +198,10 @@ public class PropertyService : IPropertyService
         var sanitizedImageUrls = dto.ImageUrls
             .Where(u => !string.IsNullOrWhiteSpace(u))
             .Select(SanitizePublicImageUrl)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var coverUrl = sanitizedImageUrls.FirstOrDefault()
-                       ?? (string.IsNullOrWhiteSpace(dto.CoverImageUrl) ? null : SanitizePublicImageUrl(dto.CoverImageUrl))
-                       ?? "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&q=70";
+                       ?? (string.IsNullOrWhiteSpace(dto.CoverImageUrl) ? null : SanitizePublicImageUrl(dto.CoverImageUrl));
 
         var (lat, lng) = ResolveCoordinates(dto.City, dto.Area);
 
@@ -506,6 +506,48 @@ public class PropertyService : IPropertyService
             throw new ValidationException("Gas and water bills cannot be negative.");
         if (dto.FlatSizeSqFt.HasValue && dto.FlatSizeSqFt.Value <= 0)
             throw new ValidationException("Flat size (sq ft) must be greater than zero.");
+
+        ValidateLocationConsistency(dto.Area.Trim(), dto.City.Trim());
+    }
+
+    private static readonly (string AreaKeyword, string[] ValidCities, string ExpectedCityLabel)[] KnownAreaCityRules =
+    {
+        ("dhanmondi", new[] { "dhaka" }, "Dhaka"),
+        ("mirpur", new[] { "dhaka" }, "Dhaka"),
+        ("uttara", new[] { "dhaka" }, "Dhaka"),
+        ("bashundhara", new[] { "dhaka" }, "Dhaka"),
+        ("mohammadpur", new[] { "dhaka" }, "Dhaka"),
+        ("banani", new[] { "dhaka" }, "Dhaka"),
+        ("gulshan", new[] { "dhaka" }, "Dhaka"),
+        ("badda", new[] { "dhaka" }, "Dhaka"),
+        ("motijheel", new[] { "dhaka" }, "Dhaka"),
+        ("ashulia", new[] { "dhaka", "savar" }, "Dhaka / Savar"),
+        ("savar", new[] { "dhaka", "savar" }, "Dhaka / Savar"),
+        ("nasirabad", new[] { "chattogram", "chittagong" }, "Chattogram"),
+        ("agrabad", new[] { "chattogram", "chittagong" }, "Chattogram"),
+        ("akhalia", new[] { "sylhet" }, "Sylhet"),
+        ("zindabazar", new[] { "sylhet" }, "Sylhet"),
+        ("binodpur", new[] { "rajshahi" }, "Rajshahi")
+    };
+
+    private static void ValidateLocationConsistency(string area, string city)
+    {
+        var areaLower = area.ToLowerInvariant();
+        var cityLower = city.ToLowerInvariant();
+
+        foreach (var rule in KnownAreaCityRules)
+        {
+            if (areaLower.Contains(rule.AreaKeyword, StringComparison.Ordinal))
+            {
+                bool matchesCity = rule.ValidCities.Any(valid => cityLower.Contains(valid, StringComparison.Ordinal));
+                if (!matchesCity)
+                {
+                    throw new ValidationException(
+                        $"Location mismatch: area '{area}' belongs to {rule.ExpectedCityLabel}, not '{city}'. Please select the matching city/district.");
+                }
+                break;
+            }
+        }
     }
 
     private static string SanitizePublicImageUrl(string rawUrl)
@@ -525,14 +567,23 @@ public class PropertyService : IPropertyService
         var key = $"{area} {city}".ToLowerInvariant();
         if (key.Contains("dhanmondi")) return (23.7465, 90.3760);
         if (key.Contains("bashundhara")) return (23.8135, 90.4255);
+        if (key.Contains("banani")) return (23.7937, 90.4066);
+        if (key.Contains("gulshan")) return (23.7925, 90.4078);
+        if (key.Contains("badda")) return (23.7805, 90.4267);
         if (key.Contains("savar") || key.Contains("ashulia") || key.Contains("diu")) return (23.8763, 90.2662);
         if (key.Contains("mirpur")) return (23.8069, 90.3687);
         if (key.Contains("uttara")) return (23.8759, 90.3795);
         if (key.Contains("mohammadpur")) return (23.7655, 90.3589);
+        if (key.Contains("tangail")) return (24.2513, 89.9167);
+        if (key.Contains("gazipur")) return (23.9999, 90.4203);
+        if (key.Contains("narayanganj")) return (23.6238, 90.5000);
         if (key.Contains("chattogram") || key.Contains("chittagong") || key.Contains("gec")) return (22.3569, 91.8211);
+        if (key.Contains("cox")) return (21.4272, 92.0058);
         if (key.Contains("rajshahi") || key.Contains("binodpur")) return (24.3694, 88.6241);
+        if (key.Contains("bogura") || key.Contains("bogra")) return (24.8465, 89.3773);
         if (key.Contains("sylhet") || key.Contains("akhalia")) return (24.9182, 91.8309);
         if (key.Contains("khulna")) return (22.8456, 89.5403);
+        if (key.Contains("jessore") || key.Contains("jashore")) return (23.1664, 89.2081);
         if (key.Contains("mymensingh")) return (24.7471, 90.4203);
         if (key.Contains("barishal")) return (22.7010, 90.3535);
         if (key.Contains("rangpur")) return (25.7439, 89.2752);

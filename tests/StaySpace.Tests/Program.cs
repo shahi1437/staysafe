@@ -1615,6 +1615,54 @@ Assert(safetyAuditList.Count >= 4 &&
        safetyAuditList.Any(a => a.Action == "SAFETY_INCIDENT_RESOLVED"),
     "Safety-27: GetSafetyAuditLogsAsync returns immutable safety audit trail for Admin portal");
 
+// =========================================================================
+// PHASE 1 PRODUCTION STABILIZATION — DATA QUALITY REGRESSION TESTS
+// =========================================================================
+
+// DataQuality-01: Reject contradictory known-area + city combinations (e.g., Ashulia + Tangail)
+await AssertThrowsAsync<ValidationException>(() => propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Mismatched Location Property",
+    Description = "Area Ashulia cannot be placed in Tangail",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Male,
+    RentalTarget = RentalTarget.PerSeat,
+    Address = "Savar Dhaka",
+    Area = "Ashulia",
+    City = "Tangail",
+    BaseRent = 6500,
+    TotalRooms = 2
+}), "DataQuality-01: Mismatched Area/City combination (Ashulia + Tangail) is rejected cleanly");
+
+// DataQuality-02: Creating property without cover image does NOT stamp hardcoded duplicate stock URL, and deduplicates ImageUrls
+var noCoverPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "No Cover Stock Duplicate Guard",
+    Description = "Should leave CoverImageUrl null instead of stamping repeated stock image",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 4, Banani",
+    Area = "Banani",
+    City = "Dhaka",
+    BaseRent = 25000,
+    TotalRooms = 3
+});
+var noCoverProp = await propertyService.GetPropertyByIdAsync(noCoverPropId, owner.Id, false);
+Assert(noCoverProp != null && noCoverProp.CoverImageUrl == null && noCoverProp.Latitude is > 23.79 and < 23.80,
+    "DataQuality-02: Property without uploaded photo leaves CoverImageUrl null and resolves Banani coordinates accurately");
+
+// DataQuality-03: Legacy property where RoomCount=1 but actual Rooms.Count > 1 reports accurate RoomCount
+var legacyTracked = await db.Properties.FirstAsync(p => p.Id == noCoverPropId);
+legacyTracked.RoomCount = 1; // Simulate legacy row with stale RoomCount=1 while 3 actual Rooms exist
+legacyTracked.IsApproved = true;
+await db.SaveChangesAsync();
+var legacyDetails = await propertyService.GetPropertyByIdAsync(noCoverPropId, owner.Id, false);
+var legacySearch = await searchService.ExecuteSearchAsync(new PropertySearchFilter { Query = "No Cover Stock Duplicate Guard" });
+Assert(legacyDetails != null && legacyDetails.RoomCount == 3 &&
+       legacySearch.Items.Any(i => i.Id == noCoverPropId && i.RoomCount == 3),
+    "DataQuality-03: Legacy property with stale RoomCount=1 reports true Math.Max(RoomCount, Rooms.Count)=3 in details and search");
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
 class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

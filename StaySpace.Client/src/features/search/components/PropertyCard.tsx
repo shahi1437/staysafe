@@ -13,7 +13,22 @@ import { resolveMediaUrl } from '../../../lib/apiClient';
 import { cn } from '../../../lib/cn';
 import type { PropertySearchResult } from '../../../types/property.types';
 
-const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&q=60';
+const FALLBACK_IMAGES = [
+  'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=600&q=70',
+  'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=600&q=70',
+  'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=600&q=70',
+  'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&q=70',
+  'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?w=600&q=70',
+  'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&q=70',
+];
+
+function getFallbackImage(propertyId: string): string {
+  let hash = 0;
+  for (let i = 0; i < propertyId.length; i++) {
+    hash = (hash * 31 + propertyId.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_IMAGES[hash % FALLBACK_IMAGES.length];
+}
 
 export interface PropertyCardProps {
   property: PropertySearchResult;
@@ -53,11 +68,14 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
       >
         <div className="relative h-28 w-28 sm:w-32 shrink-0 overflow-hidden rounded-xl bg-slate-100">
           <img
-            src={resolveMediaUrl(property.coverImageUrl) ?? PLACEHOLDER_IMG}
+            src={resolveMediaUrl(property.coverImageUrl) ?? getFallbackImage(property.id)}
             alt={property.title}
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
             onError={(e) => {
-              (e.target as HTMLImageElement).src = PLACEHOLDER_IMG;
+              const img = e.currentTarget;
+              if (img.dataset.fallbackApplied === '1') return;
+              img.dataset.fallbackApplied = '1';
+              img.src = getFallbackImage(property.id);
             }}
           />
           <button
@@ -157,11 +175,14 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
     >
       <div className="relative h-48 overflow-hidden bg-slate-100">
         <img
-          src={resolveMediaUrl(property.coverImageUrl) ?? PLACEHOLDER_IMG}
+          src={resolveMediaUrl(property.coverImageUrl) ?? getFallbackImage(property.id)}
           alt={property.title}
           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
           onError={(e) => {
-            (e.target as HTMLImageElement).src = PLACEHOLDER_IMG;
+            const img = e.currentTarget;
+            if (img.dataset.fallbackApplied === '1') return;
+            img.dataset.fallbackApplied = '1';
+            img.src = getFallbackImage(property.id);
           }}
         />
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 pr-10">
