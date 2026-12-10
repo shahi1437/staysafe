@@ -851,6 +851,101 @@ finally
     if (File.Exists(tempDbPath)) File.Delete(tempDbPath);
 }
 
+// 19. Database Exception Sanitization (Never leak SQLSTATE or DB credentials/usernames to clients)
+var fakePgEx = new Npgsql.PostgresException(
+    "password authentication failed for user \"postgres\"",
+    "FATAL",
+    "FATAL",
+    "28P01");
+var (dbErrStatus, dbErrPayload) = StaySpace.API.Middlewares.GlobalExceptionMiddleware.BuildErrorResponse(fakePgEx, includeDetails: true);
+var dbErrCombined = $"{dbErrPayload.Message} {string.Join(" ", dbErrPayload.Errors ?? new List<string>())}";
+Assert(dbErrStatus == 503 &&
+       !dbErrCombined.Contains("28P01", StringComparison.OrdinalIgnoreCase) &&
+       !dbErrCombined.Contains("postgres", StringComparison.OrdinalIgnoreCase),
+    "SecReg-09: Database authentication errors return safe 503 message without exposing SQLSTATE or DB details");
+
+// =========================================================================
+// PHASE 0 CRITICAL SYSTEM REGRESSION TESTS
+// =========================================================================
+
+// 20. Registration Input Validation (malformed email & weak short password rejected)
+await AssertThrowsAsync<ValidationException>(() => authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Bad Email User",
+    Email = "invalid@",
+    Phone = "01711001122",
+    Password = "StrongPassword@123",
+    Role = UserRole.Seeker
+}), "Phase0-01a: Registration rejects malformed email address");
+
+await AssertThrowsAsync<ValidationException>(() => authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Weak Password User",
+    Email = "weak.pass@example.com",
+    Phone = "01711001122",
+    Password = "short",
+    Role = UserRole.Seeker
+}), "Phase0-01b: Registration rejects passwords shorter than 8 characters");
+
+// 21. Public Property DTO Privacy (anonymous viewers never see owner phone/email, holding number, or tenant PII)
+var trackedActiveProp = await db.Properties.FirstAsync(p => p.Id == activeProp.Id);
+trackedActiveProp.HouseHoldingNumber = "House-42B-Private";
+await db.SaveChangesAsync();
+
+var anonPublicProp = await propertyService.GetPropertyByIdAsync(activeProp.Id, null, false);
+var hasAnyLeakedTenantPii = anonPublicProp != null &&
+    anonPublicProp.Rooms.SelectMany(r => r.Seats).Any(s => !string.IsNullOrEmpty(s.TenantName) || !string.IsNullOrEmpty(s.TenantPhone));
+Assert(anonPublicProp != null &&
+       string.IsNullOrEmpty(anonPublicProp.OwnerPhone) &&
+       string.IsNullOrEmpty(anonPublicProp.OwnerEmail) &&
+       anonPublicProp.HouseHoldingNumber == null &&
+       !hasAnyLeakedTenantPii,
+    "Phase0-02: Anonymous property view masks OwnerPhone, OwnerEmail, HouseHoldingNumber, and occupant PII");
+
+// 22. Property Approval Workflow (soft-deleted property cannot be approved)
+var adminService = new AdminService(db);
+var deletedPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Deleted Property Moderation Guard",
+    Description = "Should not be approvable once soft-deleted",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Male,
+    RentalTarget = RentalTarget.PerSeat,
+    Address = "Road 5",
+    Area = "Mirpur",
+    City = "Dhaka",
+    BaseRent = 6000,
+    TotalFloors = 1,
+    TotalRooms = 1
+});
+var deletedPropEntity = await db.Properties.FirstAsync(p => p.Id == deletedPropId);
+deletedPropEntity.IsDeleted = true;
+await db.SaveChangesAsync();
+var approveDeletedResult = await adminService.ModeratePropertyAsync(deletedPropId, true, admin.Id, admin.Email);
+Assert(!approveDeletedResult, "Phase0-03: Soft-deleted property cannot be approved via Admin moderation");
+
+// 23. Duplicate Active Booking Prevention
+var dupAvailSeat = await db.Seats
+    .Include(s => s.Room).ThenInclude(r => r.Property)
+    .FirstAsync(s => s.Status == SeatStatus.Available && s.Room.Property.IsApproved && s.Room.Property.IsActive && !s.IsDeleted);
+var firstBookingId = await bookingService.CreateBookingRequestAsync(freshSeeker.User.Id, new CreateBookingDto
+{
+    PropertyId = dupAvailSeat.Room.PropertyId,
+    RoomId = dupAvailSeat.RoomId,
+    SeatId = dupAvailSeat.Id,
+    MoveInDate = DateTime.UtcNow.AddDays(14),
+    Notes = "First booking"
+});
+await AssertThrowsAsync<ValidationException>(() => bookingService.CreateBookingRequestAsync(freshSeeker.User.Id, new CreateBookingDto
+{
+    PropertyId = dupAvailSeat.Room.PropertyId,
+    RoomId = dupAvailSeat.RoomId,
+    SeatId = dupAvailSeat.Id,
+    MoveInDate = DateTime.UtcNow.AddDays(14),
+    Notes = "Duplicate booking attempt"
+}), "Phase0-04: Duplicate active booking by the same user for the same seat is blocked");
+await bookingService.UpdateBookingStatusAsync(firstBookingId, freshSeeker.User.Id, BookingStatus.Cancelled);
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
 class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

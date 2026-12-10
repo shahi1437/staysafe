@@ -81,7 +81,7 @@ public class PropertyService : IPropertyService
             Address = property.Address,
             Area = property.Area,
             City = property.City,
-            HouseHoldingNumber = property.HouseHoldingNumber,
+            HouseHoldingNumber = isOwnerOrAdmin || viewerId.HasValue ? property.HouseHoldingNumber : null,
             Latitude = property.Latitude,
             Longitude = property.Longitude,
             FlatSizeSqFt = property.FlatSizeSqFt,

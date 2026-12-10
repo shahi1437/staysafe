@@ -283,9 +283,18 @@ public class BookingService : IBookingService
 
         if (booking.Seat != null)
         {
-            booking.Seat.Status = SeatStatus.Occupied;
-            booking.Seat.CurrentTenantId = booking.SeekerId;
-            booking.Seat.UpdatedAt = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            var occupiedRows = await _context.Seats
+                .Where(s => s.Id == booking.Seat.Id &&
+                            !s.IsDeleted &&
+                            (s.Status != SeatStatus.Occupied || s.CurrentTenantId == booking.SeekerId))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Status, SeatStatus.Occupied)
+                    .SetProperty(s => s.CurrentTenantId, booking.SeekerId)
+                    .SetProperty(s => s.UpdatedAt, now), ct);
+
+            if (occupiedRows == 0)
+                throw new ValidationException("Target seat is already occupied by another tenant.");
         }
 
         var moveInUtc = DateTime.SpecifyKind(booking.MoveInDate, DateTimeKind.Utc);

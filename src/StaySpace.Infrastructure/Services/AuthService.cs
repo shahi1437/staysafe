@@ -29,6 +29,9 @@ public class AuthService : IAuthService
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
+        if (request == null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            throw new ValidationException("Invalid email or password.");
+
         var email = request.Email.Trim().ToLower();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
@@ -73,14 +76,15 @@ public class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length < 2)
             throw new ValidationException("Full name must be at least 2 characters.");
 
-        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+        if (!IsValidEmail(request.Email))
             throw new ValidationException("Please enter a valid email address.");
 
-        if (string.IsNullOrWhiteSpace(request.Phone) || request.Phone.Trim().Length < 10)
+        var digitsOnlyPhone = new string((request.Phone ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digitsOnlyPhone.Length < 10)
             throw new ValidationException("Please enter a valid mobile number (at least 10 digits).");
 
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
-            throw new ValidationException("Password must be at least 6 characters.");
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+            throw new ValidationException("Password must be at least 8 characters.");
 
         var email = request.Email.Trim().ToLower();
         var exists = await _context.Users.AnyAsync(u => u.Email.ToLower() == email, ct);
@@ -106,7 +110,7 @@ public class AuthService : IAuthService
         {
             FullName = request.FullName.Trim(),
             Email = email,
-            Phone = request.Phone.Trim(),
+            Phone = (request.Phone ?? string.Empty).Trim(),
             PasswordHash = HashPassword(request.Password),
             Role = assignedRole,
             IsActive = true,
@@ -167,6 +171,9 @@ public class AuthService : IAuthService
         string inactiveMsg,
         CancellationToken ct)
     {
+        if (request == null || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            throw new ValidationException(invalidMsg);
+
         var email = request.Email.Trim().ToLower();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
@@ -249,5 +256,23 @@ public class AuthService : IAuthService
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(legacyHash),
             Encoding.UTF8.GetBytes(hash));
+    }
+
+    private static bool IsValidEmail(string? rawEmail)
+    {
+        if (string.IsNullOrWhiteSpace(rawEmail)) return false;
+        var trimmed = rawEmail.Trim();
+        try
+        {
+            var addr = new System.Net.Mail.MailAddress(trimmed);
+            return string.Equals(addr.Address, trimmed, StringComparison.OrdinalIgnoreCase) &&
+                   addr.Host.Contains('.') &&
+                   !addr.Host.StartsWith('.') &&
+                   !addr.Host.EndsWith('.');
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

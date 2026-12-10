@@ -151,7 +151,7 @@ public class AdminService : IAdminService
 
     public async Task<bool> ModeratePropertyAsync(Guid propertyId, bool isApproved, Guid? actorId = null, string? actorEmail = null, CancellationToken ct = default)
     {
-        var property = await _context.Properties.FindAsync(new object[] { propertyId }, ct);
+        var property = await _context.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted, ct);
         if (property == null) return false;
 
         property.IsApproved = isApproved;

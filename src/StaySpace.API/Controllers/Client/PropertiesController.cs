@@ -91,7 +91,7 @@ public class PropertiesController : ControllerBase
     }
 
     [HttpPost("upload-image")]
-    [Authorize]
+    [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
     [RequestSizeLimit(MaxImageBytes + 1024 * 64)]
     [SwaggerOperation(Summary = "Upload property or document image (strict max 3 MB, JPG/PNG/WebP per SRS DR-1)")]
     public async Task<IActionResult> UploadImage(IFormFile file, CancellationToken ct)
