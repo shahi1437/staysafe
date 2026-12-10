@@ -100,6 +100,18 @@ public class PropertyPoliceVerificationService : IPropertyPoliceVerificationServ
         if (!isPoliceOrAdmin && rec.SubmittedByOwnerId != callerId)
             throw new UnauthorizedAccessException("You do not have permission to view private verification details for this property.");
 
+        if (isPoliceOrAdmin && rec.SubmittedByOwnerId != callerId)
+        {
+            var isAdmin = await _context.Users.AsNoTracking().AnyAsync(u => u.Id == callerId && u.Role == StaySpace.Domain.Enums.UserRole.SuperAdmin && !u.IsDeleted, ct);
+            if (!isAdmin)
+            {
+                var isVerifiedOfficer = await _context.PoliceOfficerProfiles.AsNoTracking()
+                    .AnyAsync(p => p.UserId == callerId && p.VerificationStatus == "Verified" && !p.IsDeleted, ct);
+                if (!isVerifiedOfficer)
+                    throw new UnauthorizedAccessException("Only admin-verified Police Officers or SuperAdmins can view private verification evidence.");
+            }
+        }
+
         return MapDto(rec, includePrivateDoc: true);
     }
 

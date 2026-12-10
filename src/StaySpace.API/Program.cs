@@ -12,6 +12,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Npgsql;
+using StaySpace.API.Hubs;
 using StaySpace.API.Middlewares;
 using StaySpace.API.Services;
 using StaySpace.Application.Features.Admin.Services;
@@ -23,6 +24,7 @@ using StaySpace.Application.Features.Complaints.Services;
 using StaySpace.Application.Features.Discovery.Services;
 using StaySpace.Application.Features.Marketplace.Services;
 using StaySpace.Application.Features.Properties.Services;
+using StaySpace.Application.Features.Roadmap.Services;
 using StaySpace.Application.Features.Safety.Services;
 using StaySpace.Application.Features.Search.Services;
 using StaySpace.Application.Features.Trust.Services;
@@ -158,6 +160,11 @@ builder.Services.AddHostedService<RentAlertHostedService>();
 builder.Services.AddScoped<ISafetyService, SafetyService>();
 builder.Services.AddScoped<IDigitalAgreementService, DigitalAgreementService>();
 builder.Services.AddScoped<IPropertyPoliceVerificationService, PropertyPoliceVerificationService>();
+builder.Services.AddScoped<IChatService, ChatService>();
+builder.Services.AddScoped<IDepositDisputeService, DepositDisputeService>();
+builder.Services.AddScoped<IRoadmapInsightsService, RoadmapInsightsService>();
+builder.Services.AddScoped<IGrowthAndPrivacyService, GrowthAndPrivacyService>();
+builder.Services.AddSignalR();
 builder.Services.AddHostedService<SafetyCheckInMonitorHostedService>();
 
 // Rate limiting for sensitive public/emergency safety endpoints
@@ -174,6 +181,24 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
     options.AddPolicy("SafetySos", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("AgreementVerify", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("AgreementOtp", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new FixedWindowRateLimiterOptions
@@ -367,6 +392,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 app.MapGet("/", () => swaggerEnabled
     ? Results.Redirect("/swagger")
     : Results.Ok(new { status = "ok", service = "StaySpace API" }));

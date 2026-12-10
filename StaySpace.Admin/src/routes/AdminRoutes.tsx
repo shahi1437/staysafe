@@ -15,6 +15,7 @@ import PoliceVerifyPage from '../features/police-portal/PoliceVerifyPage'
 
 const AdminSafetyPage = lazy(() => import('../features/safety/AdminSafetyPage'))
 const AdminAgreementsPage = lazy(() => import('../features/agreements/AdminAgreementsPage'))
+const AdminTrustOpsPage = lazy(() => import('../features/roadmap/AdminTrustOpsPage'))
 
 export function AdminRoutes() {
   return (
@@ -31,6 +32,7 @@ export function AdminRoutes() {
           <Route path="police" element={<AdminPolicePage />} />
           <Route path="safety" element={<Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading Safety Management...</div>}><AdminSafetyPage /></Suspense>} />
           <Route path="agreements" element={<Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading Agreements &amp; Police Verification...</div>}><AdminAgreementsPage /></Suspense>} />
+          <Route path="trust-ops" element={<Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading Trust Ops...</div>}><AdminTrustOpsPage /></Suspense>} />
           <Route path="moderation" element={<PropertyModerationPage />} />
           <Route path="ads" element={<AdminAdsPage />} />
           <Route path="vacate-notices" element={<AdminVacateNoticesPage />} />

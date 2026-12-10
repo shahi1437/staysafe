@@ -88,7 +88,7 @@ Working Branch: `feat/women-solo-safety-hardening` (PR #2 → `chore/security-ba
 
 ## 10. Property Data Quality Findings (Existing Supabase Records — Owner Confirmation Required)
 No existing owner rows were silently overwritten. The following existing records in `public."Properties"` require owner confirmation before editing:
-1. **`888e6940-acd7-452b-ab41-534a6e069878`** (Owner: `samiulislam07186@gmail.com` — **real user record**):
+1. **`888e6940-acd7-452b-ab41-534a6e069878`** (Owner: `[redacted owner email]` — **real user record**):
    - `Title="Dhanmondid"`, `Area="Ashulia"`, `City="Tangail"`, `Address="savar dhaka"`, `RoomCount=1` (actual rooms: `6`).
    - **Action:** Confirm with owner whether `City` should be `Dhaka` / `Savar` and whether `Title` should be corrected.
 2. **Repeated Cover Image URLs (seed/test records):**

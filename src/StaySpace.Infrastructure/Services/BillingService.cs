@@ -133,7 +133,7 @@ public class BillingService : IBillingService
     {
         var agreement = await _context.RentalAgreements
             .AsNoTracking()
-            .Where(a => a.TenantId == tenantId && !a.IsDeleted)
+            .Where(a => a.TenantId == tenantId && !a.IsDeleted && a.Status != "Draft" && a.Status != "Cancelled")
             .Include(a => a.Property)
             .Include(a => a.Booking!).ThenInclude(b => b.Property)
             .Include(a => a.Booking!).ThenInclude(b => b.Room)

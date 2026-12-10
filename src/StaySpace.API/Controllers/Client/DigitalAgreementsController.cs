@@ -94,7 +94,7 @@ public class DigitalAgreementsController : ControllerBase
 
     [HttpGet("verify/{code}")]
     [AllowAnonymous]
-    [EnableRateLimiting("SafetyPublicShare")]
+    [EnableRateLimiting("AgreementVerify")]
     [SwaggerOperation(Summary = "Public sanitized QR verification endpoint (zero PII, zero private documents)")]
     public async Task<IActionResult> PublicVerify([FromRoute] string code, CancellationToken ct)
     {
@@ -107,7 +107,7 @@ public class DigitalAgreementsController : ControllerBase
 
     [HttpPost("{agreementId:guid}/otp/request")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
-    [EnableRateLimiting("SafetySos")]
+    [EnableRateLimiting("AgreementOtp")]
     [SwaggerOperation(Summary = "Request Email OTP to confirm digital agreement signature (60s cooldown, SHA-256 hashed)")]
     public async Task<IActionResult> RequestOtp([FromRoute] Guid agreementId, CancellationToken ct)
     {
@@ -118,7 +118,7 @@ public class DigitalAgreementsController : ControllerBase
 
     [HttpPost("{agreementId:guid}/otp/verify")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
-    [EnableRateLimiting("SafetySos")]
+    [EnableRateLimiting("AgreementOtp")]
     [SwaggerOperation(Summary = "Verify Email OTP and record digital signature confirmation with document hash consistency")]
     public async Task<IActionResult> VerifyOtpAndSign(
         [FromRoute] Guid agreementId,

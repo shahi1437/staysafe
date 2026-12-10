@@ -8,6 +8,7 @@ using StaySpace.Domain.Entities.Maintenance;
 using StaySpace.Domain.Entities.Marketplace;
 using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Entities.Properties;
+using StaySpace.Domain.Entities.Roadmap;
 using StaySpace.Domain.Entities.Safety;
 using StaySpace.Domain.Entities.Subscriptions;
 using StaySpace.Domain.Entities.Trust;
@@ -59,6 +60,15 @@ public class StaySpaceDbContext : DbContext
     public DbSet<AgreementVersion> AgreementVersions => Set<AgreementVersion>();
     public DbSet<AgreementOtpChallenge> AgreementOtpChallenges => Set<AgreementOtpChallenge>();
     public DbSet<PropertyPoliceVerification> PropertyPoliceVerifications => Set<PropertyPoliceVerification>();
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<DepositLedger> DepositLedgers => Set<DepositLedger>();
+    public DbSet<DepositLedgerEntry> DepositLedgerEntries => Set<DepositLedgerEntry>();
+    public DbSet<DepositDispute> DepositDisputes => Set<DepositDispute>();
+    public DbSet<WebPushSubscription> WebPushSubscriptions => Set<WebPushSubscription>();
+    public DbSet<RoommateProfile> RoommateProfiles => Set<RoommateProfile>();
+    public DbSet<PropertyQuestion> PropertyQuestions => Set<PropertyQuestion>();
+    public DbSet<PropertyVisitSchedule> PropertyVisitSchedules => Set<PropertyVisitSchedule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

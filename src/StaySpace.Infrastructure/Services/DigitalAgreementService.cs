@@ -82,9 +82,9 @@ public class DigitalAgreementService : IDigitalAgreementService
         {
             var bookingExists = await _context.Bookings
                 .AsNoTracking()
-                .AnyAsync(b => b.Id == dto.BookingId.Value && b.PropertyId == dto.PropertyId && !b.IsDeleted, ct);
+                .AnyAsync(b => b.Id == dto.BookingId.Value && b.PropertyId == dto.PropertyId && b.SeekerId == tenantId && !b.IsDeleted, ct);
             if (!bookingExists)
-                throw new ValidationException("Referenced booking does not belong to this property.");
+                throw new ValidationException("Referenced booking does not belong to this property and tenant.");
         }
 
         var now = DateTime.UtcNow;
@@ -510,6 +510,11 @@ public class DigitalAgreementService : IDigitalAgreementService
             deliveryDetail = "SMTP not configured; OTP returned strictly in Testing environment for automated verification.";
         }
 
+        if (deliveryStatus == "NotConfigured")
+        {
+            throw new ValidationException("Email OTP delivery is not configured on this server (SMTP/Brevo credentials missing). Contact the administrator.");
+        }
+
         var challenge = new AgreementOtpChallenge
         {
             RentalAgreementId = agreement.Id,
@@ -545,11 +550,6 @@ public class DigitalAgreementService : IDigitalAgreementService
         });
 
         await _context.SaveChangesAsync(ct);
-
-        if (deliveryStatus == "NotConfigured")
-        {
-            throw new ValidationException("Email OTP delivery is not configured on this server (SMTP/Brevo credentials missing). Contact the administrator.");
-        }
 
         return new RequestAgreementOtpResponseDto
         {
