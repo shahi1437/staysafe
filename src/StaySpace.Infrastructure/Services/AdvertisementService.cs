@@ -38,8 +38,8 @@ public class AdvertisementService : IAdvertisementService
             .Where(a => !a.IsDeleted && a.Status == "Active" && a.IsApprovedByAdmin && a.EndDate >= now)
             .Include(a => a.Property)
             .Include(a => a.Owner)
-            .OrderByDescending(a => a.IsBoosted)
-            .ThenByDescending(a => a.BoostPriority)
+            .OrderByDescending(a => a.IsBoosted && (!a.BoostExpiresAt.HasValue || a.BoostExpiresAt >= now))
+            .ThenByDescending(a => a.IsBoosted && (!a.BoostExpiresAt.HasValue || a.BoostExpiresAt >= now) ? a.BoostPriority : 0)
             .ThenByDescending(a => a.CreatedAt)
             .ToListAsync(ct);
 
@@ -66,6 +66,9 @@ public class AdvertisementService : IAdvertisementService
 
         if (property == null)
             throw new NotFoundException("Property not found or access denied.");
+
+        if (dto.MonthlyRent < 0 || dto.GasBill < 0 || dto.WaterBill < 0 || dto.SecurityDeposit < 0)
+            throw new ValidationException("Advertisement rent, utility bills, and deposit cannot be negative.");
 
         var duration = Math.Clamp(dto.DurationDays, 7, 365);
         var now = DateTime.UtcNow;
@@ -114,6 +117,10 @@ public class AdvertisementService : IAdvertisementService
         if (ad == null) return false;
         if (ad.Status == "Removed")
             throw new ValidationException("Cannot edit a removed advertisement.");
+        if (string.IsNullOrWhiteSpace(dto.Title))
+            throw new ValidationException("Advertisement title is required.");
+        if (dto.MonthlyRent < 0 || dto.GasBill < 0 || dto.WaterBill < 0 || dto.SecurityDeposit < 0)
+            throw new ValidationException("Advertisement rent, utility bills, and deposit cannot be negative.");
 
         ad.Title = dto.Title.Trim();
         ad.Description = dto.Description.Trim();
@@ -136,16 +143,17 @@ public class AdvertisementService : IAdvertisementService
             .FirstOrDefaultAsync(a => a.Id == adId && a.OwnerId == ownerId && !a.IsDeleted, ct);
 
         if (ad == null) return null;
-        if (ad.Status == "Removed")
-            throw new ValidationException("Cannot extend a removed advertisement.");
+        if (ad.Status == "Removed" || ad.Status == "Rejected")
+            throw new ValidationException($"Cannot extend an advertisement with status '{ad.Status}'.");
 
+        var now = DateTime.UtcNow;
         var addDays = Math.Clamp(dto.AdditionalDays, 1, 180);
-        var baseEnd = ad.EndDate > DateTime.UtcNow ? ad.EndDate : DateTime.UtcNow;
+        var baseEnd = ad.EndDate > now ? ad.EndDate : now;
         ad.EndDate = baseEnd.AddDays(addDays);
         ad.DurationDays += addDays;
-        if (ad.Status == "Expired" && ad.IsApprovedByAdmin)
+        if ((ad.Status == "Expired" || ad.EndDate > now) && ad.IsApprovedByAdmin && ad.Status != "Removed" && ad.Status != "Rejected")
             ad.Status = "Active";
-        ad.UpdatedAt = DateTime.UtcNow;
+        ad.UpdatedAt = now;
 
         _context.AuditLogs.Add(new AuditLog
         {
@@ -415,6 +423,8 @@ public class AdvertisementService : IAdvertisementService
             .FirstOrDefaultAsync(r => r.Id == refundId && !r.IsDeleted, ct);
 
         if (refund == null) return false;
+        if (!string.Equals(refund.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+            throw new ValidationException($"Refund has already been finalized as '{refund.Status}'.");
 
         refund.Status = dto.Status == "Rejected" ? "Rejected" : "Processed";
         refund.ProcessedByAdminId = adminId;
@@ -438,7 +448,13 @@ public class AdvertisementService : IAdvertisementService
 
     private static AdvertisementDto MapToDto(Advertisement a)
     {
-        var remaining = Math.Max(0, (int)Math.Ceiling((a.EndDate - DateTime.UtcNow).TotalDays));
+        var now = DateTime.UtcNow;
+        var remaining = Math.Max(0, (int)Math.Ceiling((a.EndDate - now).TotalDays));
+        var effectiveStatus = string.Equals(a.Status, "Active", StringComparison.OrdinalIgnoreCase) && a.EndDate < now
+            ? "Expired"
+            : a.Status;
+        var isBoostActive = a.IsBoosted && (!a.BoostExpiresAt.HasValue || a.BoostExpiresAt >= now);
+
         return new AdvertisementDto
         {
             Id = a.Id,
@@ -461,11 +477,11 @@ public class AdvertisementService : IAdvertisementService
             StartDate = a.StartDate,
             EndDate = a.EndDate,
             RemainingDays = remaining,
-            Status = a.Status,
+            Status = effectiveStatus,
             IsApprovedByAdmin = a.IsApprovedByAdmin,
-            IsBoosted = a.IsBoosted && (!a.BoostExpiresAt.HasValue || a.BoostExpiresAt >= DateTime.UtcNow),
+            IsBoosted = isBoostActive,
             BoostExpiresAt = a.BoostExpiresAt,
-            BoostPriority = a.BoostPriority,
+            BoostPriority = isBoostActive ? a.BoostPriority : 0,
             CreatedAt = a.CreatedAt
         };
     }

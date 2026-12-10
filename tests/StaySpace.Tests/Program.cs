@@ -357,7 +357,7 @@ var stubHandler = new StubHttpMessageHandler(req =>
     return new HttpResponseMessage(HttpStatusCode.OK)
     {
         Content = new StringContent(
-            $"{{\"status\":\"VALID\",\"tran_id\":\"{capturedOrderId}\",\"currency_type\":\"BDT\",\"currency_amount\":\"299.00\",\"bank_tran_id\":\"BANK-SSL-9988\"}}",
+            $"{{\"status\":\"VALID\",\"tran_id\":\"{capturedOrderId}\",\"currency_type\":\"BDT\",\"currency_amount\":\"299.00\",\"bank_tran_id\":\"BANK-SSL-{capturedOrderId}\"}}",
             Encoding.UTF8,
             "application/json")
     };
@@ -406,7 +406,7 @@ var settledBoost = await db.AdvertisementBoosts.AsNoTracking().FirstAsync(b => b
 Assert(sslSession.IsExternalRedirect &&
        sslSession.GatewayUrl == "https://sandbox.sslcommerz.com/EasyCheckOut/test123" &&
        sslCallback.Verification.Succeeded &&
-       sslCallback.Verification.GatewayTransactionId == "BANK-SSL-9988" &&
+       sslCallback.Verification.GatewayTransactionId == $"BANK-SSL-{sslSession.OrderId}" &&
        sslCallback.RedirectUrl.StartsWith("https://staysafe-bd.vercel.app/payment/result?", StringComparison.Ordinal) &&
        !sslCallback.RedirectUrl.Contains("evil-redirect.example", StringComparison.OrdinalIgnoreCase) &&
        sslIdempotentCallback.Verification.ReceiptNumber == sslCallback.Verification.ReceiptNumber &&
@@ -945,6 +945,200 @@ await AssertThrowsAsync<ValidationException>(() => bookingService.CreateBookingR
     Notes = "Duplicate booking attempt"
 }), "Phase0-04: Duplicate active booking by the same user for the same seat is blocked");
 await bookingService.UpdateBookingStatusAsync(firstBookingId, freshSeeker.User.Id, BookingStatus.Cancelled);
+
+// =========================================================================
+// PHASE 1: PROPERTY & ADVERTISEMENT MANAGEMENT + PAYMENT/REFUND TESTS
+// =========================================================================
+
+// 24. Phase 1A — Property Edit/Update (FlatSize, RoomCount, Gas/Water, Holding, Floors, Coords, Ownership & Validation)
+var p1PropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Phase 1A Initial Residence",
+    Description = "Initial specs",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 7, Sector 4",
+    Area = "Uttara",
+    City = "Dhaka",
+    HouseHoldingNumber = "H-12/A",
+    FlatSizeSqFt = 1150,
+    BaseRent = 18000,
+    GasBill = 1080,
+    WaterBill = 600,
+    TotalFloors = 4,
+    TotalRooms = 3,
+    ImageUrls = new List<string> { "/uploads/properties/test-cover.jpg" }
+});
+
+var nonOwnerEdit = await propertyService.UpdatePropertyAsync(p1PropId, freshOwner.User.Id, new CreatePropertyDto
+{
+    Title = "Unauthorized Hijack",
+    Description = "Should fail",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 7",
+    Area = "Uttara",
+    City = "Dhaka",
+    BaseRent = 18000
+}, isAdmin: false);
+
+var ownerEditOk = await propertyService.UpdatePropertyAsync(p1PropId, owner.Id, new CreatePropertyDto
+{
+    Title = "Phase 1A Updated Residence",
+    Description = "Updated specs with new city",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "GEC Circle Road 2",
+    Area = "GEC",
+    City = "Chattogram",
+    HouseHoldingNumber = "H-99/B",
+    FlatSizeSqFt = 1450,
+    BaseRent = 22000,
+    GasBill = 1200,
+    WaterBill = 750,
+    TotalFloors = 6,
+    TotalRooms = 4,
+    ImageUrls = new List<string> { "/uploads/properties/updated-1.jpg", "/uploads/properties/updated-2.jpg" }
+}, isAdmin: false);
+
+var updatedPropView = await propertyService.GetPropertyByIdAsync(p1PropId, owner.Id, false);
+var updatedBuildingFloors = await db.Buildings.Where(b => b.PropertyId == p1PropId).Select(b => b.TotalFloors).FirstAsync();
+Assert(!nonOwnerEdit &&
+       ownerEditOk &&
+       updatedPropView != null &&
+       updatedPropView.FlatSizeSqFt == 1450 &&
+       updatedPropView.RoomCount == 4 &&
+       updatedPropView.GasBill == 1200m &&
+       updatedPropView.WaterBill == 750m &&
+       updatedPropView.HouseHoldingNumber == "H-99/B" &&
+       updatedBuildingFloors == 6 &&
+       Math.Abs((updatedPropView.Latitude ?? 0) - 22.3569) < 0.01 &&
+       updatedPropView.Images.Count == 2,
+    "Phase1A-01: Property edit persists flat size, rooms, gas/water bills, holding, floors, re-resolved coords, images, and blocks non-owner edits");
+
+await AssertThrowsAsync<ValidationException>(() => propertyService.UpdatePropertyAsync(p1PropId, owner.Id, new CreatePropertyDto
+{
+    Title = "Bad Utility Bills",
+    Description = "Negative bills rejected",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 2",
+    Area = "GEC",
+    City = "Chattogram",
+    BaseRent = 22000,
+    GasBill = -100,
+    WaterBill = 0
+}), "Phase1A-02: Negative utility bills are rejected on property update");
+
+await AssertThrowsAsync<ValidationException>(() => propertyService.UpdatePropertyAsync(p1PropId, owner.Id, new CreatePropertyDto
+{
+    Title = "Private URL Injection",
+    Description = "Must reject private KYC URL in property images",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 2",
+    Area = "GEC",
+    City = "Chattogram",
+    BaseRent = 22000,
+    ImageUrls = new List<string> { "/api/v1/client/tenant-compliance/files/secret.jpg" }
+}), "Phase1A-03: Non-public image URLs are rejected in property gallery");
+
+// 25. Phase 1B — Ad Edit, Extension, Expiry, Active vs Expired Boost Ranking
+var expiredBoostAdId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Expired Boost Ad",
+    Description = "Old boost",
+    MonthlyRent = 7000,
+    GasBill = 500,
+    WaterBill = 300,
+    DurationDays = 30
+});
+await adService.ModerateAdvertisementAsync(expiredBoostAdId, true, admin.Id, admin.Email);
+var expAdEntity = await db.Advertisements.FirstAsync(a => a.Id == expiredBoostAdId);
+expAdEntity.IsBoosted = true;
+expAdEntity.BoostPriority = 30;
+expAdEntity.BoostExpiresAt = DateTime.UtcNow.AddDays(-2);
+await db.SaveChangesAsync();
+
+var liveBoostAdId = await adService.CreateAdvertisementAsync(owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Active Boost Ad",
+    Description = "Live top ranked ad",
+    MonthlyRent = 7200,
+    GasBill = 500,
+    WaterBill = 300,
+    DurationDays = 15
+});
+await adService.ModerateAdvertisementAsync(liveBoostAdId, true, admin.Id, admin.Email);
+var adEdited = await adService.UpdateAdvertisementAsync(liveBoostAdId, owner.Id, new CreateAdvertisementDto
+{
+    PropertyId = activeProp.Id,
+    Title = "Active Boost Ad (Edited)",
+    Description = "Updated copy",
+    MonthlyRent = 7400,
+    GasBill = 550,
+    WaterBill = 350,
+    SecurityDeposit = 7400,
+    DurationDays = 15
+});
+var adExtended = await adService.ExtendAdvertisementAsync(liveBoostAdId, owner.Id, new ExtendAdvertisementDto { AdditionalDays = 10 });
+var liveBoostOrder = await adService.CreatePendingBoostAsync(liveBoostAdId, owner.Id, new CreateBoostDto { BoostPlanName = "Vacancy Boost (7 Days)", BoostDays = 7 });
+
+var rentPaymentCountBefore = await db.Payments.CountAsync();
+var adPaymentCountBefore = await db.AdvertisementPayments.CountAsync();
+
+var sslBoostSession = await sslGatewayService.InitiatePaymentAsync(owner.Id, new InitiatePaymentDto
+{
+    Purpose = "AdBoost",
+    ReferenceId = liveBoostOrder,
+    Method = PaymentMethod.SSLCommerz,
+    FrontendBaseUrl = "https://staysafe-bd.vercel.app",
+    ReturnPath = "/portal/owner/ads"
+}, "http://localhost:5000");
+capturedOrderId = sslBoostSession.OrderId;
+var sslBoostCb = await sslGatewayService.HandleSslCommerzCallbackAsync(new SslCommerzCallbackDto
+{
+    Status = "VALID",
+    TranId = sslBoostSession.OrderId,
+    ValId = "VAL-PHASE1-BOOST",
+    Amount = 299m,
+    Currency = "BDT",
+    ValueA = "https://staysafe-bd.vercel.app",
+    ValueB = "/portal/owner/ads",
+    OutcomeHint = "success"
+});
+
+var publicAdsRanked = await adService.GetPublicAdvertisementsAsync();
+var idxLiveBoost = publicAdsRanked.FindIndex(a => a.Id == liveBoostAdId);
+var idxExpiredBoost = publicAdsRanked.FindIndex(a => a.Id == expiredBoostAdId);
+Assert(adEdited &&
+       adExtended != null && adExtended.DurationDays == 25 &&
+       sslBoostCb.Verification.Succeeded &&
+       idxLiveBoost >= 0 && idxExpiredBoost >= 0 && idxLiveBoost < idxExpiredBoost &&
+       publicAdsRanked[idxLiveBoost].IsBoosted &&
+       !publicAdsRanked[idxExpiredBoost].IsBoosted,
+    "Phase1B-01: Ad edit, extension, active boost badge, and expired-boost ranking work cleanly");
+
+// 26. Phase 1C — Ledger Separation (AdPayments vs Rent Payments) & Refund Double-Process Guard
+var rentPaymentCountAfter = await db.Payments.CountAsync();
+var adPaymentCountAfter = await db.AdvertisementPayments.CountAsync();
+Assert(rentPaymentCountAfter == rentPaymentCountBefore && adPaymentCountAfter == adPaymentCountBefore + 1,
+    "Phase1C-01: SSLCommerz AdBoost payment writes strictly to AdvertisementPayments without touching Rent Payments ledger");
+
+var p1Refund = await adService.RemoveAdvertisementAndCalculateRefundAsync(liveBoostAdId, owner.Id, new RemoveAdvertisementDto { Reason = "Property leased early" });
+var refundProcessed = await adService.ProcessRefundAsync(p1Refund!.Id, new ProcessRefundDto { Status = "Processed", AdminNote = "Disbursed via bKash" }, admin.Id, admin.Email);
+Assert(p1Refund.RefundAmount > 0 && refundProcessed,
+    "Phase1C-02: Early ad removal computes pro-rata refund and Admin processes disbursement cleanly");
+
+await AssertThrowsAsync<ValidationException>(() => adService.ProcessRefundAsync(p1Refund.Id, new ProcessRefundDto { Status = "Processed", AdminNote = "Duplicate attempt" }, admin.Id, admin.Email),
+    "Phase1C-03: Already-processed refund cannot be processed a second time");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 

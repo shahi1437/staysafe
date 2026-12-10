@@ -191,10 +191,16 @@ public class PropertyService : IPropertyService
 
     public async Task<Guid> CreatePropertyAsync(Guid ownerId, CreatePropertyDto dto, CancellationToken ct = default)
     {
+        ValidatePropertyDto(dto);
+
         var totalFloors = Math.Max(1, dto.TotalFloors);
         var totalRooms = Math.Max(1, dto.TotalRooms);
-        var coverUrl = dto.ImageUrls.FirstOrDefault()
-                       ?? dto.CoverImageUrl
+        var sanitizedImageUrls = dto.ImageUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(SanitizePublicImageUrl)
+            .ToList();
+        var coverUrl = sanitizedImageUrls.FirstOrDefault()
+                       ?? (string.IsNullOrWhiteSpace(dto.CoverImageUrl) ? null : SanitizePublicImageUrl(dto.CoverImageUrl))
                        ?? "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&q=70";
 
         var (lat, lng) = ResolveCoordinates(dto.City, dto.Area);
@@ -225,13 +231,12 @@ public class PropertyService : IPropertyService
             IsVerified = false
         };
 
-        for (int i = 0; i < dto.ImageUrls.Count; i++)
+        for (int i = 0; i < sanitizedImageUrls.Count; i++)
         {
-            if (string.IsNullOrWhiteSpace(dto.ImageUrls[i])) continue;
             property.Images.Add(new PropertyImage
             {
                 Property = property,
-                ImageUrl = dto.ImageUrls[i].Trim(),
+                ImageUrl = sanitizedImageUrls[i],
                 IsFeatured = i == 0,
                 DisplayOrder = i
             });
@@ -303,13 +308,21 @@ public class PropertyService : IPropertyService
 
     public async Task<bool> UpdatePropertyAsync(Guid propertyId, Guid actorId, CreatePropertyDto dto, bool isAdmin = false, CancellationToken ct = default)
     {
+        ValidatePropertyDto(dto);
+
         var property = await _context.Properties
             .Include(p => p.PropertyAmenities)
             .Include(p => p.Images)
+            .Include(p => p.Buildings)
             .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted, ct);
 
         if (property == null) return false;
         if (!isAdmin && property.OwnerId != actorId) return false;
+
+        var newCity = dto.City.Trim();
+        var newArea = dto.Area.Trim();
+        var locationChanged = !string.Equals(property.City, newCity, StringComparison.OrdinalIgnoreCase) ||
+                              !string.Equals(property.Area, newArea, StringComparison.OrdinalIgnoreCase);
 
         property.Title = dto.Title.Trim();
         property.Description = dto.Description.Trim();
@@ -317,28 +330,46 @@ public class PropertyService : IPropertyService
         property.GenderTarget = dto.GenderTarget;
         property.RentalTarget = dto.RentalTarget;
         property.Address = dto.Address.Trim();
-        property.Area = dto.Area.Trim();
-        property.City = dto.City.Trim();
+        property.Area = newArea;
+        property.City = newCity;
         property.HouseHoldingNumber = dto.HouseHoldingNumber?.Trim();
+        if (locationChanged || !property.Latitude.HasValue || !property.Longitude.HasValue)
+        {
+            var (lat, lng) = ResolveCoordinates(newCity, newArea);
+            property.Latitude = lat;
+            property.Longitude = lng;
+        }
         property.FlatSizeSqFt = dto.FlatSizeSqFt;
         if (dto.TotalRooms > 0) property.RoomCount = dto.TotalRooms;
+        if (dto.TotalFloors > 0 && property.Buildings.Count > 0)
+        {
+            foreach (var b in property.Buildings)
+            {
+                b.TotalFloors = dto.TotalFloors;
+                b.UpdatedAt = DateTime.UtcNow;
+            }
+        }
         property.BaseRent = dto.BaseRent;
         property.GasBill = dto.GasBill;
         property.WaterBill = dto.WaterBill;
         property.TermsAndConditions = dto.TermsAndConditions?.Trim();
         property.UpdatedAt = DateTime.UtcNow;
 
-        if (dto.ImageUrls.Count > 0)
+        var sanitizedImageUrls = dto.ImageUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(SanitizePublicImageUrl)
+            .ToList();
+
+        if (sanitizedImageUrls.Count > 0)
         {
             _context.PropertyImages.RemoveRange(property.Images);
-            property.CoverImageUrl = dto.ImageUrls[0].Trim();
-            for (int i = 0; i < dto.ImageUrls.Count; i++)
+            property.CoverImageUrl = sanitizedImageUrls[0];
+            for (int i = 0; i < sanitizedImageUrls.Count; i++)
             {
-                if (string.IsNullOrWhiteSpace(dto.ImageUrls[i])) continue;
                 _context.PropertyImages.Add(new PropertyImage
                 {
                     PropertyId = property.Id,
-                    ImageUrl = dto.ImageUrls[i].Trim(),
+                    ImageUrl = sanitizedImageUrls[i],
                     IsFeatured = i == 0,
                     DisplayOrder = i
                 });
@@ -346,7 +377,7 @@ public class PropertyService : IPropertyService
         }
         else if (!string.IsNullOrWhiteSpace(dto.CoverImageUrl))
         {
-            property.CoverImageUrl = dto.CoverImageUrl.Trim();
+            property.CoverImageUrl = SanitizePublicImageUrl(dto.CoverImageUrl);
         }
 
         _context.PropertyAmenities.RemoveRange(property.PropertyAmenities);
@@ -425,6 +456,38 @@ public class PropertyService : IPropertyService
             }
             property.PropertyAmenities.Add(new PropertyAmenity { Property = property, Amenity = match });
         }
+    }
+
+    private static void ValidatePropertyDto(CreatePropertyDto dto)
+    {
+        if (dto == null)
+            throw new ValidationException("Property payload is required.");
+        if (string.IsNullOrWhiteSpace(dto.Title) || dto.Title.Trim().Length < 3)
+            throw new ValidationException("Property title must be at least 3 characters.");
+        if (string.IsNullOrWhiteSpace(dto.Address))
+            throw new ValidationException("Property address is required.");
+        if (string.IsNullOrWhiteSpace(dto.Area))
+            throw new ValidationException("Property area is required.");
+        if (string.IsNullOrWhiteSpace(dto.City))
+            throw new ValidationException("Property city is required.");
+        if (dto.BaseRent <= 0)
+            throw new ValidationException("Base rent must be greater than zero.");
+        if (dto.GasBill < 0 || dto.WaterBill < 0)
+            throw new ValidationException("Gas and water bills cannot be negative.");
+        if (dto.FlatSizeSqFt.HasValue && dto.FlatSizeSqFt.Value <= 0)
+            throw new ValidationException("Flat size (sq ft) must be greater than zero.");
+    }
+
+    private static string SanitizePublicImageUrl(string rawUrl)
+    {
+        var trimmed = rawUrl.Trim();
+        if (trimmed.StartsWith("/uploads/properties/", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+            return trimmed;
+
+        throw new ValidationException("Property image URLs must be uploaded property photos or valid HTTP(S) URLs.");
     }
 
     public static (double Lat, double Lng) ResolveCoordinates(string? city, string? area)
