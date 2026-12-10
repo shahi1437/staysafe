@@ -523,6 +523,36 @@ public class SafetyService : ISafetyService
         return MapCheckInDto(checkIn, includeUserName: false);
     }
 
+    public async Task<SafetyCheckInDto?> CancelCheckInAsync(Guid userId, Guid checkInId, CancellationToken ct = default)
+    {
+        var checkIn = await _context.SafetyCheckIns
+            .Include(c => c.Property)
+            .FirstOrDefaultAsync(c => c.Id == checkInId && c.UserId == userId && !c.IsDeleted, ct);
+
+        if (checkIn == null) return null;
+
+        if (checkIn.Status != "Active")
+            throw new ValidationException("Only an Active safety check-in timer can be cancelled.");
+
+        var now = DateTime.UtcNow;
+        checkIn.Status = "Cancelled";
+        checkIn.IsShareRevoked = true;
+        checkIn.UpdatedAt = now;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = userId,
+            ActorEmail = string.Empty,
+            Action = "SAFETY_CHECKIN_CANCELLED",
+            TargetType = "SafetyCheckIn",
+            TargetId = checkIn.Id.ToString(),
+            Details = $"User cancelled active safety check-in '{checkIn.VisitTitle}'."
+        });
+
+        await _context.SaveChangesAsync(ct);
+        return MapCheckInDto(checkIn, includeUserName: false);
+    }
+
     public async Task<bool> RevokeShareLinkAsync(Guid userId, Guid checkInId, CancellationToken ct = default)
     {
         var checkIn = await _context.SafetyCheckIns
@@ -800,6 +830,47 @@ public class SafetyService : ISafetyService
 
         await _context.SaveChangesAsync(ct);
         return MapCheckInDto(checkIn, includeUserName: true);
+    }
+
+    public async Task<List<SafetyAuditLogDto>> GetSafetyAuditLogsAsync(int limit = 100, CancellationToken ct = default)
+    {
+        var take = Math.Clamp(limit, 1, 200);
+        var rawLogs = await _context.AuditLogs
+            .AsNoTracking()
+            .Where(a => a.TargetType == "PropertySafetyProfile" || a.TargetType == "SafetyCheckIn")
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(take)
+            .ToListAsync(ct);
+
+        var missingEmailActorIds = rawLogs
+            .Where(a => string.IsNullOrWhiteSpace(a.ActorEmail) && a.ActorId.HasValue && a.ActorId.Value != Guid.Empty)
+            .Select(a => a.ActorId!.Value)
+            .Distinct()
+            .ToList();
+
+        var actorEmailMap = missingEmailActorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _context.Users
+                .AsNoTracking()
+                .Where(u => missingEmailActorIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.Email, ct);
+
+        return rawLogs.Select(a => new SafetyAuditLogDto
+        {
+            Id = a.Id,
+            ActorEmail = !string.IsNullOrWhiteSpace(a.ActorEmail)
+                ? a.ActorEmail
+                : a.ActorId.HasValue && actorEmailMap.TryGetValue(a.ActorId.Value, out var resolvedEmail) && !string.IsNullOrWhiteSpace(resolvedEmail)
+                    ? resolvedEmail
+                    : a.ActorId.HasValue && a.ActorId.Value != Guid.Empty
+                        ? $"user:{a.ActorId.Value}"
+                        : "system",
+            Action = a.Action,
+            TargetType = a.TargetType,
+            TargetId = a.TargetId,
+            Details = a.Details,
+            CreatedAt = a.CreatedAt
+        }).ToList();
     }
 
     // =========================================================================

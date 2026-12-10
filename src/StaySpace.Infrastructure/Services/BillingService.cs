@@ -133,10 +133,11 @@ public class BillingService : IBillingService
     {
         var agreement = await _context.RentalAgreements
             .AsNoTracking()
-            .Where(a => a.TenantId == tenantId && !a.IsDeleted)
-            .Include(a => a.Booking).ThenInclude(b => b.Property)
-            .Include(a => a.Booking).ThenInclude(b => b.Room)
-            .Include(a => a.Booking).ThenInclude(b => b.Seat)
+            .Where(a => a.TenantId == tenantId && !a.IsDeleted && a.Status != "Draft" && a.Status != "Cancelled")
+            .Include(a => a.Property)
+            .Include(a => a.Booking!).ThenInclude(b => b.Property)
+            .Include(a => a.Booking!).ThenInclude(b => b.Room)
+            .Include(a => a.Booking!).ThenInclude(b => b.Seat)
             .Include(a => a.Owner)
             .Include(a => a.Tenant)
             .OrderByDescending(a => a.StartDate)
@@ -144,16 +145,18 @@ public class BillingService : IBillingService
 
         if (agreement == null) return null;
 
+        var prop = agreement.Property ?? agreement.Booking?.Property;
+
         return new RentalAgreementDto
         {
             Id = agreement.Id,
             AgreementNumber = agreement.AgreementNumber,
-            PropertyName = agreement.Booking.Property.Title,
-            PropertyAddress = agreement.Booking.Property.Address + ", " + agreement.Booking.Property.Area,
+            PropertyName = prop?.Title ?? "Property",
+            PropertyAddress = prop != null ? $"{prop.Address}, {prop.Area}" : "N/A",
             TenantName = agreement.Tenant.FullName,
             OwnerName = agreement.Owner.FullName,
-            RoomNumber = agreement.Booking.Room != null ? agreement.Booking.Room.RoomNumber : "N/A",
-            SeatLabel = agreement.Booking.Seat != null ? agreement.Booking.Seat.SeatLabel : "Full Unit",
+            RoomNumber = agreement.Booking?.Room != null ? agreement.Booking.Room.RoomNumber : "N/A",
+            SeatLabel = agreement.Booking?.Seat != null ? agreement.Booking.Seat.SeatLabel : "Full Unit",
             MonthlyRent = agreement.MonthlyRent,
             SecurityDeposit = agreement.SecurityDeposit,
             StartDate = agreement.StartDate,

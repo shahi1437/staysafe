@@ -22,22 +22,36 @@ export const PublicSafetySharePage: React.FC = () => {
   const [data, setData] = useState<PublicSafetyShare | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rateLimited, setRateLimited] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     if (!token) {
       setError('Invalid share link.');
+      setRateLimited(false);
       setLoading(false);
       return;
     }
     let active = true;
+    setLoading(true);
+    setError(null);
+    setRateLimited(false);
     apiClient
       .get(`/client/safety/share/${encodeURIComponent(token)}`)
       .then((res) => {
         if (!active) return;
         setData(res.data?.data ?? res.data);
       })
-      .catch(() => {
-        if (active) setError('This safety share link is invalid, expired, or has been revoked.');
+      .catch((err: unknown) => {
+        if (!active) return;
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 429) {
+          setRateLimited(true);
+          setError('Too many requests in a short time. Please wait a moment and try again.');
+        } else {
+          setRateLimited(false);
+          setError('This safety share link is invalid, expired, or has been revoked.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -45,7 +59,7 @@ export const PublicSafetySharePage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, retryTick]);
 
   if (loading) {
     return (
@@ -60,8 +74,21 @@ export const PublicSafetySharePage: React.FC = () => {
       <div className="min-h-[70vh] flex items-center justify-center px-4">
         <div className="max-w-md w-full rounded-2xl bg-white border border-slate-200 p-8 text-center shadow-sm space-y-4">
           <AlertTriangle className="h-10 w-10 text-amber-500 mx-auto" />
-          <h1 className="text-lg font-bold text-slate-800">Safety Link Unavailable</h1>
+          <h1 className="text-lg font-bold text-slate-800">
+            {rateLimited ? 'Temporarily Rate Limited' : 'Safety Link Unavailable'}
+          </h1>
           <p className="text-sm text-slate-500">{error}</p>
+          {rateLimited && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setRetryTick((t) => t + 1)}
+                className="inline-flex items-center justify-center rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 cursor-pointer"
+              >
+                Retry Now
+              </button>
+            </div>
+          )}
           <Link to="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline">
             <ArrowLeft className="h-3.5 w-3.5" /> Return to StaySpace
           </Link>

@@ -72,6 +72,16 @@ interface SafetyCheckInIncident {
   notificationDeliveries: NotificationChannelStatus[]
 }
 
+interface SafetyAuditLogItem {
+  id: string
+  actorEmail: string
+  action: string
+  targetType: string
+  targetId: string
+  details: string
+  createdAt: string
+}
+
 function verificationBadge(status: string) {
   if (status === 'Verified') return <Badge variant="success">Verified</Badge>
   if (status === 'PendingReview') return <Badge variant="warning">Pending Review</Badge>
@@ -88,7 +98,7 @@ function incidentBadge(status: string) {
 }
 
 export default function AdminSafetyPage() {
-  const [tab, setTab] = useState<'profiles' | 'incidents'>('profiles')
+  const [tab, setTab] = useState<'profiles' | 'incidents' | 'audit'>('profiles')
   const [profileStatusFilter, setProfileStatusFilter] = useState<string>('')
   const [incidentStatusFilter, setIncidentStatusFilter] = useState<string>('')
   const [noteModal, setNoteModal] = useState<{
@@ -118,6 +128,14 @@ export default function AdminSafetyPage() {
     },
   })
 
+  const { data: auditLogs = [], isLoading: auditLoading, isError: auditError, refetch: refetchAudit } = useQuery<SafetyAuditLogItem[]>({
+    queryKey: ['admin-safety-audit-logs'],
+    queryFn: async () => {
+      const res = await apiClient.get('/admin/safety/audit-logs?limit=100')
+      return res.data?.data ?? res.data ?? []
+    },
+  })
+
   const moderateMutation = useMutation({
     mutationFn: async ({ propertyId, action, adminNote }: { propertyId: string; action: 'Verify' | 'Reject' | 'Revoke'; adminNote?: string }) => {
       const res = await apiClient.post(`/admin/safety/profiles/${propertyId}/moderate`, {
@@ -129,6 +147,7 @@ export default function AdminSafetyPage() {
     onSuccess: (res) => {
       toast.success(res?.message || 'Safety profile updated')
       qc.invalidateQueries({ queryKey: ['admin-safety-profiles'] })
+      qc.invalidateQueries({ queryKey: ['admin-safety-audit-logs'] })
       setNoteModal(null)
       setNoteText('')
     },
@@ -148,6 +167,7 @@ export default function AdminSafetyPage() {
     onSuccess: (res) => {
       toast.success(res?.message || 'Incident resolved')
       qc.invalidateQueries({ queryKey: ['admin-safety-incidents'] })
+      qc.invalidateQueries({ queryKey: ['admin-safety-audit-logs'] })
       setNoteModal(null)
       setNoteText('')
     },
@@ -201,6 +221,7 @@ export default function AdminSafetyPage() {
           onClick={() => {
             refetchProfiles()
             refetchIncidents()
+            refetchAudit()
           }}
         >
           <RefreshCw className="h-4 w-4 mr-1.5" />
@@ -260,6 +281,15 @@ export default function AdminSafetyPage() {
           }`}
         >
           SOS &amp; Overdue Incidents ({incidents.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('audit')}
+          className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+            tab === 'audit' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Audit History ({auditLogs.length})
         </button>
       </div>
 
@@ -372,7 +402,7 @@ export default function AdminSafetyPage() {
             )}
           </CardBody>
         </Card>
-      ) : (
+      ) : tab === 'incidents' ? (
         <Card>
           <CardHeader className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-slate-900">SOS &amp; Overdue Check-In Incidents</h2>
@@ -477,6 +507,48 @@ export default function AdminSafetyPage() {
                         </Button>
                       )}
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      ) : (
+        <Card>
+          <CardHeader>
+            <h2 className="text-base font-semibold text-slate-900">Immutable Safety Audit History</h2>
+          </CardHeader>
+          <CardBody>
+            {auditLoading ? (
+              <div className="flex items-center justify-center py-12 text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin mr-2" /> Loading audit logs...
+              </div>
+            ) : auditError ? (
+              <div className="py-10 text-center space-y-3">
+                <p className="text-sm text-rose-600 font-medium">
+                  Failed to load safety audit history. Please try again.
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => refetchAudit()}>
+                  Retry
+                </Button>
+              </div>
+            ) : auditLogs.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">No safety audit events recorded yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {auditLogs.map((log) => (
+                  <div key={log.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="neutral">{log.action}</Badge>
+                        <span className="font-semibold text-slate-800">{log.actorEmail}</span>
+                        <span className="text-slate-400">({log.targetType})</span>
+                      </div>
+                      <p className="text-slate-600">{log.details}</p>
+                    </div>
+                    <span className="text-slate-400 shrink-0">
+                      {format(new Date(log.createdAt), 'dd MMM yyyy, HH:mm')}
+                    </span>
                   </div>
                 ))}
               </div>

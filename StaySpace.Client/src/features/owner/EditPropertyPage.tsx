@@ -9,6 +9,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
 import { PropertySafetyFormCard } from '../../components/properties/PropertySafetyFormCard';
+import { PropertyPoliceVerificationCard } from '../../components/properties/PropertyPoliceVerificationCard';
 import apiClient from '../../lib/apiClient';
 import { ALL_DIVISIONS, BANGLADESH_DIVISIONS } from '../../data/bangladeshLocations';
 import type { Property } from '../../types/property.types';
@@ -404,6 +405,7 @@ export const EditPropertyPage: React.FC = () => {
       </form>
 
       {id && <PropertySafetyFormCard propertyId={id} />}
+      {id && <PropertyPoliceVerificationCard propertyId={id} />}
     </div>
   );
 };

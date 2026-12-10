@@ -22,6 +22,21 @@ const SafetyHubPage = lazy(() =>
 const PublicSafetySharePage = lazy(() =>
   import('../features/safety/PublicSafetySharePage').then((m) => ({ default: m.PublicSafetySharePage })),
 );
+const AgreementsPage = lazy(() =>
+  import('../features/agreements/AgreementsPage').then((m) => ({ default: m.AgreementsPage })),
+);
+const PublicAgreementVerifyPage = lazy(() =>
+  import('../features/agreements/PublicAgreementVerifyPage').then((m) => ({ default: m.PublicAgreementVerifyPage })),
+);
+const ChatAndDepositsPage = lazy(() =>
+  import('../features/roadmap/ChatAndDepositsPage').then((m) => ({ default: m.ChatAndDepositsPage })),
+);
+const InsightsAndToolsPage = lazy(() =>
+  import('../features/roadmap/InsightsAndToolsPage').then((m) => ({ default: m.InsightsAndToolsPage })),
+);
+const TenantRightsAndPrivacyPage = lazy(() =>
+  import('../features/roadmap/TenantRightsAndPrivacyPage').then((m) => ({ default: m.TenantRightsAndPrivacyPage })),
+);
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -66,6 +81,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/business-model" element={<PricingPage />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
         <Route path="/safety/share/:token" element={<PublicSafetySharePage />} />
+        <Route path="/agreements/verify/:code" element={<PublicAgreementVerifyPage />} />
+        <Route path="/insights" element={<InsightsAndToolsPage />} />
+        <Route path="/tenant-rights" element={<TenantRightsAndPrivacyPage />} />
       </Route>
 
       {/* Auth */}
@@ -80,6 +98,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="invoices" element={<TenantInvoicesPage />} />
         <Route path="leave-notice" element={<TenantLeaveNoticePage />} />
         <Route path="agreement" element={<TenantAgreementPage />} />
+        <Route path="agreements" element={<AgreementsPage />} />
+        <Route path="chat" element={<ChatAndDepositsPage />} />
+        <Route path="deposits" element={<ChatAndDepositsPage />} />
         <Route path="complaints" element={<TenantComplaintsPage />} />
         <Route path="safety" element={<SafetyHubPage />} />
       </Route>
@@ -96,6 +117,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="tenants" element={<OwnerTenantsPage />} />
         <Route path="allocations" element={<OwnerAllocationsPage />} />
         <Route path="invoices" element={<OwnerInvoicesPage />} />
+        <Route path="agreements" element={<AgreementsPage />} />
+        <Route path="chat" element={<ChatAndDepositsPage />} />
+        <Route path="deposits" element={<ChatAndDepositsPage />} />
         <Route path="complaints" element={<OwnerComplaintsPage />} />
       </Route>
 

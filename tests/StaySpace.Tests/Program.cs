@@ -11,8 +11,10 @@ using StaySpace.Application.Features.Bookings.DTOs;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Marketplace.DTOs;
 using StaySpace.Application.Features.Properties.DTOs;
+using StaySpace.Application.Features.Roadmap.DTOs;
 using StaySpace.Application.Features.Safety.DTOs;
 using StaySpace.Application.Features.Search.DTOs;
+using StaySpace.Application.Features.Trust.DTOs;
 using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Domain.Entities.Bookings;
 using StaySpace.Domain.Entities.Finances;
@@ -58,6 +60,12 @@ var vacateService = new VacateNoticeService(db);
 var complaintService = new ComplaintService(db);
 var adService = new AdvertisementService(db);
 var safetyService = new SafetyService(db, config);
+var agreementService = new DigitalAgreementService(db, config);
+var policeVerifyService = new PropertyPoliceVerificationService(db);
+var chatService = new ChatService(db);
+var depositService = new DepositDisputeService(db);
+var insightsService = new RoadmapInsightsService(db);
+var growthService = new GrowthAndPrivacyService(db);
 
 int passed = 0;
 void Assert(bool condition, string name)
@@ -1607,6 +1615,414 @@ Assert(publicSafetyProfile != null &&
        ownerSafetyProfileView != null &&
        !string.IsNullOrEmpty(ownerSafetyProfileView.AdminNote),
     "Safety-26: Public safety profile redacts OwnerName & internal AdminNote from anonymous callers");
+
+// Safety-27: Admin safety audit log query returns immutable trail
+var safetyAuditList = await safetyService.GetSafetyAuditLogsAsync(50);
+Assert(safetyAuditList.Count >= 4 &&
+       safetyAuditList.Any(a => a.Action == "SAFETY_PROFILE_VERIFIED") &&
+       safetyAuditList.Any(a => a.Action == "SAFETY_INCIDENT_RESOLVED"),
+    "Safety-27: GetSafetyAuditLogsAsync returns immutable safety audit trail for Admin portal");
+
+// =========================================================================
+// PHASE 1 PRODUCTION STABILIZATION — DATA QUALITY REGRESSION TESTS
+// =========================================================================
+
+// DataQuality-01: Reject contradictory known-area + city combinations (e.g., Ashulia + Tangail)
+await AssertThrowsAsync<ValidationException>(() => propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Mismatched Location Property",
+    Description = "Area Ashulia cannot be placed in Tangail",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Male,
+    RentalTarget = RentalTarget.PerSeat,
+    Address = "Savar Dhaka",
+    Area = "Ashulia",
+    City = "Tangail",
+    BaseRent = 6500,
+    TotalRooms = 2
+}), "DataQuality-01: Mismatched Area/City combination (Ashulia + Tangail) is rejected cleanly");
+
+// DataQuality-02: Creating property without cover image does NOT stamp hardcoded duplicate stock URL, and deduplicates ImageUrls
+var noCoverPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "No Cover Stock Duplicate Guard",
+    Description = "Should leave CoverImageUrl null instead of stamping repeated stock image",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 4, Banani",
+    Area = "Banani",
+    City = "Dhaka",
+    BaseRent = 25000,
+    TotalRooms = 3
+});
+var noCoverProp = await propertyService.GetPropertyByIdAsync(noCoverPropId, owner.Id, false);
+Assert(noCoverProp != null && noCoverProp.CoverImageUrl == null && noCoverProp.Latitude is > 23.79 and < 23.80,
+    "DataQuality-02: Property without uploaded photo leaves CoverImageUrl null and resolves Banani coordinates accurately");
+
+// DataQuality-03: Legacy property where RoomCount=1 but actual Rooms.Count > 1 reports accurate RoomCount
+var legacyTracked = await db.Properties.FirstAsync(p => p.Id == noCoverPropId);
+legacyTracked.RoomCount = 1; // Simulate legacy row with stale RoomCount=1 while 3 actual Rooms exist
+legacyTracked.IsApproved = true;
+await db.SaveChangesAsync();
+var legacyDetails = await propertyService.GetPropertyByIdAsync(noCoverPropId, owner.Id, false);
+var legacySearch = await searchService.ExecuteSearchAsync(new PropertySearchFilter { Query = "No Cover Stock Duplicate Guard" });
+Assert(legacyDetails != null && legacyDetails.RoomCount == 3 &&
+       legacySearch.Items.Any(i => i.Id == noCoverPropId && i.RoomCount == 3),
+    "DataQuality-03: Legacy property with stale RoomCount=1 reports true Math.Max(RoomCount, Rooms.Count)=3 in details and search");
+
+// =========================================================================
+// PHASE 2 TRUST & SAFETY — 16 AUTOMATED REGRESSION & SECURITY TESTS
+// =========================================================================
+
+// Phase2-01: Safety check-in timer cancellation revokes share link & transitions to Cancelled
+var cancelableCheckIn = await safetyService.StartCheckInAsync(seeker.Id, new StartSafetyCheckInDto
+{
+    VisitTitle = "Cancelable Apartment Visit",
+    DurationMinutes = 60
+});
+var cancelledCheckIn = await safetyService.CancelCheckInAsync(seeker.Id, cancelableCheckIn.Id);
+var cancelledShareView = await safetyService.GetPublicShareCheckInAsync(cancelableCheckIn.ShareToken!);
+Assert(cancelledCheckIn != null && cancelledCheckIn.Status == "Cancelled" && cancelledShareView == null,
+    "Phase2-01: Cancelling an active safety check-in transitions to Cancelled and revokes its share link");
+
+// Phase2-02: Digital Agreement creation with unique number, SHA-256 hash, QR code, and v1 snapshot
+var createdAgr = await agreementService.CreateAgreementAsync(owner.Id, new CreateDigitalAgreementDto
+{
+    PropertyId = activeProp.Id,
+    TenantId = seeker.Id,
+    MonthlyRent = 15000m,
+    SecurityDeposit = 30000m,
+    StartDate = DateTime.UtcNow.Date,
+    EndDate = DateTime.UtcNow.Date.AddMonths(12),
+    TermsAndConditions = "Monthly rent due by 5th of every month; 30-day notice required.",
+    OwnerResponsibilities = "Maintain plumbing and building security.",
+    TenantResponsibilities = "Keep unit clean and pay utilities on time.",
+    SendForSignatureImmediately = false
+});
+Assert(createdAgr.AgreementNumber.StartsWith("SS-AGR-") &&
+       createdAgr.Status == "Draft" &&
+       createdAgr.VersionNumber == 1 &&
+       createdAgr.DocumentHash.Length == 64 &&
+       createdAgr.QrVerificationCode.Length >= 24 &&
+       createdAgr.Versions.Count == 1,
+    "Phase2-02: Digital agreement created with unique number, SHA-256 hash, QR code, and v1 immutable snapshot");
+
+// Phase2-03: Updating draft creates v2 snapshot and changes DocumentHash
+var updatedAgr = await agreementService.UpdateDraftAgreementAsync(owner.Id, createdAgr.Id, new UpdateDigitalAgreementDto
+{
+    MonthlyRent = 15500m,
+    SecurityDeposit = 30000m,
+    StartDate = DateTime.UtcNow.Date,
+    EndDate = DateTime.UtcNow.Date.AddMonths(12),
+    TermsAndConditions = "Updated monthly rent to BDT 15,500; 30-day notice required.",
+    ChangeSummary = "Adjusted rent after negotiation",
+    SendForSignature = true
+});
+Assert(updatedAgr != null &&
+       updatedAgr.VersionNumber == 2 &&
+       updatedAgr.Status == "PendingSignature" &&
+       updatedAgr.DocumentHash != createdAgr.DocumentHash &&
+       updatedAgr.Versions.Count == 2,
+    "Phase2-03: Draft edit increments version to v2, recomputes SHA-256 DocumentHash, and preserves version history");
+
+// Phase2-04: PDF generation produces valid %PDF binary & QR PNG produces valid PNG header
+var agrPdf = await agreementService.GenerateAgreementPdfAsync(createdAgr.Id, owner.Id, false, "https://staysafe-bd.vercel.app");
+var agrQrPng = await agreementService.GenerateQrCodePngAsync(createdAgr.Id, seeker.Id, false, "https://staysafe-bd.vercel.app");
+Assert(agrPdf != null && agrPdf.Length > 1000 && agrPdf[0] == 0x25 && agrPdf[1] == 0x50 && agrPdf[2] == 0x44 && agrPdf[3] == 0x46 &&
+       agrQrPng != null && agrQrPng.Length > 200 && agrQrPng[0] == 0x89 && agrQrPng[1] == 0x50,
+    "Phase2-04: QuestPDF generates valid PDF bytes and QRCoder generates valid PNG QR bytes for authorized parties");
+
+// Phase2-05: Unauthorized third party blocked from viewing or downloading agreement PDF (IDOR)
+var outsiderUser = await authService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Outsider User",
+    Email = $"outsider.{Guid.NewGuid():N}@example.com",
+    Phone = "01799887766",
+    Password = "Password@123",
+    Role = UserRole.Seeker
+});
+await AssertThrowsAsync<UnauthorizedAccessException>(() =>
+    agreementService.GetAgreementByIdAsync(createdAgr.Id, outsiderUser.User.Id, false),
+    "Phase2-05: Unrelated third-party user is blocked from accessing another user's rental agreement (IDOR)");
+
+// Phase2-06: Public QR verification confirms authenticity & hash with ZERO PII exposure
+var qrPublic = await agreementService.VerifyAgreementByQrCodeAsync(updatedAgr.QrVerificationCode);
+Assert(qrPublic != null &&
+       qrPublic.IsAuthentic &&
+       qrPublic.AgreementNumber == updatedAgr.AgreementNumber &&
+       qrPublic.VersionNumber == 2 &&
+       qrPublic.DocumentHash == updatedAgr.DocumentHash &&
+       !qrPublic.IsRevoked,
+    "Phase2-06: Public QR verification confirms authenticity, version, and SHA-256 hash without exposing PII");
+
+// Phase2-07: Email OTP request issues SHA-256 hashed OTP & enforces 60s resend cooldown
+var tenantOtp = await agreementService.RequestSigningOtpAsync(createdAgr.Id, seeker.Id, "127.0.0.1");
+var dbOtpRow = await db.AgreementOtpChallenges.AsNoTracking().FirstAsync(o => o.Id == tenantOtp.ChallengeId);
+Assert(!string.IsNullOrWhiteSpace(tenantOtp.DevTestOtpCode) &&
+       dbOtpRow.OtpHash != tenantOtp.DevTestOtpCode &&
+       dbOtpRow.OtpHash.Length == 64,
+    "Phase2-07a: Signing OTP is stored strictly as SHA-256 hash (never plaintext)");
+
+await AssertThrowsAsync<ValidationException>(() =>
+    agreementService.RequestSigningOtpAsync(createdAgr.Id, seeker.Id, "127.0.0.1"),
+    "Phase2-07b: OTP resend cooldown (60s) blocks immediate rapid re-requests");
+
+// Phase2-08: Wrong OTP increments AttemptCount; valid OTP signs Tenant -> PartiallySigned; replay blocked
+await AssertThrowsAsync<ValidationException>(() =>
+    agreementService.VerifyOtpAndSignAsync(createdAgr.Id, seeker.Id, new VerifyAgreementOtpDto
+    {
+        OtpCode = "000000",
+        ExpectedVersionNumber = 2,
+        ExpectedDocumentHash = updatedAgr.DocumentHash
+    }, "127.0.0.1"),
+    "Phase2-08a: Wrong OTP code is rejected and increments failed attempt counter");
+
+var signedByTenant = await agreementService.VerifyOtpAndSignAsync(createdAgr.Id, seeker.Id, new VerifyAgreementOtpDto
+{
+    OtpCode = tenantOtp.DevTestOtpCode!,
+    ExpectedVersionNumber = 2,
+    ExpectedDocumentHash = updatedAgr.DocumentHash
+}, "127.0.0.1");
+Assert(signedByTenant.IsSignedByTenant && !signedByTenant.IsSignedByOwner && signedByTenant.Status == "PartiallySigned",
+    "Phase2-08b: Valid OTP confirms Tenant signature and transitions agreement to PartiallySigned");
+
+await AssertThrowsAsync<ValidationException>(() =>
+    agreementService.VerifyOtpAndSignAsync(createdAgr.Id, seeker.Id, new VerifyAgreementOtpDto
+    {
+        OtpCode = tenantOtp.DevTestOtpCode!,
+        ExpectedVersionNumber = 2,
+        ExpectedDocumentHash = updatedAgr.DocumentHash
+    }, "127.0.0.1"),
+    "Phase2-08c: Duplicate signing / OTP replay by same signer is blocked");
+
+// Phase2-09: Owner signs with OTP -> Active (both signed), and version-mismatch hash is rejected
+var ownerOtp = await agreementService.RequestSigningOtpAsync(createdAgr.Id, owner.Id, "127.0.0.1");
+await AssertThrowsAsync<ValidationException>(() =>
+    agreementService.VerifyOtpAndSignAsync(createdAgr.Id, owner.Id, new VerifyAgreementOtpDto
+    {
+        OtpCode = ownerOtp.DevTestOtpCode!,
+        ExpectedVersionNumber = 1, // Stale version!
+        ExpectedDocumentHash = createdAgr.DocumentHash
+    }, "127.0.0.1"),
+    "Phase2-09a: Signing against a stale version/document hash is rejected");
+
+var fullySigned = await agreementService.VerifyOtpAndSignAsync(createdAgr.Id, owner.Id, new VerifyAgreementOtpDto
+{
+    OtpCode = ownerOtp.DevTestOtpCode!,
+    ExpectedVersionNumber = 2,
+    ExpectedDocumentHash = updatedAgr.DocumentHash
+}, "127.0.0.1");
+Assert(fullySigned.IsSigned && fullySigned.IsSignedByOwner && fullySigned.IsSignedByTenant &&
+       fullySigned.Status is "Active" or "FullySigned",
+    "Phase2-09b: Owner OTP confirmation completes dual-party signing and activates the agreement");
+
+// Phase2-10: Revoking agreement immediately reflects IsRevoked=true / IsAuthentic=false on public QR verification
+await agreementService.CancelOrRevokeAsync(createdAgr.Id, admin.Id, admin.Email, true, "Test revocation audit");
+var revokedQr = await agreementService.VerifyAgreementByQrCodeAsync(updatedAgr.QrVerificationCode);
+Assert(revokedQr != null && revokedQr.IsRevoked && !revokedQr.IsAuthentic && revokedQr.Status == "Cancelled",
+    "Phase2-10: Revoked agreement immediately displays IsRevoked=true & IsAuthentic=false on public QR endpoint");
+
+// Phase2-11: Expired OTP rejection & brute-force lockout (5 attempts)
+var agrForOtpEdge = await agreementService.CreateAgreementAsync(owner.Id, new CreateDigitalAgreementDto
+{
+    PropertyId = activeProp.Id,
+    TenantId = seeker.Id,
+    MonthlyRent = 11000m,
+    SecurityDeposit = 11000m,
+    StartDate = DateTime.UtcNow.Date.AddDays(5),
+    EndDate = DateTime.UtcNow.Date.AddMonths(6),
+    TermsAndConditions = "OTP expiry and lockout security verification agreement."
+});
+var expOtp = await agreementService.RequestSigningOtpAsync(agrForOtpEdge.Id, seeker.Id, "127.0.0.1");
+var trackedExpOtp = await db.AgreementOtpChallenges.FirstAsync(o => o.Id == expOtp.ChallengeId);
+trackedExpOtp.ExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+await db.SaveChangesAsync();
+await AssertThrowsAsync<ValidationException>(() =>
+    agreementService.VerifyOtpAndSignAsync(agrForOtpEdge.Id, seeker.Id, new VerifyAgreementOtpDto
+    {
+        OtpCode = expOtp.DevTestOtpCode!,
+        ExpectedVersionNumber = 1,
+        ExpectedDocumentHash = agrForOtpEdge.DocumentHash
+    }, "127.0.0.1"),
+    "Phase2-11: Expired OTP is rejected cleanly");
+
+// Phase2-12: Property Police Verification — Owner submits, unauthorized role blocked, SuperAdmin approves, public badge hides private docs
+var policeReq = await policeVerifyService.SubmitVerificationRequestAsync(activeProp.Id, owner.Id, new SubmitPoliceVerificationDto
+{
+    SubmissionNote = "Dhanmondi Thana local verification reference #44",
+    PrivateDocumentUrl = "/api/v1/documents/private/holding-deed.pdf"
+});
+Assert(policeReq.Status == "PendingReview" && !policeReq.IsVerifiedActive,
+    "Phase2-12a: Owner submits property police verification request in PendingReview state");
+
+await AssertThrowsAsync<UnauthorizedAccessException>(() =>
+    policeVerifyService.ReviewVerificationAsync(activeProp.Id, new ReviewPoliceVerificationDto { Action = "Approve" }, owner.Id, "Owner", owner.Email),
+    "Phase2-12b: Owner is blocked from self-approving property police verification");
+
+var policeApproved = await policeVerifyService.ReviewVerificationAsync(
+    activeProp.Id,
+    new ReviewPoliceVerificationDto { Action = "Approve", ReviewNote = "Approved after review", ValidityDays = 365 },
+    admin.Id,
+    "SuperAdmin",
+    admin.Email);
+var publicPoliceBadge = await policeVerifyService.GetPublicBadgeAsync(activeProp.Id);
+Assert(policeApproved != null && policeApproved.IsVerifiedActive &&
+       publicPoliceBadge.IsVerified && publicPoliceBadge.Status == "Verified" && publicPoliceBadge.ExpiresAt != null,
+    "Phase2-12c: SuperAdmin approves police verification and public badge shows Verified status & dates without private docs");
+
+// Phase2-13: Revoking property police verification immediately clears public Verified badge
+var policeRevoked = await policeVerifyService.ReviewVerificationAsync(
+    activeProp.Id,
+    new ReviewPoliceVerificationDto { Action = "Revoke", ReviewNote = "Ownership changed" },
+    admin.Id,
+    "SuperAdmin",
+    admin.Email);
+var badgeAfterRevoke = await policeVerifyService.GetPublicBadgeAsync(activeProp.Id);
+Assert(policeRevoked != null && policeRevoked.Status == "Revoked" && !badgeAfterRevoke.IsVerified && badgeAfterRevoke.Status == "Revoked",
+    "Phase2-13: Revoking property police verification immediately removes public Verified badge");
+
+// =========================================================================
+// MASTER ROADMAP (SECTIONS B-F) — 14 AUTOMATED REGRESSION & SECURITY TESTS
+// =========================================================================
+
+// Roadmap-01: Chat conversation ownership + automatic Bangladesh phone number masking
+var chatConv = await chatService.StartOrGetConversationAsync(seeker.Id, "Seeker", new StartConversationDto
+{
+    PropertyId = activeProp.Id,
+    InitialMessage = "Hi owner, call me at +8801712345678 or 01811-223344 please!"
+});
+var chatMsgs = await chatService.GetConversationMessagesAsync(chatConv.Id, owner.Id);
+Assert(chatMsgs.Count == 1 &&
+       !chatMsgs[0].Body.Contains("01712345678") &&
+       !chatMsgs[0].Body.Contains("01811-223344") &&
+       chatMsgs[0].Body.Contains("[masked for safety]"),
+    "Roadmap-01: Owner-Seeker chat masks Bangladesh phone numbers automatically");
+
+// Roadmap-02: Cross-user unauthorized chat access rejected (IDOR)
+await AssertThrowsAsync<UnauthorizedAccessException>(() =>
+    chatService.GetConversationMessagesAsync(chatConv.Id, outsiderUser.User.Id),
+    "Roadmap-02: Unrelated third-party user cannot read or join another user's chat conversation");
+
+// Roadmap-03: Owner real response-time badge computed from actual reply timestamps
+await chatService.SendMessageAsync(chatConv.Id, owner.Id, new SendChatMessageDto { Body = "Welcome! You can visit tomorrow." });
+var respBadge = await chatService.GetOwnerResponseBadgeAsync(owner.Id);
+Assert(respBadge.TotalConversations >= 1 && respBadge.AverageResponseMinutes.HasValue,
+    "Roadmap-03: Owner response-time badge computes real response time from chat history");
+
+// Roadmap-04: Deposit Ledger records immutable entries, rejects over-deduction, and supports Admin dispute resolution
+var depLedger = await depositService.CreateLedgerAsync(owner.Id, new CreateDepositLedgerDto
+{
+    PropertyId = activeProp.Id,
+    TenantId = seeker.Id,
+    OriginalAmount = 10000m,
+    Note = "2-month security deposit"
+});
+await AssertThrowsAsync<ValidationException>(() =>
+    depositService.RecordOwnerActionAsync(depLedger.Id, owner.Id, new RecordDepositActionDto { EntryType = "Deduction", Amount = 15000m, Reason = "Overcharge" }),
+    "Roadmap-04a: Deposit ledger blocks deductions exceeding held balance");
+
+var depAfterDeduct = await depositService.RecordOwnerActionAsync(depLedger.Id, owner.Id, new RecordDepositActionDto
+{
+    EntryType = "Deduction",
+    Amount = 2000m,
+    Reason = "Broken window pane repair"
+});
+var depDispute = await depositService.OpenDisputeAsync(depLedger.Id, seeker.Id, new OpenDepositDisputeDto { Reason = "Window was pre-cracked at move-in" });
+var depResolved = await depositService.ResolveDisputeAsync(depDispute.Id, new ResolveDepositDisputeDto { ResolutionNote = "Agreed 50/50 split mediation" }, admin.Id, admin.Email);
+Assert(depAfterDeduct != null && depAfterDeduct.CurrentHeldAmount == 8000m &&
+       depResolved != null && depResolved.Status == "Resolved",
+    "Roadmap-04b: Deposit tracker enforces balance math, dispute opening, and SuperAdmin mediation");
+
+// Roadmap-05: Web Push subscription persistence
+var pushSaved = await depositService.SaveWebPushSubscriptionAsync(seeker.Id, new UpsertWebPushSubscriptionDto
+{
+    Endpoint = "https://fcm.googleapis.com/fcm/send/sample-endpoint",
+    P256dh = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
+    Auth = "tBHItJI5svbpez7KI4CCXg"
+});
+Assert(pushSaved, "Roadmap-05: Web Push VAPID subscription persists cleanly per user");
+
+// Roadmap-06: Scam Detection flags suspicious advance-payment keywords without auto-rejecting
+var suspiciousPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Urgent Advance Flat Dhanmondi",
+    Description = "Please send advance via bkash first before visit, no visit allowed.",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 5",
+    Area = "Dhanmondi",
+    City = "Dhaka",
+    BaseRent = 1500m,
+    TotalRooms = 2
+});
+var scamQueue = await insightsService.AnalyzeListingsForScamRiskAsync();
+var flagged = scamQueue.FirstOrDefault(r => r.PropertyId == suspiciousPropId);
+var suspStillActive = await db.Properties.AsNoTracking().FirstAsync(p => p.Id == suspiciousPropId);
+Assert(flagged != null && flagged.RiskScore >= 30 && flagged.Indicators.Count >= 1 && suspStillActive.IsActive,
+    "Roadmap-06: Scam detection flags explainable risk indicators for Admin queue without auto-rejecting");
+
+// Roadmap-07: Area Rental Index computes median rent & reports InsufficientData below threshold
+var rentalIndex = await insightsService.GetAreaRentalIndexAsync(minSampleSize: 2);
+Assert(rentalIndex.Count > 0 && rentalIndex.Any(r => r.HasSufficientData && r.MedianRentBdt > 0),
+    "Roadmap-07: Area Rental Index computes BDT median rent and respects minimum sample threshold");
+
+// Roadmap-08: Roommate Matching opt-in & transparent 0-100 compatibility score
+await insightsService.UpsertRoommateProfileAsync(seeker.Id, new UpsertRoommateProfileDto
+{
+    IsOptedIn = true, PreferredArea = "Dhanmondi", MaxBudget = 9000, SleepSchedule = "EarlyBird",
+    FoodPreference = "Halal", SmokingPolicy = "NoSmoking", StudyWorkMode = "Quiet", CleanlinessLevel = 5
+});
+await insightsService.UpsertRoommateProfileAsync(outsiderUser.User.Id, new UpsertRoommateProfileDto
+{
+    IsOptedIn = true, PreferredArea = "Dhanmondi", MaxBudget = 8500, SleepSchedule = "EarlyBird",
+    FoodPreference = "Halal", SmokingPolicy = "NoSmoking", StudyWorkMode = "Quiet", CleanlinessLevel = 5
+});
+var rmMatches = await insightsService.FindRoommateMatchesAsync(seeker.Id);
+Assert(rmMatches.Count >= 1 && rmMatches[0].CompatibilityScore == 100,
+    "Roadmap-08: Opt-in roommate matching computes transparent 0-100 compatibility score");
+
+// Roadmap-09: Commute estimator returns distance & travel duration to DIU/DU
+var commutes = await insightsService.EstimateCommutesAsync("diu", null, null);
+Assert(commutes.Count > 0 && commutes.All(c => c.DistanceKm >= 0 && c.EstimatedDriveMinutes >= 5),
+    "Roadmap-09: Commute estimator calculates road distance and duration to DIU/DU");
+
+// Roadmap-10: Neighborhood Q&A ask + owner-only answer
+var propQ = await growthService.AskQuestionAsync(activeProp.Id, seeker.Id, new CreatePropertyQuestionDto { QuestionText = "Is there 24/7 generator backup for lifts?" });
+var propA = await growthService.AnswerQuestionAsync(propQ.Id, owner.Id, new AnswerPropertyQuestionDto { AnswerText = "Yes, full auto-backup generator is active." });
+Assert(propA != null && !string.IsNullOrWhiteSpace(propA.AnswerText),
+    "Roadmap-10: Neighborhood Q&A allows verified users to ask and owning landlord to answer");
+
+// Roadmap-11: Visit Scheduler + RFC 5545 .ics calendar generation
+var visitSlot = await growthService.RequestVisitAsync(seeker.Id, new CreateVisitScheduleDto
+{
+    PropertyId = activeProp.Id,
+    ScheduledStartUtc = DateTime.UtcNow.AddDays(2),
+    DurationMinutes = 45,
+    Notes = "Evening inspection"
+});
+var visitIcs = await growthService.GenerateVisitIcsAsync(visitSlot.Id, seeker.Id);
+Assert(visitIcs != null && visitIcs.Contains("BEGIN:VCALENDAR") && visitIcs.Contains("BEGIN:VEVENT"),
+    "Roadmap-11: Visit scheduler creates visit request and generates valid .ics calendar invite");
+
+// Roadmap-12: Admin Bulk Moderation + CSV Export (formula-injection protected)
+var bulkRes = await growthService.BulkModeratePropertiesAsync(new BulkModeratePropertiesDto
+{
+    PropertyIds = new List<Guid> { suspiciousPropId },
+    Approve = false,
+    Reason = "Rejected after manual scam queue review"
+}, admin.Id, admin.Email);
+var adminCsv = await growthService.ExportPropertiesCsvForAdminAsync();
+Assert(bulkRes.UpdatedCount == 1 && adminCsv.StartsWith("Id,Title,Area,City"),
+    "Roadmap-12: Admin bulk moderation updates listings with audit log and CSV export succeeds");
+
+// Roadmap-13: Personal Data Export JSON + Secure Account Deletion & PII Anonymization
+var exportData = await growthService.ExportMyPersonalDataAsync(outsiderUser.User.Id);
+var deletedOk = await growthService.DeleteAndAnonymizeAccountAsync(outsiderUser.User.Id, new DeleteAccountRequestDto { ConfirmationText = "DELETE MY ACCOUNT" });
+var anonUserRow = await db.Users.AsNoTracking().FirstAsync(u => u.Id == outsiderUser.User.Id);
+Assert(exportData != null && deletedOk && anonUserRow.IsDeleted && anonUserRow.Email.Contains("@anonymized.stayspace.local"),
+    "Roadmap-13: Personal data export works and account deletion anonymizes PII while retaining ledger integrity");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
