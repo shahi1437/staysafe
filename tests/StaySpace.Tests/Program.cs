@@ -1140,6 +1140,51 @@ Assert(p1Refund.RefundAmount > 0 && refundProcessed,
 await AssertThrowsAsync<ValidationException>(() => adService.ProcessRefundAsync(p1Refund.Id, new ProcessRefundDto { Status = "Processed", AdminNote = "Duplicate attempt" }, admin.Id, admin.Email),
     "Phase1C-03: Already-processed refund cannot be processed a second time");
 
+// 27. Regression — Updating RoomCount (3 -> 5) on a property WITH existing amenities must not throw DbUpdateConcurrencyException
+var propWithAmenitiesId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Amenity Property RoomCount Test",
+    Description = "Has 4 amenities initially",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 10",
+    Area = "Dhanmondi",
+    City = "Dhaka",
+    FlatSizeSqFt = 1200,
+    BaseRent = 20000,
+    GasBill = 1080,
+    WaterBill = 500,
+    TotalFloors = 3,
+    TotalRooms = 3,
+    Amenities = new List<string> { "WiFi", "Generator", "CCTV", "Lift" }
+});
+var roomCountUpdated = await propertyService.UpdatePropertyAsync(propWithAmenitiesId, owner.Id, new CreatePropertyDto
+{
+    Title = "Amenity Property RoomCount Test",
+    Description = "Has 4 amenities initially",
+    PropertyType = PropertyType.Apartment,
+    GenderTarget = GenderTarget.Family,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "Road 10",
+    Area = "Dhanmondi",
+    City = "Dhaka",
+    FlatSizeSqFt = 1200,
+    BaseRent = 20000,
+    GasBill = 1080,
+    WaterBill = 500,
+    TotalFloors = 3,
+    TotalRooms = 5,
+    Amenities = new List<string> { "WiFi", "Generator", "CCTV", "Lift", "AC" }
+});
+var reloadedPropWithAmenities = await propertyService.GetPropertyByIdAsync(propWithAmenitiesId, owner.Id, false);
+Assert(roomCountUpdated &&
+       reloadedPropWithAmenities != null &&
+       reloadedPropWithAmenities.RoomCount == 5 &&
+       reloadedPropWithAmenities.FlatSizeSqFt == 1200 &&
+       reloadedPropWithAmenities.Amenities.Count == 5,
+    "Phase1A-04: Updating RoomCount (3 -> 5) on a property with existing amenities persists cleanly without DbUpdateConcurrencyException");
+
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
 class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

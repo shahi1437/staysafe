@@ -81,7 +81,7 @@ export const OwnerPropertiesPage: React.FC = () => {
           coverImage:
             resolveMediaUrl(p.coverImageUrl) ||
             'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
-          totalRooms: rooms.length > 0 ? rooms.length : (p.totalRooms || 4),
+          totalRooms: p.roomCount || (rooms.length > 0 ? rooms.length : (p.totalRooms || 1)),
           totalSeats: totalSeats,
           occupiedSeats: occupiedSeats,
           monthlyRevenue: revenue > 0 ? revenue : (p.baseRent * Math.max(1, occupiedSeats)),

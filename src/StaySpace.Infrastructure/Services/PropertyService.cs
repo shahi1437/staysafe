@@ -380,8 +380,6 @@ public class PropertyService : IPropertyService
             property.CoverImageUrl = SanitizePublicImageUrl(dto.CoverImageUrl);
         }
 
-        _context.PropertyAmenities.RemoveRange(property.PropertyAmenities);
-        property.PropertyAmenities.Clear();
         await SyncAmenitiesAsync(property, dto.Amenities, ct);
 
         _context.AuditLogs.Add(new AuditLog
@@ -435,15 +433,15 @@ public class PropertyService : IPropertyService
 
     private async Task SyncAmenitiesAsync(Property property, List<string> amenityNames, CancellationToken ct)
     {
-        if (amenityNames.Count == 0) return;
-
-        var normalizedNames = amenityNames
+        var normalizedNames = (amenityNames ?? new List<string>())
             .Where(a => !string.IsNullOrWhiteSpace(a))
             .Select(a => AmenitySynonyms.TryGetValue(a.Trim(), out var canonical) ? canonical : a.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var allDbAmenities = await _context.Amenities.ToListAsync(ct);
+        var desiredAmenityIds = new HashSet<Guid>();
+        var desiredAmenities = new List<Amenity>();
 
         foreach (var name in normalizedNames)
         {
@@ -454,7 +452,39 @@ public class PropertyService : IPropertyService
                 _context.Amenities.Add(match);
                 allDbAmenities.Add(match);
             }
-            property.PropertyAmenities.Add(new PropertyAmenity { Property = property, Amenity = match });
+            if (desiredAmenityIds.Add(match.Id))
+            {
+                desiredAmenities.Add(match);
+            }
+        }
+
+        // Remove amenities that were unselected
+        var existingLinks = property.PropertyAmenities.ToList();
+        var existingAmenityIds = new HashSet<Guid>();
+        foreach (var link in existingLinks)
+        {
+            if (!desiredAmenityIds.Contains(link.AmenityId))
+            {
+                _context.PropertyAmenities.Remove(link);
+                property.PropertyAmenities.Remove(link);
+            }
+            else
+            {
+                existingAmenityIds.Add(link.AmenityId);
+            }
+        }
+
+        // Explicitly add only new PropertyAmenity rows via DbSet so EF Core marks them Added (INSERT), never Modified (UPDATE)
+        foreach (var amenity in desiredAmenities)
+        {
+            if (!existingAmenityIds.Contains(amenity.Id))
+            {
+                _context.PropertyAmenities.Add(new PropertyAmenity
+                {
+                    Property = property,
+                    Amenity = amenity
+                });
+            }
         }
     }
 
