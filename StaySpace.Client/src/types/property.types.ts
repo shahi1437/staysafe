@@ -78,6 +78,7 @@ export interface PropertySearchFilter {
   propertyType?: PropertyType;
   rentalTarget?: RentalTarget;
   genderTarget?: GenderTarget;
+  womenSoloSafeOnly?: boolean;
   minRent?: number;
   maxRent?: number;
   minFlatSizeSqFt?: number;
@@ -123,6 +124,9 @@ export interface PropertySearchResult {
   totalSeatCount?: number;
   isVerified?: boolean;
   isBoosted?: boolean;
+  safetyScore?: number;
+  isSafetyVerified?: boolean;
+  safetyVerifiedAt?: string;
   latitude?: number;
   longitude?: number;
   distanceKm?: number;

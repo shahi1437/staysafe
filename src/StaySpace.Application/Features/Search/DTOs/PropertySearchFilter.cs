@@ -17,6 +17,9 @@ public class PropertySearchFilter
     public string? City { get; set; }
     public string? Area { get; set; }
 
+    // Women & Solo Safety Mode filter
+    public bool WomenSoloSafeOnly { get; set; }
+
     // GPS Nearby Search (SRS FR-1)
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }

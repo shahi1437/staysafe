@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { TenantLayout } from '../components/layout/TenantLayout';
 import { OwnerLayout } from '../components/layout/OwnerLayout';
@@ -14,6 +15,13 @@ import { FavoritesPage } from '../features/engagement/FavoritesPage';
 import { NotificationsPage } from '../features/engagement/NotificationsPage';
 import { AccountProfilePage } from '../features/profile/AccountProfilePage';
 import { PaymentResultPage } from '../features/payments/PaymentResultPage';
+
+const SafetyHubPage = lazy(() =>
+  import('../features/safety/SafetyHubPage').then((m) => ({ default: m.SafetyHubPage })),
+);
+const PublicSafetySharePage = lazy(() =>
+  import('../features/safety/PublicSafetySharePage').then((m) => ({ default: m.PublicSafetySharePage })),
+);
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -38,6 +46,13 @@ import { OwnerComplaintsPage } from '../features/owner/OwnerComplaintsPage';
 
 export const ClientRoutes: React.FC = () => {
   return (
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] flex items-center justify-center">
+          <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
+        </div>
+      }
+    >
     <Routes>
       {/* Public Pages */}
       <Route element={<PublicLayout />}>
@@ -50,6 +65,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/business-model" element={<PricingPage />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
+        <Route path="/safety/share/:token" element={<PublicSafetySharePage />} />
       </Route>
 
       {/* Auth */}
@@ -65,7 +81,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="leave-notice" element={<TenantLeaveNoticePage />} />
         <Route path="agreement" element={<TenantAgreementPage />} />
         <Route path="complaints" element={<TenantComplaintsPage />} />
+        <Route path="safety" element={<SafetyHubPage />} />
       </Route>
+      <Route path="/portal/safety" element={<Navigate to="/portal/tenant/safety" replace />} />
 
       {/* Owner Portal */}
       <Route path="/portal/owner" element={<OwnerLayout />}>
@@ -84,6 +102,7 @@ export const ClientRoutes: React.FC = () => {
       {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 };
 

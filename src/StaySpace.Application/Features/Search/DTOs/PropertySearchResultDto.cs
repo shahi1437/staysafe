@@ -20,6 +20,9 @@ public class PropertySearchResultDto
     public int TotalSeatCount { get; set; }
     public bool IsVerified { get; set; }
     public bool IsBoosted { get; set; }
+    public int? SafetyScore { get; set; }
+    public bool IsSafetyVerified { get; set; }
+    public DateTime? SafetyVerifiedAt { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public double? DistanceKm { get; set; }

@@ -100,12 +100,14 @@ export const TenantLayout: React.FC = () => {
   const navItems = isSeekerOnly
     ? [
         { to: '/portal/tenant/bookings', label: lang === 'bn' ? 'আমার বুকিং' : 'My Bookings', icon: CalendarCheck, end: false },
+        { to: '/portal/tenant/safety', label: lang === 'bn' ? 'নিরাপত্তা হাব' : 'Safety Hub', icon: ShieldAlert, end: false },
         { to: '/portal/tenant/profile', label: lang === 'bn' ? 'প্রোফাইল ও এনআইডি' : 'My Profile & NID', icon: ShieldCheck, end: false },
         { to: '/search', label: lang === 'bn' ? 'বাসা / সিট খুঁজুন' : 'Search Properties', icon: Search, end: false },
         { to: '/favorites', label: lang === 'bn' ? 'পছন্দ ও অ্যালার্ট' : 'Favorites & Alerts', icon: Heart, end: false },
       ]
     : [
         { to: '/portal/tenant', label: lang === 'bn' ? 'ড্যাশবোর্ড' : 'Dashboard', icon: LayoutDashboard, end: true },
+        { to: '/portal/tenant/safety', label: lang === 'bn' ? 'নিরাপত্তা হাব' : 'Safety Hub', icon: ShieldAlert, end: false },
         { to: '/portal/tenant/profile', label: lang === 'bn' ? 'প্রোফাইল ও এনআইডি' : 'My Profile & NID', icon: ShieldCheck, end: false },
         { to: '/portal/tenant/bookings', label: lang === 'bn' ? 'আমার বুকিং' : 'My Bookings', icon: CalendarCheck, end: false },
         { to: '/portal/tenant/invoices', label: lang === 'bn' ? 'ভাড়া ও বিল' : 'Rent & Invoices', icon: CreditCard, end: false },

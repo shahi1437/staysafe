@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Search.DTOs;
 using StaySpace.Application.Features.Search.Services;
@@ -54,6 +55,17 @@ public class PropertySearchEngineService : ISearchEngineService
         if (filter.GenderTarget.HasValue)
             query = query.Where(p => p.GenderTarget == filter.GenderTarget.Value || p.GenderTarget == GenderTarget.Any);
 
+        if (filter.WomenSoloSafeOnly)
+        {
+            query = query.Where(p =>
+                (p.GenderTarget == GenderTarget.Female || p.GenderTarget == GenderTarget.Family) &&
+                _context.PropertySafetyProfiles.Any(sp =>
+                    sp.PropertyId == p.Id &&
+                    !sp.IsDeleted &&
+                    sp.IsAdminVerified &&
+                    sp.SafetyScore >= 50));
+        }
+
         if (filter.RentalTarget.HasValue)
             query = query.Where(p => p.RentalTarget == filter.RentalTarget.Value);
 
@@ -100,6 +112,27 @@ public class PropertySearchEngineService : ISearchEngineService
             .Select(g => new { PropertyId = g.Key, Avg = g.Average(x => (double)x.Rating), Count = g.Count() })
             .ToDictionaryAsync(x => x.PropertyId, cancellationToken);
 
+        // Single batch lookup of safety profiles (zero N+1 queries).
+        // Gracefully degrades if the additive PropertySafetyProfiles migration has not yet been applied to an existing DB.
+        var safetyMap = new Dictionary<Guid, (int SafetyScore, bool IsAdminVerified, DateTime? VerifiedAt)>();
+        try
+        {
+            var safetyRows = await _context.PropertySafetyProfiles
+                .AsNoTracking()
+                .Where(sp => !sp.IsDeleted)
+                .Select(sp => new { sp.PropertyId, sp.SafetyScore, sp.IsAdminVerified, sp.VerifiedAt })
+                .ToListAsync(cancellationToken);
+
+            foreach (var row in safetyRows)
+            {
+                safetyMap[row.PropertyId] = (row.SafetyScore, row.IsAdminVerified, row.VerifiedAt);
+            }
+        }
+        catch (PostgresException pgEx) when (pgEx.SqlState == "42P01" && filter.WomenSoloSafeOnly != true)
+        {
+            // Table not yet created on target PostgreSQL DB; keep baseline property search functional.
+        }
+
         var pageNumber = filter.PageNumber > 0 ? filter.PageNumber : 1;
         var pageSize = filter.PageSize is > 0 and <= 100 ? filter.PageSize : 12;
 
@@ -143,6 +176,12 @@ public class PropertySearchEngineService : ISearchEngineService
                 {
                     c.AverageRating = Math.Round(rInfo.Avg, 1);
                     c.ReviewCount = rInfo.Count;
+                }
+                if (safetyMap.TryGetValue(c.Id, out var sInfo))
+                {
+                    c.SafetyScore = sInfo.SafetyScore;
+                    c.IsSafetyVerified = sInfo.IsAdminVerified;
+                    c.SafetyVerifiedAt = sInfo.VerifiedAt;
                 }
             }
 
@@ -205,6 +244,12 @@ public class PropertySearchEngineService : ISearchEngineService
                     item.AverageRating = Math.Round(rInfo.Avg, 1);
                     item.ReviewCount = rInfo.Count;
                 }
+                if (safetyMap.TryGetValue(item.Id, out var sInfo))
+                {
+                    item.SafetyScore = sInfo.SafetyScore;
+                    item.IsSafetyVerified = sInfo.IsAdminVerified;
+                    item.SafetyVerifiedAt = sInfo.VerifiedAt;
+                }
             }
         }
 
@@ -253,6 +298,12 @@ public class PropertySearchEngineService : ISearchEngineService
                 {
                     fb.AverageRating = Math.Round(rInfo.Avg, 1);
                     fb.ReviewCount = rInfo.Count;
+                }
+                if (safetyMap.TryGetValue(fb.Id, out var sInfo))
+                {
+                    fb.SafetyScore = sInfo.SafetyScore;
+                    fb.IsSafetyVerified = sInfo.IsAdminVerified;
+                    fb.SafetyVerifiedAt = sInfo.VerifiedAt;
                 }
             }
 

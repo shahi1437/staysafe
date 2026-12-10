@@ -11,10 +11,12 @@ using StaySpace.Application.Features.Bookings.DTOs;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Marketplace.DTOs;
 using StaySpace.Application.Features.Properties.DTOs;
+using StaySpace.Application.Features.Safety.DTOs;
 using StaySpace.Application.Features.Search.DTOs;
 using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Domain.Entities.Bookings;
 using StaySpace.Domain.Entities.Finances;
+using StaySpace.Domain.Entities.Safety;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
 using StaySpace.Infrastructure.Persistence.Seeders;
@@ -55,6 +57,7 @@ var billingService = new BillingService(db);
 var vacateService = new VacateNoticeService(db);
 var complaintService = new ComplaintService(db);
 var adService = new AdvertisementService(db);
+var safetyService = new SafetyService(db, config);
 
 int passed = 0;
 void Assert(bool condition, string name)
@@ -778,6 +781,7 @@ try
     await using (var setupDb = new StaySpaceDbContext(tempOpts))
     {
         await setupDb.Database.EnsureCreatedAsync();
+        await setupDb.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000;");
         await DatabaseSeeder.SeedAsync(setupDb);
         var availSeat = await setupDb.Seats
             .Include(s => s.Room).ThenInclude(r => r.Property)
@@ -1184,6 +1188,425 @@ Assert(roomCountUpdated &&
        reloadedPropWithAmenities.FlatSizeSqFt == 1200 &&
        reloadedPropWithAmenities.Amenities.Count == 5,
     "Phase1A-04: Updating RoomCount (3 -> 5) on a property with existing amenities persists cleanly without DbUpdateConcurrencyException");
+
+// =========================================================================
+// WOMEN & SOLO SAFETY MODE — 25 REGRESSION & SECURITY TESTS
+// =========================================================================
+
+// Create a dedicated Female-targeted approved property for Safety tests
+var safetyPropId = await propertyService.CreatePropertyAsync(owner.Id, new CreatePropertyDto
+{
+    Title = "Women Solo Safe Residence Dhanmondi",
+    Description = "Dedicated female-safe residence with 24/7 guard and CCTV",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Female,
+    RentalTarget = RentalTarget.WholeFlat,
+    Address = "House 12, Road 7, Dhanmondi",
+    Area = "Dhanmondi",
+    City = "Dhaka",
+    FlatSizeSqFt = 1400,
+    BaseRent = 9000,
+    TotalRooms = 4,
+    Amenities = new List<string> { "CCTV", "Security Guard", "WiFi" }
+});
+var trackedSafetyProp = await db.Properties.FirstAsync(p => p.Id == safetyPropId);
+trackedSafetyProp.IsApproved = true;
+trackedSafetyProp.IsActive = true;
+await db.SaveChangesAsync();
+
+// Safety-01: Owner safety profile creation
+var createdSafetyProfile = await safetyService.UpsertOwnerSafetyProfileAsync(safetyPropId, owner.Id, new UpsertPropertySafetyProfileDto
+{
+    HasCctv = true,
+    Has24x7Guard = true,
+    HasFemaleOnlyZone = true,
+    HasSecureEntry = true,
+    HasWellLitStreet = true,
+    HasFemaleCaretaker = false,
+    CurfewInfo = "Gate closes at 11:00 PM with biometric access",
+    SafetyNotes = "Dedicated women floor with intercom.",
+    SubmitForVerification = true
+});
+Assert(createdSafetyProfile.PropertyId == safetyPropId &&
+       createdSafetyProfile.SafetyScore == 90 &&
+       !createdSafetyProfile.IsAdminVerified &&
+       createdSafetyProfile.VerificationStatus == "PendingReview",
+    "Safety-01: Owner creates property safety profile with deterministic score (90) and PendingReview status (cannot self-verify)");
+
+// Safety-02: Owner profile update
+var updatedSafetyProfile = await safetyService.UpsertOwnerSafetyProfileAsync(safetyPropId, owner.Id, new UpsertPropertySafetyProfileDto
+{
+    HasCctv = true,
+    Has24x7Guard = true,
+    HasFemaleOnlyZone = true,
+    HasSecureEntry = true,
+    HasWellLitStreet = true,
+    HasFemaleCaretaker = true,
+    CurfewInfo = "24/7 biometric access",
+    SafetyNotes = "Female caretaker now on-site.",
+    SubmitForVerification = true
+});
+Assert(updatedSafetyProfile.SafetyScore == 100 && updatedSafetyProfile.HasFemaleCaretaker,
+    "Safety-02: Owner updates property safety profile and score recalculates to 100");
+
+// Safety-03: Unauthorized safety profile edit rejection (non-owner rejected)
+await AssertThrowsAsync<UnauthorizedAccessException>(() =>
+    safetyService.UpsertOwnerSafetyProfileAsync(safetyPropId, seeker.Id, new UpsertPropertySafetyProfileDto
+    {
+        HasCctv = false
+    }),
+    "Safety-03: Non-owner is blocked from creating/editing another owner's property safety profile");
+
+// Safety-04: SuperAdmin verification
+var verifiedProfile = await safetyService.ModerateSafetyProfileAsync(
+    safetyPropId,
+    new ModerateSafetyProfileDto { Action = "Verify", AdminNote = "Verified on site inspection" },
+    admin.Id,
+    admin.Email);
+Assert(verifiedProfile != null &&
+       verifiedProfile.IsAdminVerified &&
+       verifiedProfile.VerificationStatus == "Verified" &&
+       verifiedProfile.VerifiedAt != null &&
+       verifiedProfile.AdminNote == "Verified on site inspection",
+    "Safety-04: SuperAdmin verifies property safety profile and records timestamp & audit note");
+
+// Safety-05: Verification invalidation after material owner edit
+var reEditedProfile = await safetyService.UpsertOwnerSafetyProfileAsync(safetyPropId, owner.Id, new UpsertPropertySafetyProfileDto
+{
+    HasCctv = true,
+    Has24x7Guard = false, // Material change!
+    HasFemaleOnlyZone = true,
+    HasSecureEntry = true,
+    HasWellLitStreet = true,
+    HasFemaleCaretaker = true,
+    CurfewInfo = "24/7 biometric access",
+    SafetyNotes = "Guard shifted to night-only.",
+    SubmitForVerification = true
+});
+Assert(!reEditedProfile.IsAdminVerified &&
+       reEditedProfile.VerificationStatus == "PendingReview" &&
+       reEditedProfile.VerifiedAt == null &&
+       reEditedProfile.SafetyScore == 80,
+    "Safety-05: Material owner edit invalidates prior SuperAdmin verification and resets status to PendingReview");
+
+// Re-verify for Women & Solo search test
+await safetyService.ModerateSafetyProfileAsync(
+    safetyPropId,
+    new ModerateSafetyProfileDto { Action = "Verify", AdminNote = "Re-verified after guard update" },
+    admin.Id,
+    admin.Email);
+
+// Safety-06: Women & Solo search filtering (only verified Female/Family listings returned)
+var womenSafeSearch = await searchService.ExecuteSearchAsync(new PropertySearchFilter
+{
+    WomenSoloSafeOnly = true,
+    PageSize = 50
+});
+Assert(womenSafeSearch.Items.Any(p => p.Id == safetyPropId && p.IsSafetyVerified && p.SafetyScore == 80 && p.SafetyVerifiedAt != null) &&
+       womenSafeSearch.Items.All(p => p.IsSafetyVerified && (p.GenderTarget == GenderTarget.Female || p.GenderTarget == GenderTarget.Family)),
+    "Safety-06: Women & Solo Safety search returns only Admin-verified Female/Family properties with safety score & date");
+
+// Safety-07: Emergency contacts CRUD
+var ec1 = await safetyService.AddEmergencyContactAsync(seeker.Id, new UpsertEmergencyContactDto
+{
+    FullName = "Mother",
+    Relationship = "Parent",
+    Phone = "+8801711000111",
+    Email = "mother@example.com",
+    IsPrimary = true
+});
+var ec2 = await safetyService.AddEmergencyContactAsync(seeker.Id, new UpsertEmergencyContactDto
+{
+    FullName = "Sister",
+    Relationship = "Sibling",
+    Phone = "01811000222",
+    Email = "sister@example.com",
+    IsPrimary = false
+});
+var ec2Updated = await safetyService.UpdateEmergencyContactAsync(seeker.Id, ec2.Id, new UpsertEmergencyContactDto
+{
+    FullName = "Elder Sister",
+    Relationship = "Sibling",
+    Phone = "01811000222",
+    Email = "elder.sister@example.com",
+    IsPrimary = true
+});
+var ecListAfterCrud = await safetyService.GetMyEmergencyContactsAsync(seeker.Id);
+Assert(ec2Updated != null &&
+       ec2Updated.FullName == "Elder Sister" &&
+       ec2Updated.IsPrimary &&
+       ecListAfterCrud.Contacts.Count == 2 &&
+       ecListAfterCrud.Contacts.Count(c => c.IsPrimary) == 1,
+    "Safety-07: Emergency contacts CRUD works and maintains a single primary contact");
+
+// Safety-08: Maximum 3 contacts enforced
+var ec3 = await safetyService.AddEmergencyContactAsync(seeker.Id, new UpsertEmergencyContactDto
+{
+    FullName = "Best Friend",
+    Relationship = "Friend",
+    Phone = "01911000333",
+    Email = "friend@example.com",
+    IsPrimary = false
+});
+await AssertThrowsAsync<ValidationException>(() =>
+    safetyService.AddEmergencyContactAsync(seeker.Id, new UpsertEmergencyContactDto
+    {
+        FullName = "Fourth Contact",
+        Relationship = "Colleague",
+        Phone = "01611000444",
+        Email = "fourth@example.com"
+    }),
+    "Safety-08: Adding a 4th trusted emergency contact is rejected safely");
+
+// Safety-09: Cross-user contact access rejection (IDOR protection)
+var crossUpdate = await safetyService.UpdateEmergencyContactAsync(owner.Id, ec1.Id, new UpsertEmergencyContactDto
+{
+    FullName = "Hijacked",
+    Relationship = "None",
+    Phone = "01700000000"
+});
+var crossDelete = await safetyService.DeleteEmergencyContactAsync(owner.Id, ec1.Id);
+Assert(crossUpdate == null && !crossDelete,
+    "Safety-09: Cross-user emergency contact update/delete is blocked (IDOR prevention)");
+
+// Delete ec3 to verify delete works for true owner
+var ownerDeletedEc3 = await safetyService.DeleteEmergencyContactAsync(seeker.Id, ec3.Id);
+Assert(ownerDeletedEc3 && (await safetyService.GetMyEmergencyContactsAsync(seeker.Id)).Contacts.Count == 2,
+    "Safety-07b: Owner can delete their own emergency contact cleanly");
+
+// Safety-10: Check-in creation
+var checkInStart = await safetyService.StartCheckInAsync(seeker.Id, new StartSafetyCheckInDto
+{
+    VisitTitle = "Viewing Flat 4B in Dhanmondi",
+    PropertyId = safetyPropId,
+    DurationMinutes = 60,
+    LocationConsentGranted = false
+});
+Assert(checkInStart.Status == "Active" &&
+       checkInStart.DurationMinutes == 60 &&
+       !string.IsNullOrWhiteSpace(checkInStart.ShareToken) &&
+       checkInStart.ShareToken!.Length >= 32,
+    "Safety-10: Safety check-in starts in Active state with cryptographically random share token");
+
+// Safety-11: Check-in extension
+var prevExpected = checkInStart.ExpectedCheckInAt;
+var extendedCheckIn = await safetyService.ExtendCheckInAsync(seeker.Id, checkInStart.Id, new ExtendSafetyCheckInDto
+{
+    AdditionalMinutes = 30
+});
+Assert(extendedCheckIn != null &&
+       extendedCheckIn.DurationMinutes == 90 &&
+       extendedCheckIn.ExpectedCheckInAt > prevExpected,
+    "Safety-11: Active check-in timer can be extended by 30 minutes");
+
+// Safety-12: Safe check-in ("I'm Safe")
+var safeMarked = await safetyService.MarkSafeAsync(seeker.Id, checkInStart.Id);
+Assert(safeMarked != null && safeMarked.Status == "Safe" && safeMarked.CheckedInAt != null,
+    "Safety-12: Pressing 'I'm Safe' transitions check-in to Safe and records timestamp");
+
+// Safety-13: Expired check-in detection
+var expiredStart = await safetyService.StartCheckInAsync(seeker.Id, new StartSafetyCheckInDto
+{
+    VisitTitle = "Evening Hostel Visit",
+    PropertyId = safetyPropId,
+    DurationMinutes = 30
+});
+// Fast-forward ExpectedCheckInAt into the past to simulate expiry
+var expiredRow = await db.SafetyCheckIns.FirstAsync(c => c.Id == expiredStart.Id);
+expiredRow.ExpectedCheckInAt = DateTime.UtcNow.AddMinutes(-5);
+await db.SaveChangesAsync();
+
+// Safety-14: Share token security (only SHA-256 hash stored, raw token never stored)
+var rawShareToken = expiredStart.ShareToken!;
+var dbCheckInRow = await db.SafetyCheckIns.AsNoTracking().FirstAsync(c => c.Id == expiredStart.Id);
+var expectedTokenHash = SafetyService.HashToken(rawShareToken);
+Assert(dbCheckInRow.ShareTokenHash == expectedTokenHash &&
+       dbCheckInRow.ShareTokenHash != rawShareToken &&
+       dbCheckInRow.ShareTokenHash.Length == 64,
+    "Safety-14: Share token is stored strictly as SHA-256 hash; raw token is never persisted in DB");
+
+// Safety-16: Public endpoint PII protection (no phone, email, NID, or userId exposed)
+var publicShareView = await safetyService.GetPublicShareCheckInAsync(rawShareToken);
+Assert(publicShareView != null &&
+       publicShareView.VisitTitle == "Evening Hostel Visit" &&
+       publicShareView.PropertyTitle == "Women Solo Safe Residence Dhanmondi" &&
+       !publicShareView.LocationShared &&
+       publicShareView.Latitude == null,
+    "Safety-16: Public share endpoint returns sanitized status without PII or unconsented GPS");
+
+// Safety-15: Revoked & expired share link rejection
+await safetyService.RevokeShareLinkAsync(seeker.Id, expiredStart.Id);
+var revokedShareView = await safetyService.GetPublicShareCheckInAsync(rawShareToken);
+Assert(revokedShareView == null,
+    "Safety-15: Revoked share link immediately returns null (404) on public endpoint");
+
+var expLinkStart = await safetyService.StartCheckInAsync(owner.Id, new StartSafetyCheckInDto
+{
+    VisitTitle = "Expiring Link Check",
+    DurationMinutes = 30
+});
+var expLinkRow = await db.SafetyCheckIns.FirstAsync(c => c.Id == expLinkStart.Id);
+expLinkRow.ShareLinkExpiresAt = DateTime.UtcNow.AddMinutes(-1);
+await db.SaveChangesAsync();
+var expiredLinkView = await safetyService.GetPublicShareCheckInAsync(expLinkStart.ShareToken!);
+Assert(expiredLinkView == null,
+    "Safety-15b: Expired share link is rejected on public endpoint");
+await safetyService.MarkSafeAsync(owner.Id, expLinkStart.Id);
+
+// Safety-19 & Safety-13: Overdue escalation & notification
+var overdueResult1 = await safetyService.ProcessOverdueCheckInsAsync();
+var afterOverdue = await db.SafetyCheckIns.AsNoTracking().FirstAsync(c => c.Id == expiredStart.Id);
+var inAppDelivery = overdueResult1.LastDeliveryStatuses.FirstOrDefault(d => d.Channel == "InApp");
+var emailDelivery = overdueResult1.LastDeliveryStatuses.FirstOrDefault(d => d.Channel == "Email");
+var pushDelivery = overdueResult1.LastDeliveryStatuses.FirstOrDefault(d => d.Channel == "WebPush");
+Assert(overdueResult1.EscalatedCount >= 1 &&
+       afterOverdue.Status == "Overdue" &&
+       afterOverdue.EscalatedAt != null &&
+       inAppDelivery != null && inAppDelivery.Status == "Sent",
+    "Safety-13 & 19: Expired check-in transitions to Overdue and dispatches Admin In-App notification");
+
+// Safety-20: Duplicate escalation prevention (re-running processor does not re-escalate)
+var overdueResult2 = await safetyService.ProcessOverdueCheckInsAsync();
+Assert(overdueResult2.EscalatedCount == 0,
+    "Safety-20: Re-running overdue processor is idempotent and prevents duplicate escalation/alerts");
+
+// Safety-23: Honest notification delivery reporting when SMTP / VAPID are not configured
+Assert(emailDelivery != null && emailDelivery.Status == "NotConfigured" &&
+       pushDelivery != null && pushDelivery.Status == "NotConfigured",
+    "Safety-23: Unconfigured SMTP/VAPID channels honestly report NotConfigured instead of fake Sent");
+
+// Safety-17: SOS creation with consented location
+var sosWithLoc = await safetyService.TriggerSosAsync(seeker.Id, new TriggerSosDto
+{
+    Note = "Urgent SOS With Location",
+    LocationConsentGranted = true,
+    Latitude = 23.7465,
+    Longitude = 90.3760
+});
+Assert(sosWithLoc.Status == "SosTriggered" &&
+       sosWithLoc.SosTriggeredAt != null &&
+       sosWithLoc.LocationConsentGranted &&
+       sosWithLoc.LastKnownLatitude == 23.7465,
+    "Safety-17: One-tap SOS creates SosTriggered incident with consented GPS coordinates");
+
+// Safety-22: Admin incident resolution
+var resolvedSos = await safetyService.ResolveIncidentAsync(
+    sosWithLoc.Id,
+    new ResolveSafetyIncidentDto { ResolutionNote = "Verified safe via phone callback." },
+    admin.Id,
+    admin.Email);
+Assert(resolvedSos != null &&
+       resolvedSos.Status == "Resolved" &&
+       resolvedSos.ResolvedAt != null &&
+       resolvedSos.ResolutionNote == "Verified safe via phone callback.",
+    "Safety-22: SuperAdmin resolves SOS incident with timestamp and resolution note");
+
+// Safety-18: SOS works even when location permission is denied (and discards coords without consent)
+var sosNoLoc = await safetyService.TriggerSosAsync(seeker.Id, new TriggerSosDto
+{
+    Note = "Urgent SOS Location Denied",
+    LocationConsentGranted = false,
+    Latitude = 23.8000,
+    Longitude = 90.4000
+});
+Assert(sosNoLoc.Status == "SosTriggered" &&
+       !sosNoLoc.LocationConsentGranted &&
+       sosNoLoc.LastKnownLatitude == null &&
+       sosNoLoc.LastKnownLongitude == null,
+    "Safety-18: SOS succeeds when location permission is denied and discards coordinates without consent");
+
+// Safety-21: Concurrent cron execution on isolated SQLite WAL DB (5 concurrent runners -> exactly 1 escalates)
+var safetyCronDbPath = Path.Combine(Path.GetTempPath(), $"stayspace_safety_cron_{Guid.NewGuid():N}.db");
+try
+{
+    var cronConnStr = $"Data Source={safetyCronDbPath};Default Timeout=10";
+    var cronOpts = new DbContextOptionsBuilder<StaySpaceDbContext>().UseSqlite(cronConnStr).Options;
+    Guid raceCheckInId;
+
+    await using (var cronSetupDb = new StaySpaceDbContext(cronOpts))
+    {
+        await cronSetupDb.Database.EnsureCreatedAsync();
+        await cronSetupDb.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=10000;");
+        await DatabaseSeeder.SeedAsync(cronSetupDb);
+        var cronSeeker = await cronSetupDb.Users.FirstAsync(u => u.Role == UserRole.Seeker);
+        var setupSafety = new SafetyService(cronSetupDb, config);
+        var started = await setupSafety.StartCheckInAsync(cronSeeker.Id, new StartSafetyCheckInDto
+        {
+            VisitTitle = "Concurrent Cron Escalation Race",
+            DurationMinutes = 30
+        });
+        raceCheckInId = started.Id;
+        var row = await cronSetupDb.SafetyCheckIns.FirstAsync(c => c.Id == raceCheckInId);
+        row.ExpectedCheckInAt = DateTime.UtcNow.AddMinutes(-10);
+        await cronSetupDb.SaveChangesAsync();
+    }
+
+    var cronGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var cronRunners = Enumerable.Range(0, 5).Select(async _ =>
+    {
+        await cronGate.Task;
+        await using var wDb = new StaySpaceDbContext(cronOpts);
+        var wSvc = new SafetyService(wDb, config);
+        var res = await wSvc.ProcessOverdueCheckInsAsync();
+        return res.EscalatedCount;
+    }).ToArray();
+
+    cronGate.SetResult();
+    var escalatedCounts = await Task.WhenAll(cronRunners);
+    var totalEscalations = escalatedCounts.Sum();
+
+    await using (var cronVerifyDb = new StaySpaceDbContext(cronOpts))
+    {
+        var notifCount = await cronVerifyDb.Notifications.CountAsync(n => n.Message.Contains("Concurrent Cron Escalation Race"));
+        var adminCount = await cronVerifyDb.Users.CountAsync(u => u.Role == UserRole.SuperAdmin && !u.IsDeleted);
+        Assert(totalEscalations == 1 && notifCount == adminCount + 1,
+            $"Safety-21: 5 concurrent cron executions escalated the overdue check-in exactly once (escalations={totalEscalations}, notifications={notifCount})");
+    }
+}
+finally
+{
+    SqliteConnection.ClearAllPools();
+    if (File.Exists(safetyCronDbPath)) File.Delete(safetyCronDbPath);
+}
+
+// Safety-24: Cron authentication (independent Safety:CronSecret, rejects JWT secret fallback & bad secrets)
+var cronUnconfigured = StaySpace.API.Controllers.System.SystemSafetyController.ValidateCronSecret(config, "anything");
+var cronCfg = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
+        ["Safety:CronSecret"] = "Independent_Safety_Cron_Secret_Value_32Chars!"
+    })
+    .Build();
+var cronUsingJwt = StaySpace.API.Controllers.System.SystemSafetyController.ValidateCronSecret(cronCfg, "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!");
+var cronWrong = StaySpace.API.Controllers.System.SystemSafetyController.ValidateCronSecret(cronCfg, "wrong-secret");
+var cronValid = StaySpace.API.Controllers.System.SystemSafetyController.ValidateCronSecret(cronCfg, "Independent_Safety_Cron_Secret_Value_32Chars!");
+Assert(cronUnconfigured == StaySpace.API.Controllers.System.SystemSafetyController.CronAuthResult.NotConfigured &&
+       cronUsingJwt == StaySpace.API.Controllers.System.SystemSafetyController.CronAuthResult.Unauthorized &&
+       cronWrong == StaySpace.API.Controllers.System.SystemSafetyController.CronAuthResult.Unauthorized &&
+       cronValid == StaySpace.API.Controllers.System.SystemSafetyController.CronAuthResult.Authorized,
+    "Safety-24: Cron endpoint requires independent Safety:CronSecret (never falls back to Jwt:Key)");
+
+// Safety-25: Audit log verification (immutable audit trail recorded for verify, overdue, SOS, resolve)
+var safetyAuditActions = await db.AuditLogs
+    .Where(a => a.TargetType == "PropertySafetyProfile" || a.TargetType == "SafetyCheckIn")
+    .Select(a => a.Action)
+    .ToListAsync();
+Assert(safetyAuditActions.Contains("SAFETY_PROFILE_VERIFIED") &&
+       safetyAuditActions.Contains("SAFETY_CHECKIN_OVERDUE") &&
+       safetyAuditActions.Contains("SAFETY_SOS_TRIGGERED") &&
+       safetyAuditActions.Contains("SAFETY_INCIDENT_RESOLVED"),
+    "Safety-25: Immutable AuditLogs record safety verification, overdue escalation, SOS trigger, and resolution");
+
+// Safety-26: Public property safety profile redacts OwnerName & internal AdminNote for anonymous callers
+var publicSafetyProfile = await safetyService.GetPropertySafetyProfileAsync(safetyPropId, callerUserId: null, isAdmin: false);
+var ownerSafetyProfileView = await safetyService.GetPropertySafetyProfileAsync(safetyPropId, callerUserId: owner.Id, isAdmin: false);
+Assert(publicSafetyProfile != null &&
+       string.IsNullOrEmpty(publicSafetyProfile.OwnerName) &&
+       publicSafetyProfile.AdminNote == null &&
+       ownerSafetyProfileView != null &&
+       !string.IsNullOrEmpty(ownerSafetyProfileView.AdminNote),
+    "Safety-26: Public safety profile redacts OwnerName & internal AdminNote from anonymous callers");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 
