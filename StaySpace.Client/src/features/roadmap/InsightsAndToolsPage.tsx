@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BarChart3, Calculator, Compass, Mic, Users, Loader2 } from 'lucide-react';
+import { BarChart3, Calculator, Compass, Mic, Users, WifiOff, Trash2 } from 'lucide-react';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { StatusState } from '../../components/ui/StatusState';
+import { listOfflineListings, removeOfflineListing, type OfflineSavedListing } from '../../lib/offlineListingsDb';
 
 interface RentalIndexRow {
   area: string;
@@ -69,6 +71,13 @@ export const InsightsAndToolsPage: React.FC = () => {
   const [rmOptIn, setRmOptIn] = useState(true);
   const [rmArea, setRmArea] = useState('Dhanmondi');
   const [rmBudget, setRmBudget] = useState(8000);
+
+  // Offline IndexedDB saved listings
+  const [offlineItems, setOfflineItems] = useState<OfflineSavedListing[]>([]);
+
+  useEffect(() => {
+    listOfflineListings().then(setOfflineItems).catch(() => {});
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -208,22 +217,31 @@ export const InsightsAndToolsPage: React.FC = () => {
           </CardHeader>
           <CardBody>
             {loading ? (
-              <div className="py-8 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-teal-600" /></div>
+              <StatusState variant="loading" message="Loading area median rental statistics..." />
+            ) : indexRows.length === 0 ? (
+              <StatusState variant="empty" title="No Area Data Yet" message="Verified area rental index will appear as listings are approved." />
             ) : (
               <div className="space-y-2 text-xs">
-                {indexRows.map((r) => (
-                  <div key={`${r.area}-${r.city}`} className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
-                    <div>
-                      <p className="font-bold text-slate-800">{r.area}, {r.city}</p>
-                      <p className="text-slate-500">{r.listingCount} active listing(s) · {r.periodLabel}</p>
-                    </div>
-                    {r.hasSufficientData && r.medianRentBdt != null ? (
-                      <span className="font-black text-teal-700">Median ৳{r.medianRentBdt.toLocaleString()}</span>
-                    ) : (
-                      <Badge variant="neutral">Insufficient Data</Badge>
-                    )}
-                  </div>
-                ))}
+                {indexRows.map((r) => {
+                  const slug = r.area.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+                  return (
+                    <Link
+                      key={`${r.area}-${r.city}`}
+                      to={`/area/${slug}`}
+                      className="flex items-center justify-between rounded-xl border border-slate-200 p-3 hover:border-teal-300 hover:bg-teal-50/30 transition-colors"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-800">{r.area}, {r.city}</p>
+                        <p className="text-slate-500">{r.listingCount} active listing(s) · {r.periodLabel}</p>
+                      </div>
+                      {r.hasSufficientData && r.medianRentBdt != null ? (
+                        <span className="font-black text-teal-700">Median ৳{r.medianRentBdt.toLocaleString()}</span>
+                      ) : (
+                        <Badge variant="neutral">Insufficient Data</Badge>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </CardBody>
@@ -289,6 +307,48 @@ export const InsightsAndToolsPage: React.FC = () => {
                     <Badge variant="success">{m.compatibilityScore}/100 Match</Badge>
                   </div>
                   <p className="text-slate-500">{m.preferredArea} · Max ৳{m.maxBudget.toLocaleString()} · {m.smokingPolicy}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Offline Saved Listings (IndexedDB) */}
+      <Card>
+        <CardHeader className="flex items-center gap-2">
+          <WifiOff className="h-5 w-5 text-teal-600" />
+          <h2 className="text-base font-bold text-slate-800">Offline Saved Listings (IndexedDB · 7-Day Cache)</h2>
+        </CardHeader>
+        <CardBody className="text-xs">
+          {offlineItems.length === 0 ? (
+            <StatusState
+              variant="empty"
+              title="No Listings Saved Offline Yet"
+              message="Tap the offline save icon on any property detail page to access it without internet. Only public listing fields are stored."
+            />
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {offlineItems.map((item) => (
+                <div key={item.id} className="flex items-center justify-between rounded-xl border border-slate-200 p-3 gap-3">
+                  <Link to={`/property/${item.id}`} className="min-w-0 flex-1 hover:text-teal-700">
+                    <p className="font-bold text-slate-800 truncate">{item.title}</p>
+                    <p className="text-slate-500">
+                      {item.area}, {item.city} · ৳{item.baseRent.toLocaleString()}/mo
+                    </p>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Remove offline listing"
+                    onClick={async () => {
+                      await removeOfflineListing(item.id);
+                      setOfflineItems((prev) => prev.filter((x) => x.id !== item.id));
+                      toast.success('Removed from offline cache.');
+                    }}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
               ))}
             </div>

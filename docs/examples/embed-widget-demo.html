@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StaySpace Embeddable Listing Widget — Standalone Demo</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 32px 16px;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    p { font-size: 14px; color: #475569; margin-bottom: 24px; }
+    .widget-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>External Partner Page — StaySpace Verified Rentals Widget</h1>
+    <p>
+      This standalone HTML page embeds the StaySpace read-only public widget via a single script tag.
+      No authentication tokens or private user data are exposed.
+    </p>
+    <div class="widget-box">
+      <script
+        src="http://localhost:5000/api/v1/public/widget/embed.js"
+        data-limit="4"
+        data-theme="light"
+      ></script>
+    </div>
+  </div>
+</body>
+</html>

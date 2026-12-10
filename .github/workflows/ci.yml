@@ -45,14 +45,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Restore solution and test suite
+      - name: Restore solution and test suites
         run: |
           dotnet restore ./StaySpace.sln
           dotnet restore ./tests/StaySpace.Tests/StaySpace.Tests.csproj
-      - name: Build solution and test suite (Release)
+          dotnet restore ./tests/StaySpace.UnitTests/StaySpace.UnitTests.csproj
+      - name: Build solution and test suites (Release)
         run: |
           dotnet build ./StaySpace.sln -c Release --no-restore
           dotnet build ./tests/StaySpace.Tests/StaySpace.Tests.csproj -c Release --no-restore
+          dotnet build ./tests/StaySpace.UnitTests/StaySpace.UnitTests.csproj -c Release --no-restore
+      - name: Run xUnit automated test suite
+        run: dotnet test ./tests/StaySpace.UnitTests/StaySpace.UnitTests.csproj -c Release --no-build --verbosity normal
       - name: Run StaySpace.Tests executable suite
         run: dotnet run --project ./tests/StaySpace.Tests/StaySpace.Tests.csproj -c Release --no-build
 

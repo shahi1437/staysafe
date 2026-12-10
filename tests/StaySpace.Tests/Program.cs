@@ -2017,12 +2017,95 @@ var adminCsv = await growthService.ExportPropertiesCsvForAdminAsync();
 Assert(bulkRes.UpdatedCount == 1 && adminCsv.StartsWith("Id,Title,Area,City"),
     "Roadmap-12: Admin bulk moderation updates listings with audit log and CSV export succeeds");
 
-// Roadmap-13: Personal Data Export JSON + Secure Account Deletion & PII Anonymization
+// Roadmap-13: Personal Data Export JSON + PDF (excluding password hashes/tokens) + Secure Account Deletion & PII Anonymization
 var exportData = await growthService.ExportMyPersonalDataAsync(outsiderUser.User.Id);
+var exportPdfBytes = await growthService.ExportMyPersonalDataPdfAsync(outsiderUser.User.Id);
+var pdfHeaderOk = exportPdfBytes != null && exportPdfBytes.Length > 400
+    && exportPdfBytes[0] == (byte)'%' && exportPdfBytes[1] == (byte)'P'
+    && exportPdfBytes[2] == (byte)'D' && exportPdfBytes[3] == (byte)'F';
 var deletedOk = await growthService.DeleteAndAnonymizeAccountAsync(outsiderUser.User.Id, new DeleteAccountRequestDto { ConfirmationText = "DELETE MY ACCOUNT" });
 var anonUserRow = await db.Users.AsNoTracking().FirstAsync(u => u.Id == outsiderUser.User.Id);
-Assert(exportData != null && deletedOk && anonUserRow.IsDeleted && anonUserRow.Email.Contains("@anonymized.stayspace.local"),
-    "Roadmap-13: Personal data export works and account deletion anonymizes PII while retaining ledger integrity");
+Assert(exportData != null && pdfHeaderOk && deletedOk && anonUserRow.IsDeleted && anonUserRow.Email.Contains("@anonymized.stayspace.local"),
+    "Roadmap-13: Personal data JSON + PDF export works and account deletion anonymizes PII while retaining ledger integrity");
+
+// Roadmap-14: Admin Genuine XLSX Export (reopened ZIP/XML verification + formula neutralization + audit log)
+var formulaProp = new StaySpace.Domain.Entities.Properties.Property
+{
+    OwnerId = owner.Id,
+    Title = "=HYPERLINK(\"http://evil.test\",\"Click\") Hostel",
+    Description = "Formula injection verification listing in Dhanmondi Dhaka.",
+    PropertyType = PropertyType.Hostel,
+    GenderTarget = GenderTarget.Any,
+    Address = "Road 5",
+    Area = "Dhanmondi",
+    City = "Dhaka",
+    BaseRent = 7500,
+    IsApproved = true,
+    IsActive = true,
+    IsVerified = true
+};
+db.Properties.Add(formulaProp);
+await db.SaveChangesAsync();
+
+var xlsxBytes = await growthService.ExportPropertiesXlsxForAdminAsync(
+    status: "Approved", fromUtc: DateTime.UtcNow.AddDays(-1), toUtc: DateTime.UtcNow.AddDays(1),
+    adminId: admin.Id, adminEmail: admin.Email);
+string sheetXml = "";
+using (var zipMs = new MemoryStream(xlsxBytes))
+using (var archive = new System.IO.Compression.ZipArchive(zipMs, System.IO.Compression.ZipArchiveMode.Read))
+{
+    var sheetEntry = archive.GetEntry("xl/worksheets/sheet1.xml");
+    if (sheetEntry != null)
+    {
+        using var sr = new StreamReader(sheetEntry.Open());
+        sheetXml = await sr.ReadToEndAsync();
+    }
+}
+var parsedSheet = System.Xml.Linq.XDocument.Parse(sheetXml);
+var decodedCells = parsedSheet.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value).ToList();
+var exportAudited = await db.AuditLogs.AsNoTracking().AnyAsync(a => a.Action == "ADMIN_EXPORT_PROPERTIES_XLSX" && a.ActorId == admin.Id);
+Assert(xlsxBytes.Length > 500 && decodedCells.Any(c => c.StartsWith("'=HYPERLINK")) && !decodedCells.Any(c => c.StartsWith("=HYPERLINK")) && exportAudited,
+    "Roadmap-14: Admin XLSX export builds valid OOXML workbook, neutralizes spreadsheet formulas, and writes audit log");
+
+// Roadmap-15: Area SEO Landing Pages, Sitemap.xml, Robots.txt & Shareable Open Graph Cards (Zero PII)
+var seoConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["SslCommerz:DefaultFrontendUrl"] = "https://staysafe-bd.vercel.app"
+    })
+    .Build();
+var seoController = new StaySpace.API.Controllers.Public.PublicSeoAndWidgetController(db, seoConfig)
+{
+    ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+    {
+        HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+    }
+};
+var sitemapRes = await seoController.GetSitemapXml(CancellationToken.None) as Microsoft.AspNetCore.Mvc.ContentResult;
+var robotsRes = seoController.GetRobotsTxt() as Microsoft.AspNetCore.Mvc.ContentResult;
+var areaHtmlRes = await seoController.GetAreaSeoHtml("dhanmondi", CancellationToken.None) as Microsoft.AspNetCore.Mvc.ContentResult;
+var emptyAreaHtmlRes = await seoController.GetAreaSeoHtml("nonexistent-area-xyz", CancellationToken.None) as Microsoft.AspNetCore.Mvc.ContentResult;
+var ogCardRes = await seoController.GetShareablePropertyPreview(activeProp.Id, CancellationToken.None) as Microsoft.AspNetCore.Mvc.ContentResult;
+Assert(
+    sitemapRes?.Content?.Contains("<urlset") == true &&
+    robotsRes?.Content?.Contains("Disallow: /portal/") == true &&
+    areaHtmlRes?.Content?.Contains("rel=\"canonical\"") == true &&
+    areaHtmlRes.Content.Contains("index, follow") &&
+    emptyAreaHtmlRes?.Content?.Contains("noindex, follow") == true &&
+    ogCardRes?.Content?.Contains("property=\"og:title\"") == true &&
+    ogCardRes.Content.Contains("name=\"twitter:card\"") &&
+    !ogCardRes.Content.Contains(owner.Email),
+    "Roadmap-15: Area SEO pages, sitemap.xml, robots.txt, and Open Graph share cards render cleanly with zero PII");
+
+// Roadmap-16: Embeddable Public Listing Widget JSON & DOM-safe JS Snippet
+var widgetJsonRes = await seoController.GetWidgetListings(area: "Dhanmondi", limit: 4, ct: CancellationToken.None) as Microsoft.AspNetCore.Mvc.OkObjectResult;
+var embedJsRes = seoController.GetWidgetEmbedScript() as Microsoft.AspNetCore.Mvc.ContentResult;
+Assert(
+    widgetJsonRes?.StatusCode == 200 &&
+    embedJsRes?.ContentType?.Contains("application/javascript") == true &&
+    embedJsRes.Content?.Contains("document.createElement") == true &&
+    !embedJsRes.Content.Contains("innerHTML"),
+    "Roadmap-16: Embeddable listing widget serves sanitized public listings and XSS-safe embed.js");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 

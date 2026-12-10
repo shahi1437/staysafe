@@ -194,6 +194,16 @@ public class RoadmapController : ControllerBase
         return Ok(ApiResponse<object>.Success(await _growth.ExportMyPersonalDataAsync(User.GetUserId(), ct)));
     }
 
+    [HttpGet("privacy/export/pdf")]
+    [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
+    [SwaggerOperation(Summary = "Export authenticated user's personal data as PDF (excludes passwords, tokens & internal secrets)")]
+    public async Task<IActionResult> ExportMyDataPdf(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var pdf = await _growth.ExportMyPersonalDataPdfAsync(User.GetUserId(), ct);
+        return File(pdf, "application/pdf", $"stayspace-personal-data-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
     [HttpPost("privacy/delete-account")]
     [Authorize(Roles = "Seeker,Tenant,Owner")]
     [SwaggerOperation(Summary = "Permanently anonymize PII and deactivate account while retaining legal/financial ledger records")]

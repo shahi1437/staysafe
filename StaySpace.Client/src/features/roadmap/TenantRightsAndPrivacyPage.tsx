@@ -32,6 +32,27 @@ export const TenantRightsAndPrivacyPage: React.FC = () => {
     }
   };
 
+  const handleExportPdf = async () => {
+    try {
+      setBusy(true);
+      const res = await apiClient.get('/client/privacy/export/pdf', { responseType: 'blob' });
+      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `stayspace-my-data-${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Personal data PDF export downloaded.');
+    } catch {
+      toast.error('Failed to export personal data PDF.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (confirmText.trim() !== 'DELETE MY ACCOUNT') {
       toast.error('Please type DELETE MY ACCOUNT exactly to confirm.');
@@ -82,12 +103,17 @@ export const TenantRightsAndPrivacyPage: React.FC = () => {
           <CardBody className="space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
               <div>
-                <p className="font-bold text-slate-800">Export My Personal Data (JSON)</p>
-                <p className="text-slate-500">Download your profile, bookings, emergency contacts, safety check-ins, and agreements.</p>
+                <p className="font-bold text-slate-800">Export My Personal Data (JSON / PDF)</p>
+                <p className="text-slate-500">Download your profile, bookings, emergency contacts, safety check-ins, and agreements (passwords &amp; security tokens excluded).</p>
               </div>
-              <Button variant="outline" size="sm" disabled={busy} onClick={handleExportJson}>
-                <Download className="h-4 w-4" /> Download JSON
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" disabled={busy} onClick={handleExportJson}>
+                  <Download className="h-4 w-4" /> Download JSON
+                </Button>
+                <Button variant="primary" size="sm" disabled={busy} onClick={handleExportPdf}>
+                  <Download className="h-4 w-4" /> Download PDF
+                </Button>
+              </div>
             </div>
 
             <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 space-y-2.5">

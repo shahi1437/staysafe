@@ -1,5 +1,8 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Roadmap.DTOs;
 using StaySpace.Application.Features.Roadmap.Services;
@@ -279,6 +282,106 @@ public class GrowthAndPrivacyService : IGrowthAndPrivacyService
         };
     }
 
+    public async Task<byte[]> ExportMyPersonalDataPdfAsync(Guid userId, CancellationToken ct = default)
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+            ?? throw new NotFoundException("User account not found.");
+
+        var properties = await _context.Properties.AsNoTracking()
+            .Where(p => p.OwnerId == userId && !p.IsDeleted)
+            .Select(p => new { p.Title, p.Area, p.City, p.BaseRent, p.IsApproved })
+            .ToListAsync(ct);
+
+        var bookings = await _context.Bookings.AsNoTracking()
+            .Include(b => b.Property)
+            .Where(b => b.SeekerId == userId && !b.IsDeleted)
+            .Select(b => new { Title = b.Property.Title, Status = b.Status.ToString(), b.MoveInDate })
+            .ToListAsync(ct);
+
+        var agreements = await _context.RentalAgreements.AsNoTracking()
+            .Where(a => (a.TenantId == userId || a.OwnerId == userId) && !a.IsDeleted)
+            .Select(a => new { a.AgreementNumber, a.Status, a.VersionNumber, a.MonthlyRent, a.StartDate, a.EndDate })
+            .ToListAsync(ct);
+
+        var contacts = await _context.EmergencyContacts.AsNoTracking()
+            .Where(c => c.UserId == userId && !c.IsDeleted)
+            .Select(c => new { c.FullName, c.Relationship, c.Phone })
+            .ToListAsync(ct);
+
+        // Strictly excludes password hashes, JWT tokens, OTP hashes, and internal security secrets
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(36);
+                page.DefaultTextStyle(x => x.FontSize(10).FontColor(Colors.Grey.Darken4));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text("STAYSPACE BD — PERSONAL DATA EXPORT").Bold().FontSize(15).FontColor(Colors.Teal.Darken3);
+                    col.Item().Text($"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC  |  Strictly Confidential User Copy").FontSize(8.5f).FontColor(Colors.Grey.Darken1);
+                });
+
+                page.Content().PaddingVertical(12).Column(col =>
+                {
+                    col.Spacing(10);
+                    col.Item().Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Column(c =>
+                    {
+                        c.Item().Text("ACCOUNT PROFILE").Bold().FontColor(Colors.Teal.Darken2);
+                        c.Item().Text($"Full Name: {user.FullName}");
+                        c.Item().Text($"Email: {user.Email}");
+                        c.Item().Text($"Phone: {user.Phone}");
+                        c.Item().Text($"Role: {user.Role}  |  Created: {user.CreatedAt:yyyy-MM-dd}");
+                    });
+
+                    col.Item().Column(c =>
+                    {
+                        c.Item().Text($"OWNED PROPERTIES ({properties.Count})").Bold().FontColor(Colors.Teal.Darken2);
+                        if (properties.Count == 0) c.Item().Text("None recorded.").FontSize(9);
+                        foreach (var p in properties)
+                            c.Item().Text($"• {p.Title} ({p.Area}, {p.City}) — BDT {p.BaseRent:N0}/mo · Approved: {p.IsApproved}").FontSize(9);
+                    });
+
+                    col.Item().Column(c =>
+                    {
+                        c.Item().Text($"BOOKINGS ({bookings.Count})").Bold().FontColor(Colors.Teal.Darken2);
+                        if (bookings.Count == 0) c.Item().Text("None recorded.").FontSize(9);
+                        foreach (var b in bookings)
+                            c.Item().Text($"• {b.Title} — Status: {b.Status} · Move-in: {b.MoveInDate:yyyy-MM-dd}").FontSize(9);
+                    });
+
+                    col.Item().Column(c =>
+                    {
+                        c.Item().Text($"DIGITAL AGREEMENTS ({agreements.Count})").Bold().FontColor(Colors.Teal.Darken2);
+                        if (agreements.Count == 0) c.Item().Text("None recorded.").FontSize(9);
+                        foreach (var a in agreements)
+                            c.Item().Text($"• {a.AgreementNumber} (v{a.VersionNumber}) — {a.Status} · BDT {a.MonthlyRent:N0}/mo ({a.StartDate:yyyy-MM-dd} to {a.EndDate:yyyy-MM-dd})").FontSize(9);
+                    });
+
+                    col.Item().Column(c =>
+                    {
+                        c.Item().Text($"TRUSTED EMERGENCY CONTACTS ({contacts.Count})").Bold().FontColor(Colors.Teal.Darken2);
+                        if (contacts.Count == 0) c.Item().Text("None recorded.").FontSize(9);
+                        foreach (var ec in contacts)
+                            c.Item().Text($"• {ec.FullName} ({ec.Relationship}) — {ec.Phone}").FontSize(9);
+                    });
+
+                    col.Item().PaddingTop(8).Text("Security Notice: Password hashes, authentication tokens, OTP hashes, and internal audit secrets are excluded from user data exports.")
+                        .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
+                });
+
+                page.Footer().AlignCenter().Text(x =>
+                {
+                    x.Span("StaySpace BD Privacy Export · Page ");
+                    x.CurrentPageNumber();
+                });
+            });
+        }).GeneratePdf();
+    }
+
     public async Task<bool> DeleteAndAnonymizeAccountAsync(Guid userId, DeleteAccountRequestDto dto, CancellationToken ct = default)
     {
         if (dto == null || !string.Equals(dto.ConfirmationText?.Trim(), "DELETE MY ACCOUNT", StringComparison.Ordinal))
@@ -359,42 +462,95 @@ public class GrowthAndPrivacyService : IGrowthAndPrivacyService
         return new BulkModerationResultDto { RequestedCount = ids.Count, UpdatedCount = props.Count, Action = actionName };
     }
 
-    public async Task<string> ExportPropertiesCsvForAdminAsync(CancellationToken ct = default)
+    public async Task<string> ExportPropertiesCsvForAdminAsync(
+        string? status = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        Guid? adminId = null,
+        string? adminEmail = null,
+        CancellationToken ct = default)
     {
-        var props = await _context.Properties
-            .AsNoTracking()
-            .Include(p => p.Owner)
-            .Where(p => !p.IsDeleted)
-            .OrderByDescending(p => p.CreatedAt)
-            .ToListAsync(ct);
-
+        var (headers, rows) = await BuildFilteredPropertiesReportRowsAsync(status, fromUtc, toUtc, "CSV", adminId, adminEmail, ct);
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Title,Area,City,BaseRent,RoomCount,IsApproved,IsActive,IsVerified,OwnerName,CreatedAtUtc");
-        foreach (var p in props)
+        sb.AppendLine(string.Join(",", headers));
+        foreach (var row in rows)
         {
-            sb.AppendLine(string.Join(",",
-                CsvCell(p.Id.ToString()),
-                CsvCell(p.Title),
-                CsvCell(p.Area),
-                CsvCell(p.City),
-                p.BaseRent.ToString("F2"),
-                p.RoomCount,
-                p.IsApproved,
-                p.IsActive,
-                p.IsVerified,
-                CsvCell(p.Owner?.FullName ?? string.Empty),
-                p.CreatedAt.ToString("O")));
+            sb.AppendLine(string.Join(",", row.Select(SpreadsheetExportHelper.EscapeCsvCell)));
         }
         return sb.ToString();
     }
 
-    private static string CsvCell(string value)
+    public async Task<byte[]> ExportPropertiesXlsxForAdminAsync(
+        string? status = null,
+        DateTime? fromUtc = null,
+        DateTime? toUtc = null,
+        Guid? adminId = null,
+        string? adminEmail = null,
+        CancellationToken ct = default)
     {
-        // Guard against CSV formula injection (=, +, -, @)
-        var v = value ?? string.Empty;
-        if (v.Length > 0 && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@'))
-            v = "'" + v;
-        return $"\"{v.Replace("\"", "\"\"")}\"";
+        var (headers, rows) = await BuildFilteredPropertiesReportRowsAsync(status, fromUtc, toUtc, "XLSX", adminId, adminEmail, ct);
+        return SpreadsheetExportHelper.BuildXlsx("StaySpace Properties", headers, rows);
+    }
+
+    private async Task<(IReadOnlyList<string> Headers, List<IReadOnlyList<string>> Rows)> BuildFilteredPropertiesReportRowsAsync(
+        string? status,
+        DateTime? fromUtc,
+        DateTime? toUtc,
+        string format,
+        Guid? adminId,
+        string? adminEmail,
+        CancellationToken ct)
+    {
+        var query = _context.Properties
+            .AsNoTracking()
+            .Include(p => p.Owner)
+            .Where(p => !p.IsDeleted);
+
+        if (string.Equals(status, "Approved", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(p => p.IsApproved && p.IsActive);
+        else if (string.Equals(status, "Pending", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(p => !p.IsApproved);
+        else if (string.Equals(status, "Inactive", StringComparison.OrdinalIgnoreCase))
+            query = query.Where(p => !p.IsActive);
+
+        if (fromUtc.HasValue)
+            query = query.Where(p => p.CreatedAt >= DateTime.SpecifyKind(fromUtc.Value, DateTimeKind.Utc));
+        if (toUtc.HasValue)
+            query = query.Where(p => p.CreatedAt <= DateTime.SpecifyKind(toUtc.Value, DateTimeKind.Utc));
+
+        var props = await query.OrderByDescending(p => p.CreatedAt).Take(5000).ToListAsync(ct);
+
+        if (adminId.HasValue)
+        {
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorId = adminId.Value,
+                ActorEmail = adminEmail ?? "admin",
+                Action = $"ADMIN_EXPORT_PROPERTIES_{format}",
+                TargetType = "PropertyReport",
+                TargetId = $"{props.Count} rows",
+                Details = $"Exported {props.Count} properties as {format} (status={status ?? "All"}, from={fromUtc?.ToString("yyyy-MM-dd") ?? "any"}, to={toUtc?.ToString("yyyy-MM-dd") ?? "any"})."
+            });
+            await _context.SaveChangesAsync(ct);
+        }
+
+        var headers = new[] { "Id", "Title", "Area", "City", "BaseRentBdt", "RoomCount", "IsApproved", "IsActive", "IsVerified", "OwnerName", "CreatedAtUtc" };
+        var rows = props.Select(p => (IReadOnlyList<string>)new[]
+        {
+            p.Id.ToString(),
+            p.Title,
+            p.Area,
+            p.City,
+            p.BaseRent.ToString("F2"),
+            p.RoomCount.ToString(),
+            p.IsApproved.ToString(),
+            p.IsActive.ToString(),
+            p.IsVerified.ToString(),
+            p.Owner?.FullName ?? string.Empty,
+            p.CreatedAt.ToString("O")
+        }).ToList();
+
+        return (headers, rows);
     }
 
     private static string SanitizeIcsText(string input)

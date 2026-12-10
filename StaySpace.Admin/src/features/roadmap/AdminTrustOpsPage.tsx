@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
-import { ShieldAlert, Scale, Download, Loader2, Check } from 'lucide-react'
+import { ShieldAlert, Scale, Download, Check, FileSpreadsheet } from 'lucide-react'
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { StatusState } from '../../components/ui/StatusState'
 import apiClient from '../../lib/apiClient'
 
 interface ScamRiskItem {
@@ -30,6 +31,10 @@ interface DepositDisputeItem {
 
 export default function AdminTrustOpsPage() {
   const [tab, setTab] = useState<'scam' | 'disputes'>('scam')
+  const [exportStatus, setExportStatus] = useState<string>('')
+  const [exportFrom, setExportFrom] = useState<string>('')
+  const [exportTo, setExportTo] = useState<string>('')
+  const [exporting, setExporting] = useState(false)
   const qc = useQueryClient()
 
   const { data: scamQueue = [], isLoading: scamLoading } = useQuery<ScamRiskItem[]>({
@@ -61,20 +66,34 @@ export default function AdminTrustOpsPage() {
     onError: () => toast.error('Failed to resolve dispute'),
   })
 
-  async function handleExportCsv() {
+  function buildExportQuery() {
+    const params = new URLSearchParams()
+    if (exportStatus) params.set('status', exportStatus)
+    if (exportFrom) params.set('fromUtc', new Date(exportFrom).toISOString())
+    if (exportTo) params.set('toUtc', new Date(`${exportTo}T23:59:59Z`).toISOString())
+    const qs = params.toString()
+    return qs ? `?${qs}` : ''
+  }
+
+  async function handleExport(format: 'csv' | 'xlsx') {
     try {
-      const res = await apiClient.get('/admin/roadmap/reports/properties.csv', { responseType: 'blob' })
+      setExporting(true)
+      const res = await apiClient.get(`/admin/roadmap/reports/properties.${format}${buildExportQuery()}`, {
+        responseType: 'blob',
+      })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `stayspace-properties-${new Date().toISOString().slice(0, 10)}.csv`
+      a.download = `stayspace-properties-${new Date().toISOString().slice(0, 10)}.${format}`
       document.body.appendChild(a)
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
-      toast.success('CSV report downloaded')
+      toast.success(`${format.toUpperCase()} report downloaded`)
     } catch {
-      toast.error('CSV export failed')
+      toast.error(`${format.toUpperCase()} export failed`)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -87,12 +106,42 @@ export default function AdminTrustOpsPage() {
             Trust Operations, Scam Review &amp; Disputes
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Explainable scam risk review queue (manual moderation only), deposit dispute mediation, and CSV reporting.
+            Explainable scam risk review queue (manual moderation only), deposit dispute mediation, and audited CSV/Excel exports.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={handleExportCsv}>
-          <Download className="h-4 w-4 mr-1.5" /> Export Properties CSV
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={exportStatus}
+            onChange={(e) => setExportStatus(e.target.value)}
+            aria-label="Filter export by status"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700"
+          >
+            <option value="">All Statuses</option>
+            <option value="Approved">Approved &amp; Active</option>
+            <option value="Pending">Pending Approval</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+          <input
+            type="date"
+            value={exportFrom}
+            onChange={(e) => setExportFrom(e.target.value)}
+            aria-label="Export from date"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
+          />
+          <input
+            type="date"
+            value={exportTo}
+            onChange={(e) => setExportTo(e.target.value)}
+            aria-label="Export to date"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
+          />
+          <Button variant="secondary" size="sm" disabled={exporting} onClick={() => handleExport('csv')}>
+            <Download className="h-4 w-4 mr-1" /> CSV
+          </Button>
+          <Button size="sm" disabled={exporting} onClick={() => handleExport('xlsx')}>
+            <FileSpreadsheet className="h-4 w-4 mr-1" /> Excel (.xlsx)
+          </Button>
+        </div>
       </div>
 
       <div className="flex gap-2 border-b border-slate-200 pb-3">
@@ -117,9 +166,9 @@ export default function AdminTrustOpsPage() {
           <CardHeader><h2 className="text-base font-semibold text-slate-900">Explainable Listing Risk Indicators</h2></CardHeader>
           <CardBody>
             {scamLoading ? (
-              <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-indigo-600" /></div>
+              <StatusState variant="loading" message="Analyzing listing risk indicators..." />
             ) : scamQueue.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500">No listings currently flagged with risk indicators.</p>
+              <StatusState variant="empty" title="Clean Queue" message="No listings currently flagged with risk indicators." />
             ) : (
               <div className="space-y-3">
                 {scamQueue.map((item) => (
@@ -146,9 +195,9 @@ export default function AdminTrustOpsPage() {
           <CardHeader><h2 className="text-base font-semibold text-slate-900">Deposit Dispute Mediation Queue</h2></CardHeader>
           <CardBody>
             {disputesLoading ? (
-              <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-indigo-600" /></div>
+              <StatusState variant="loading" message="Loading deposit disputes..." />
             ) : disputes.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500">No deposit disputes recorded.</p>
+              <StatusState variant="empty" title="No Disputes" message="No deposit disputes recorded." />
             ) : (
               <div className="space-y-3">
                 {disputes.map((d) => (

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   MapPin, Wifi, Zap, Wind, ShieldCheck, Car, Tv, ChefHat,
   BedDouble, Bath, DoorOpen, CheckCircle2, ArrowLeft, Share2, Heart,
-  Phone, MessageSquare, Sparkles, Star, Mail, Send,
+  Phone, MessageSquare, Sparkles, Star, Mail, Send, WifiOff,
 } from 'lucide-react';
 import { getPropertyDetails } from '../search/services/searchApi';
 import { Badge } from '../../components/ui/Badge';
@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { useAuthStore } from '../../store/authStore';
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+import { saveListingOffline, removeOfflineListing, listOfflineListings } from '../../lib/offlineListingsDb';
 import toast from 'react-hot-toast';
 import type { PropertyReviewsSummary, Seat } from '../../types/property.types';
 
@@ -45,6 +46,7 @@ export const PropertyDetailPage: React.FC = () => {
   const [notes, setNotes] = React.useState('');
   const [submittingBooking, setSubmittingBooking] = React.useState(false);
   const [isFavorited, setIsFavorited] = React.useState(false);
+  const [isSavedOffline, setIsSavedOffline] = React.useState(false);
   const [reviewsSummary, setReviewsSummary] = React.useState<PropertyReviewsSummary | null>(null);
   const [reviewRating, setReviewRating] = React.useState(5);
   const [reviewComment, setReviewComment] = React.useState('');
@@ -73,7 +75,12 @@ export const PropertyDetailPage: React.FC = () => {
 
   React.useEffect(() => {
     loadEngagementData();
-  }, [loadEngagementData]);
+    if (id) {
+      listOfflineListings()
+        .then((items) => setIsSavedOffline(items.some((i) => i.id === id)))
+        .catch(() => {});
+    }
+  }, [loadEngagementData, id]);
 
   React.useEffect(() => {
     if (!isLoading && property && typeof window !== 'undefined' && window.location.hash === '#reviews') {
@@ -107,12 +114,58 @@ export const PropertyDetailPage: React.FC = () => {
     }
   };
 
+  const shareCardUrl = React.useMemo(() => {
+    if (!property) return window.location.href;
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
+    return `${apiBase}/public/share/property/${property.id}`;
+  }, [property]);
+
   const handleShare = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.success('Property link copied!');
+      await navigator.clipboard.writeText(shareCardUrl);
+      toast.success('Shareable Open Graph listing link copied!');
     } catch {
       toast('Copy this page URL from your browser address bar.');
+    }
+  };
+
+  const handleShareWhatsApp = () => {
+    if (!property) return;
+    const text = `Check out "${property.title}" in ${property.area}, ${property.city} (BDT ${property.baseRent.toLocaleString()}/mo) on StaySpace: ${shareCardUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareFacebook = () => {
+    window.open(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareCardUrl)}`,
+      '_blank',
+      'noopener,noreferrer',
+    );
+  };
+
+  const handleToggleOffline = async () => {
+    if (!property) return;
+    try {
+      if (isSavedOffline) {
+        await removeOfflineListing(property.id);
+        setIsSavedOffline(false);
+        toast.success('Removed from offline saved listings.');
+      } else {
+        await saveListingOffline({
+          id: property.id,
+          title: property.title,
+          area: property.area,
+          city: property.city,
+          propertyType: property.propertyType,
+          genderTarget: property.genderTarget,
+          baseRent: property.baseRent,
+          coverImageUrl: resolveMediaUrl(property.coverImageUrl) || undefined,
+        });
+        setIsSavedOffline(true);
+        toast.success('Saved for offline access in IndexedDB (7-day cache).');
+      }
+    } catch {
+      toast.error('Offline storage is unavailable in this browser.');
     }
   };
 
@@ -284,8 +337,36 @@ export const PropertyDetailPage: React.FC = () => {
                 )}
                 <button
                   type="button"
+                  onClick={handleToggleOffline}
+                  title={isSavedOffline ? 'Saved Offline (IndexedDB)' : 'Save for Offline Viewing'}
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
+                    isSavedOffline
+                      ? 'border-teal-300 bg-teal-50 text-teal-700'
+                      : 'border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200'
+                  }`}
+                >
+                  <WifiOff className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  title="Share on WhatsApp"
+                  className="flex h-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                >
+                  WA
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareFacebook}
+                  title="Share on Facebook"
+                  className="flex h-10 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+                >
+                  FB
+                </button>
+                <button
+                  type="button"
                   onClick={handleShare}
-                  title="Copy Link"
+                  title="Copy Share Card Link"
                   className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200 transition-colors"
                 >
                   <Share2 className="h-4 w-4" />

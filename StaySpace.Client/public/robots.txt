@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /search
+Allow: /area/
+Allow: /property/
+Allow: /insights
+Allow: /tenant-rights
+Disallow: /portal/
+Disallow: /login
+Disallow: /register
+Disallow: /notifications
+Disallow: /profile
+Disallow: /payment/
+Disallow: /safety/share/
+Disallow: /agreements/verify/
+
+Sitemap: https://staysafe-bd.vercel.app/api/v1/public/seo/sitemap.xml

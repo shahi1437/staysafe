@@ -44,8 +44,10 @@ public interface IGrowthAndPrivacyService
     Task<string?> GenerateVisitIcsAsync(Guid visitId, Guid userId, CancellationToken ct = default);
 
     Task<object> ExportMyPersonalDataAsync(Guid userId, CancellationToken ct = default);
+    Task<byte[]> ExportMyPersonalDataPdfAsync(Guid userId, CancellationToken ct = default);
     Task<bool> DeleteAndAnonymizeAccountAsync(Guid userId, DeleteAccountRequestDto dto, CancellationToken ct = default);
 
     Task<BulkModerationResultDto> BulkModeratePropertiesAsync(BulkModeratePropertiesDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
-    Task<string> ExportPropertiesCsvForAdminAsync(CancellationToken ct = default);
+    Task<string> ExportPropertiesCsvForAdminAsync(string? status = null, DateTime? fromUtc = null, DateTime? toUtc = null, Guid? adminId = null, string? adminEmail = null, CancellationToken ct = default);
+    Task<byte[]> ExportPropertiesXlsxForAdminAsync(string? status = null, DateTime? fromUtc = null, DateTime? toUtc = null, Guid? adminId = null, string? adminEmail = null, CancellationToken ct = default);
 }

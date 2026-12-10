@@ -58,10 +58,31 @@ public class AdminRoadmapController : ControllerBase
     }
 
     [HttpGet("reports/properties.csv")]
-    [SwaggerOperation(Summary = "Export sanitized properties CSV report (with CSV formula-injection protection)")]
-    public async Task<IActionResult> ExportPropertiesCsv(CancellationToken ct)
+    [SwaggerOperation(Summary = "Export sanitized properties CSV report with optional status/date filters and audit log")]
+    public async Task<IActionResult> ExportPropertiesCsv(
+        [FromQuery] string? status = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken ct = default)
     {
-        var csv = await _growth.ExportPropertiesCsvForAdminAsync(ct);
+        Response.Headers.CacheControl = "no-store";
+        var csv = await _growth.ExportPropertiesCsvForAdminAsync(status, fromUtc, toUtc, User.GetUserId(), User.FindFirstValue(ClaimTypes.Email), ct);
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", $"stayspace-properties-{DateTime.UtcNow:yyyyMMdd}.csv");
+    }
+
+    [HttpGet("reports/properties.xlsx")]
+    [SwaggerOperation(Summary = "Export genuine Excel (.xlsx) properties report with status/date filters, formula neutralization & audit log")]
+    public async Task<IActionResult> ExportPropertiesXlsx(
+        [FromQuery] string? status = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null,
+        CancellationToken ct = default)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var xlsx = await _growth.ExportPropertiesXlsxForAdminAsync(status, fromUtc, toUtc, User.GetUserId(), User.FindFirstValue(ClaimTypes.Email), ct);
+        return File(
+            xlsx,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            $"stayspace-properties-{DateTime.UtcNow:yyyyMMdd}.xlsx");
     }
 }

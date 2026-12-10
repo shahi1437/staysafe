@@ -37,6 +37,9 @@ const InsightsAndToolsPage = lazy(() =>
 const TenantRightsAndPrivacyPage = lazy(() =>
   import('../features/roadmap/TenantRightsAndPrivacyPage').then((m) => ({ default: m.TenantRightsAndPrivacyPage })),
 );
+const AreaLandingPage = lazy(() =>
+  import('../features/roadmap/AreaLandingPage').then((m) => ({ default: m.AreaLandingPage })),
+);
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -84,6 +87,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/agreements/verify/:code" element={<PublicAgreementVerifyPage />} />
         <Route path="/insights" element={<InsightsAndToolsPage />} />
         <Route path="/tenant-rights" element={<TenantRightsAndPrivacyPage />} />
+        <Route path="/area/:areaSlug" element={<AreaLandingPage />} />
       </Route>
 
       {/* Auth */}
