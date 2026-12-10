@@ -135,6 +135,16 @@ public class SafetyController : ControllerBase
         return Ok(ApiResponse<SafetyCheckInDto>.Success(updated, "Marked safe! Check-in completed."));
     }
 
+    [HttpPost("check-ins/{checkInId:guid}/cancel")]
+    [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
+    [SwaggerOperation(Summary = "Cancel an active safety check-in timer and revoke its share link")]
+    public async Task<IActionResult> CancelCheckIn([FromRoute] Guid checkInId, CancellationToken ct)
+    {
+        var updated = await _safetyService.CancelCheckInAsync(User.GetUserId(), checkInId, ct);
+        if (updated == null) return NotFound(ApiResponse<object>.Failure("Safety check-in not found."));
+        return Ok(ApiResponse<SafetyCheckInDto>.Success(updated, "Safety check-in cancelled."));
+    }
+
     [HttpPost("check-ins/{checkInId:guid}/revoke-share")]
     [Authorize(Roles = "Seeker,Tenant,Owner,SuperAdmin")]
     [SwaggerOperation(Summary = "Revoke a shareable safety check-in link immediately")]

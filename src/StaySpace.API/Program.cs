@@ -25,6 +25,7 @@ using StaySpace.Application.Features.Marketplace.Services;
 using StaySpace.Application.Features.Properties.Services;
 using StaySpace.Application.Features.Safety.Services;
 using StaySpace.Application.Features.Search.Services;
+using StaySpace.Application.Features.Trust.Services;
 using StaySpace.Application.Features.Verification.Services;
 using StaySpace.Infrastructure.Persistence;
 using StaySpace.Infrastructure.Persistence.Seeders;
@@ -155,6 +156,8 @@ builder.Services.AddScoped<IVacateNoticeService, VacateNoticeService>();
 builder.Services.AddScoped<IBillingService, BillingService>();
 builder.Services.AddHostedService<RentAlertHostedService>();
 builder.Services.AddScoped<ISafetyService, SafetyService>();
+builder.Services.AddScoped<IDigitalAgreementService, DigitalAgreementService>();
+builder.Services.AddScoped<IPropertyPoliceVerificationService, PropertyPoliceVerificationService>();
 builder.Services.AddHostedService<SafetyCheckInMonitorHostedService>();
 
 // Rate limiting for sensitive public/emergency safety endpoints

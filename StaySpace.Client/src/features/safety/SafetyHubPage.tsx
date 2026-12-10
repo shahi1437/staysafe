@@ -228,6 +228,20 @@ export const SafetyHubPage: React.FC = () => {
     }
   };
 
+  const handleCancelCheckIn = async (id: string) => {
+    try {
+      setBusyAction(true);
+      await apiClient.post(`/client/safety/check-ins/${id}/cancel`);
+      setLastShareToken(null);
+      toast.success('Safety timer cancelled and share link revoked.');
+      await loadAll();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not cancel safety timer.');
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleRevokeShare = async (id: string) => {
     try {
       setBusyAction(true);
@@ -386,6 +400,9 @@ export const SafetyHubPage: React.FC = () => {
                   </Button>
                   <Button variant="outline" size="sm" disabled={busyAction} onClick={() => handleRevokeShare(activeCheckIn.id)}>
                     <Link2Off className="h-3.5 w-3.5" /> Revoke Link
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={busyAction} onClick={() => handleCancelCheckIn(activeCheckIn.id)}>
+                    Cancel Timer
                   </Button>
                 </div>
               </div>

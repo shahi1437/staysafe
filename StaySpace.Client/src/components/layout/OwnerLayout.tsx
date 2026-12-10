@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   BedDouble,
   ReceiptText,
+  FileText,
   Wrench,
   LogOut,
   PlusCircle,
@@ -75,6 +76,7 @@ export const OwnerLayout: React.FC = () => {
     { to: '/portal/owner/tenants', label: lang === 'bn' ? 'ভাড়াটিয়া ও হিস্ট্রি' : 'Tenants & History', icon: Users },
     { to: '/portal/owner/allocations', label: lang === 'bn' ? 'রুম ও সিট বরাদ্দ' : 'Room Allocations', icon: BedDouble },
     { to: '/portal/owner/invoices', label: lang === 'bn' ? 'ভাড়া লেজার' : 'Rent Ledger', icon: ReceiptText },
+    { to: '/portal/owner/agreements', label: lang === 'bn' ? 'ডিজিটাল চুক্তি' : 'Digital Agreements', icon: FileText },
     { to: '/portal/owner/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench },
   ];
 

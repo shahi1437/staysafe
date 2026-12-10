@@ -523,6 +523,36 @@ public class SafetyService : ISafetyService
         return MapCheckInDto(checkIn, includeUserName: false);
     }
 
+    public async Task<SafetyCheckInDto?> CancelCheckInAsync(Guid userId, Guid checkInId, CancellationToken ct = default)
+    {
+        var checkIn = await _context.SafetyCheckIns
+            .Include(c => c.Property)
+            .FirstOrDefaultAsync(c => c.Id == checkInId && c.UserId == userId && !c.IsDeleted, ct);
+
+        if (checkIn == null) return null;
+
+        if (checkIn.Status != "Active")
+            throw new ValidationException("Only an Active safety check-in timer can be cancelled.");
+
+        var now = DateTime.UtcNow;
+        checkIn.Status = "Cancelled";
+        checkIn.IsShareRevoked = true;
+        checkIn.UpdatedAt = now;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = userId,
+            ActorEmail = string.Empty,
+            Action = "SAFETY_CHECKIN_CANCELLED",
+            TargetType = "SafetyCheckIn",
+            TargetId = checkIn.Id.ToString(),
+            Details = $"User cancelled active safety check-in '{checkIn.VisitTitle}'."
+        });
+
+        await _context.SaveChangesAsync(ct);
+        return MapCheckInDto(checkIn, includeUserName: false);
+    }
+
     public async Task<bool> RevokeShareLinkAsync(Guid userId, Guid checkInId, CancellationToken ct = default)
     {
         var checkIn = await _context.SafetyCheckIns

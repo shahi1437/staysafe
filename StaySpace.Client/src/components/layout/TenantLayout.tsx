@@ -113,6 +113,7 @@ export const TenantLayout: React.FC = () => {
         { to: '/portal/tenant/invoices', label: lang === 'bn' ? 'ভাড়া ও বিল' : 'Rent & Invoices', icon: CreditCard, end: false },
         { to: '/portal/tenant/leave-notice', label: lang === 'bn' ? 'বাসা ছাড়ার ফর্ম' : 'Leave Notice Form', icon: DoorOpen, end: false },
         { to: '/portal/tenant/agreement', label: lang === 'bn' ? 'চুক্তিপত্র' : 'Agreement', icon: FileText, end: false },
+        { to: '/portal/tenant/agreements', label: lang === 'bn' ? 'ডিজিটাল চুক্তি (PDF/QR)' : 'Digital Agreements', icon: FileText, end: false },
         { to: '/portal/tenant/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench, end: false },
       ];
 

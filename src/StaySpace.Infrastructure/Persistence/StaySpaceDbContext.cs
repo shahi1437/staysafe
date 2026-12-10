@@ -10,6 +10,7 @@ using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Entities.Properties;
 using StaySpace.Domain.Entities.Safety;
 using StaySpace.Domain.Entities.Subscriptions;
+using StaySpace.Domain.Entities.Trust;
 
 namespace StaySpace.Infrastructure.Persistence;
 
@@ -55,6 +56,9 @@ public class StaySpaceDbContext : DbContext
     public DbSet<PropertySafetyProfile> PropertySafetyProfiles => Set<PropertySafetyProfile>();
     public DbSet<EmergencyContact> EmergencyContacts => Set<EmergencyContact>();
     public DbSet<SafetyCheckIn> SafetyCheckIns => Set<SafetyCheckIn>();
+    public DbSet<AgreementVersion> AgreementVersions => Set<AgreementVersion>();
+    public DbSet<AgreementOtpChallenge> AgreementOtpChallenges => Set<AgreementOtpChallenge>();
+    public DbSet<PropertyPoliceVerification> PropertyPoliceVerifications => Set<PropertyPoliceVerification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

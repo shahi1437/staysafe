@@ -20,6 +20,7 @@ public interface ISafetyService
     Task<SafetyCheckInDto> StartCheckInAsync(Guid userId, StartSafetyCheckInDto dto, CancellationToken ct = default);
     Task<SafetyCheckInDto?> ExtendCheckInAsync(Guid userId, Guid checkInId, ExtendSafetyCheckInDto dto, CancellationToken ct = default);
     Task<SafetyCheckInDto?> MarkSafeAsync(Guid userId, Guid checkInId, CancellationToken ct = default);
+    Task<SafetyCheckInDto?> CancelCheckInAsync(Guid userId, Guid checkInId, CancellationToken ct = default);
     Task<bool> RevokeShareLinkAsync(Guid userId, Guid checkInId, CancellationToken ct = default);
     Task<List<SafetyCheckInDto>> GetMyCheckInsAsync(Guid userId, CancellationToken ct = default);
     Task<PublicSafetyShareDto?> GetPublicShareCheckInAsync(string rawToken, CancellationToken ct = default);
