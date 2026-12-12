@@ -257,6 +257,24 @@ export const PropertyDetailPage: React.FC = () => {
                     {property.genderTarget}
                   </Badge>
                   {property.isVerified && <Badge variant="success"><CheckCircle2 className="h-3 w-3" /> Verified</Badge>}
+                  {property.isPoliceVerified && (
+                    <span
+                      title={
+                        property.policeVerifiedAt
+                          ? `Verified ${new Date(property.policeVerifiedAt).toLocaleDateString()}${property.policeVerificationExpiresAt ? ` · Valid until ${new Date(property.policeVerificationExpiresAt).toLocaleDateString()}` : ''}`
+                          : 'Police Verified Residence'
+                      }
+                      className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold text-indigo-700"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Police Verified
+                      {property.policeVerificationExpiresAt && (
+                        <span className="font-normal text-indigo-600">
+                          (until {new Date(property.policeVerificationExpiresAt).toLocaleDateString()})
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </div>
                 <h1 className="text-2xl font-bold text-slate-800">{property.title}</h1>
                 <div className="mt-2 flex items-center gap-1.5 text-slate-600 text-sm font-medium">
@@ -531,9 +549,35 @@ export const PropertyDetailPage: React.FC = () => {
               )}
               <hr className="border-slate-100" />
               {canBook ? (
-                <Button className="w-full" size="lg" onClick={() => handleBookNow()}>
-                  Book / Enquire Now
-                </Button>
+                <div className="space-y-2.5">
+                  <Button className="w-full" size="lg" onClick={() => handleBookNow()}>
+                    Book / Enquire Now
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={async () => {
+                      if (!isAuthenticated) {
+                        toast('Please sign in to chat with the landlord safely.');
+                        navigate('/login');
+                        return;
+                      }
+                      try {
+                        const res = await apiClient.post('/client/chat/conversations', {
+                          propertyId: property.id,
+                          initialMessage: `Hi, I am interested in ${property.title}. Is it currently available?`,
+                        });
+                        const conv = res.data?.data ?? res.data;
+                        navigate(conv?.id ? `/portal/tenant/messages?conv=${conv.id}` : '/portal/tenant/messages');
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.message || 'Could not open chat.');
+                      }
+                    }}
+                  >
+                    <MessageSquare className="h-4 w-4 text-teal-600" /> Message Owner (Privacy Chat)
+                  </Button>
+                </div>
               ) : (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 font-medium text-center">
                   Signed in as <strong>{user?.role}</strong>. Booking is strictly reserved for Seeker or Tenant accounts.

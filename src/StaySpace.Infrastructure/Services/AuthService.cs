@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
+using StaySpace.Application.Common.Interfaces;
 using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Domain.Entities.Audit;
@@ -20,16 +23,38 @@ public class AuthService : IAuthService
 
     private readonly StaySpaceDbContext _context;
     private readonly TokenService _tokenService;
+    private readonly IEmailDeliveryService _emailService;
+    private readonly IConfiguration? _config;
 
     public AuthService(StaySpaceDbContext context, TokenService tokenService)
+        : this(
+            context,
+            tokenService,
+            new BrevoEmailDeliveryService(null),
+            null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public AuthService(
+        StaySpaceDbContext context,
+        TokenService tokenService,
+        IEmailDeliveryService emailService,
+        IConfiguration? config)
     {
         _context = context;
         _tokenService = tokenService;
+        _emailService = emailService;
+        _config = config;
     }
+
+    private bool RequireEmailVerification =>
+        string.Equals(_config?["Auth:RequireEmailOtpVerification"], "true", StringComparison.OrdinalIgnoreCase) ||
+        !string.IsNullOrWhiteSpace(_config?["Email:BrevoApiKey"]);
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
-        var email = request.Email.Trim().ToLower();
+        var email = request.Email.Trim().ToLowerInvariant();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
         if (user == null || !VerifyPassword(request.Password, user.PasswordHash))
@@ -40,6 +65,11 @@ public class AuthService : IAuthService
         if (!user.IsActive)
         {
             throw new ValidationException("Account is deactivated. Please contact support.");
+        }
+
+        if (RequireEmailVerification && !user.IsEmailVerified)
+        {
+            throw new ValidationException("Email is not verified yet. Please enter your 6-digit verification OTP to activate your account.");
         }
 
         // Transparently upgrade legacy SHA-256 password hash to salted PBKDF2 on successful login
@@ -61,7 +91,8 @@ public class AuthService : IAuthService
                 Email = user.Email,
                 Phone = user.Phone,
                 Role = user.Role,
-                AvatarUrl = user.AvatarUrl
+                AvatarUrl = user.AvatarUrl,
+                IsEmailVerified = user.IsEmailVerified
             },
             Token = token,
             ExpiresAt = expiresAt
@@ -73,21 +104,15 @@ public class AuthService : IAuthService
         if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length < 2)
             throw new ValidationException("Full name must be at least 2 characters.");
 
-        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
-            throw new ValidationException("Please enter a valid email address.");
-
         if (string.IsNullOrWhiteSpace(request.Phone) || request.Phone.Trim().Length < 10)
             throw new ValidationException("Please enter a valid mobile number (at least 10 digits).");
 
         if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 6)
             throw new ValidationException("Password must be at least 6 characters.");
 
-        var email = request.Email.Trim().ToLower();
-        var exists = await _context.Users.AnyAsync(u => u.Email.ToLower() == email, ct);
-        if (exists)
-        {
-            throw new ValidationException("Email address is already in use.");
-        }
+        var emailCheck = await _emailService.ValidateEmailDeliverabilityAsync(request.Email, ct);
+        if (!emailCheck.IsValid)
+            throw new ValidationException(emailCheck.Error ?? "Please enter a valid deliverable email address.");
 
         if (request.Role == UserRole.Police)
         {
@@ -102,30 +127,85 @@ public class AuthService : IAuthService
             _ => UserRole.Seeker
         };
 
-        var user = new ApplicationUser
-        {
-            FullName = request.FullName.Trim(),
-            Email = email,
-            Phone = request.Phone.Trim(),
-            PasswordHash = HashPassword(request.Password),
-            Role = assignedRole,
-            IsActive = true,
-            IsVerified = assignedRole != UserRole.Owner // Owners await KYC; Seekers/Tenants verified immediately
-        };
+        var email = request.Email.Trim().ToLowerInvariant();
+        var existingUser = await _context.Users
+            .Include(u => u.KycDocument)
+            .FirstOrDefaultAsync(u => u.Email.ToLower() == email, ct);
 
-        if (user.Role == UserRole.Owner)
+        if (existingUser != null && existingUser.IsEmailVerified)
         {
-            user.KycDocument = new OwnerKycDocument
-            {
-                User = user,
-                BusinessName = $"{user.FullName}'s Properties",
-                NidNumber = "NID-PENDING",
-                VerificationStatus = "Pending"
-            };
+            throw new ValidationException("Email address is already in use.");
         }
 
-        _context.Users.Add(user);
+        var requireOtp = RequireEmailVerification;
+        ApplicationUser user;
+
+        if (existingUser != null)
+        {
+            existingUser.FullName = request.FullName.Trim();
+            existingUser.Phone = request.Phone.Trim();
+            existingUser.PasswordHash = HashPassword(request.Password);
+            existingUser.Role = assignedRole;
+            existingUser.IsActive = true;
+            existingUser.IsVerified = assignedRole != UserRole.Owner;
+            existingUser.IsEmailVerified = !requireOtp;
+            existingUser.EmailVerifiedAt = requireOtp ? null : DateTime.UtcNow;
+            existingUser.UpdatedAt = DateTime.UtcNow;
+            user = existingUser;
+        }
+        else
+        {
+            user = new ApplicationUser
+            {
+                FullName = request.FullName.Trim(),
+                Email = email,
+                Phone = request.Phone.Trim(),
+                PasswordHash = HashPassword(request.Password),
+                Role = assignedRole,
+                IsActive = true,
+                IsVerified = assignedRole != UserRole.Owner,
+                IsEmailVerified = !requireOtp,
+                EmailVerifiedAt = requireOtp ? null : DateTime.UtcNow
+            };
+
+            if (user.Role == UserRole.Owner)
+            {
+                user.KycDocument = new OwnerKycDocument
+                {
+                    User = user,
+                    BusinessName = $"{user.FullName}'s Properties",
+                    NidNumber = "NID-PENDING",
+                    VerificationStatus = "Pending"
+                };
+            }
+
+            _context.Users.Add(user);
+        }
+
         await _context.SaveChangesAsync(ct);
+
+        if (requireOtp)
+        {
+            var dispatch = await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, "EmailVerification", enforceCooldown: false, ct);
+            return new AuthResponse
+            {
+                User = new UserDto
+                {
+                    Id = user.Id,
+                    FullName = user.FullName,
+                    Email = user.Email,
+                    Phone = user.Phone,
+                    Role = user.Role,
+                    AvatarUrl = user.AvatarUrl,
+                    IsEmailVerified = false
+                },
+                Token = string.Empty,
+                ExpiresAt = DateTime.UtcNow,
+                RequiresEmailVerification = true,
+                VerificationHint = dispatch.Message,
+                DevOtpPreview = dispatch.DevOtpPreview
+            };
+        }
 
         var (token, expiresAt) = _tokenService.GenerateToken(user);
 
@@ -137,11 +217,243 @@ public class AuthService : IAuthService
                 FullName = user.FullName,
                 Email = user.Email,
                 Phone = user.Phone,
-                Role = user.Role
+                Role = user.Role,
+                AvatarUrl = user.AvatarUrl,
+                IsEmailVerified = user.IsEmailVerified
             },
             Token = token,
             ExpiresAt = expiresAt
         };
+    }
+
+    public async Task<AuthResponse> VerifyEmailOtpAsync(VerifyEmailOtpRequest request, CancellationToken ct = default)
+    {
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct)
+                   ?? throw new NotFoundException("Account not found for this email address.");
+
+        await ConsumeOtpInternalAsync(email, "EmailVerification", request.OtpCode, ct);
+
+        user.IsEmailVerified = true;
+        user.EmailVerifiedAt ??= DateTime.UtcNow;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = user.Id,
+            ActorEmail = user.Email,
+            Action = "EMAIL_VERIFIED_OTP",
+            TargetType = "User",
+            TargetId = user.Id.ToString(),
+            Details = $"Verified email ownership for {user.Email} via 6-digit OTP."
+        });
+
+        await _context.SaveChangesAsync(ct);
+
+        var (token, expiresAt) = _tokenService.GenerateToken(user);
+        return new AuthResponse
+        {
+            User = new UserDto
+            {
+                Id = user.Id,
+                FullName = user.FullName,
+                Email = user.Email,
+                Phone = user.Phone,
+                Role = user.Role,
+                AvatarUrl = user.AvatarUrl,
+                IsEmailVerified = true
+            },
+            Token = token,
+            ExpiresAt = expiresAt,
+            RequiresEmailVerification = false
+        };
+    }
+
+    public async Task<OtpDispatchResponse> ResendEmailOtpAsync(ResendEmailOtpRequest request, CancellationToken ct = default)
+    {
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct)
+                   ?? throw new NotFoundException("Account not found for this email.");
+
+        if (user.IsEmailVerified)
+        {
+            return new OtpDispatchResponse
+            {
+                Email = user.Email,
+                Dispatched = false,
+                Message = "This email is already verified. You can sign in directly."
+            };
+        }
+
+        return await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, "EmailVerification", enforceCooldown: true, ct);
+    }
+
+    public async Task<OtpDispatchResponse> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default)
+    {
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+            throw new ValidationException("Please enter a valid email address.");
+
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted && u.IsActive, ct);
+        if (user == null)
+        {
+            return new OtpDispatchResponse
+            {
+                Email = email,
+                Dispatched = false,
+                ExpiresInMinutes = 10,
+                Message = "If an active account exists for this email, a 6-digit password reset OTP has been sent."
+            };
+        }
+
+        return await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, "PasswordReset", enforceCooldown: true, ct);
+    }
+
+    public async Task<bool> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
+    {
+        var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+            throw new ValidationException("New password must be at least 6 characters.");
+
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted && u.IsActive, ct)
+                   ?? throw new NotFoundException("Account not found.");
+
+        await ConsumeOtpInternalAsync(email, "PasswordReset", request.OtpCode, ct);
+
+        user.PasswordHash = HashPassword(request.NewPassword);
+        user.IsEmailVerified = true;
+        user.EmailVerifiedAt ??= DateTime.UtcNow;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = user.Id,
+            ActorEmail = user.Email,
+            Action = "PASSWORD_RESET_OTP",
+            TargetType = "User",
+            TargetId = user.Id.ToString(),
+            Details = $"Password reset completed via verified email OTP for {user.Email}."
+        });
+
+        await _context.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<OtpDispatchResponse> IssuePurposeOtpAsync(Guid userId, string purpose, CancellationToken ct = default)
+    {
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+                   ?? throw new NotFoundException("User account not found.");
+
+        return await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, purpose, enforceCooldown: true, ct);
+    }
+
+    public async Task<bool> VerifyPurposeOtpAsync(Guid userId, string purpose, string otpCode, CancellationToken ct = default)
+    {
+        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct)
+                   ?? throw new NotFoundException("User account not found.");
+
+        await ConsumeOtpInternalAsync(user.Email.ToLowerInvariant(), purpose, otpCode, ct);
+        return true;
+    }
+
+    private async Task<OtpDispatchResponse> IssueOtpInternalAsync(
+        Guid? userId,
+        string email,
+        string fullName,
+        string purpose,
+        bool enforceCooldown,
+        CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var latest = await _context.EmailOtpRecords
+            .Where(o => o.Email == email && o.Purpose == purpose && o.ConsumedAt == null && !o.IsDeleted)
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (enforceCooldown && latest != null && (now - latest.CreatedAt).TotalSeconds < 45)
+        {
+            var waitSec = Math.Max(1, 45 - (int)(now - latest.CreatedAt).TotalSeconds);
+            throw new ValidationException($"Please wait {waitSec}s before requesting a new verification code.");
+        }
+
+        if (latest != null)
+        {
+            latest.ConsumedAt = now;
+            latest.UpdatedAt = now;
+        }
+
+        var otpCode = RandomNumberGenerator.GetInt32(100000, 1_000_000).ToString();
+        var record = new EmailOtpRecord
+        {
+            UserId = userId,
+            Email = email,
+            Purpose = purpose,
+            OtpHash = HashOtp(email, purpose, otpCode),
+            ExpiresAt = now.AddMinutes(10),
+            AttemptCount = 0
+        };
+        _context.EmailOtpRecords.Add(record);
+        await _context.SaveChangesAsync(ct);
+
+        var label = purpose switch
+        {
+            "PasswordReset" => "Password Reset",
+            "AgreementSign" => "Rental Agreement Digital Signature",
+            _ => "Email Verification"
+        };
+
+        var sendRes = await _emailService.SendOtpEmailAsync(email, fullName, label, otpCode, ct);
+        return new OtpDispatchResponse
+        {
+            Email = email,
+            Dispatched = true,
+            ExpiresInMinutes = 10,
+            Message = sendRes.SentViaProvider
+                ? $"A 6-digit verification code was sent to {email}."
+                : $"Verification code generated for {email}.",
+            DevOtpPreview = sendRes.DevOtpPreview
+        };
+    }
+
+    private async Task ConsumeOtpInternalAsync(string email, string purpose, string otpCode, CancellationToken ct)
+    {
+        var code = (otpCode ?? string.Empty).Trim();
+        if (code.Length != 6 || !code.All(char.IsDigit))
+            throw new ValidationException("Enter the 6-digit verification code.");
+
+        var now = DateTime.UtcNow;
+        var record = await _context.EmailOtpRecords
+            .Where(o => o.Email == email && o.Purpose == purpose && o.ConsumedAt == null && !o.IsDeleted)
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (record == null || record.ExpiresAt < now)
+            throw new ValidationException("Verification code expired or not found. Please request a new code.");
+
+        if (record.AttemptCount >= 5)
+            throw new ValidationException("Too many incorrect OTP attempts. Please request a new verification code.");
+
+        var expectedHash = HashOtp(email, purpose, code);
+        var actualBytes = Encoding.UTF8.GetBytes(expectedHash);
+        var storedBytes = Encoding.UTF8.GetBytes(record.OtpHash);
+
+        if (actualBytes.Length != storedBytes.Length || !CryptographicOperations.FixedTimeEquals(actualBytes, storedBytes))
+        {
+            record.AttemptCount++;
+            record.UpdatedAt = now;
+            await _context.SaveChangesAsync(ct);
+            throw new ValidationException($"Invalid verification code ({Math.Max(0, 5 - record.AttemptCount)} attempt(s) remaining).");
+        }
+
+        record.ConsumedAt = now;
+        record.UpdatedAt = now;
+        await _context.SaveChangesAsync(ct);
+    }
+
+    private static string HashOtp(string email, string purpose, string code)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{email.ToLowerInvariant()}|{purpose}|{code}|STAYSPACE_OTP_2026"));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
     public Task<AuthResponse> AdminLoginAsync(LoginRequest request, CancellationToken ct = default) =>

@@ -33,6 +33,9 @@ public class Property : BaseEntity
     public bool IsApproved { get; set; } = false;
     public bool IsActive { get; set; } = true;
     public bool IsVerified { get; set; } = false;
+    public bool IsPoliceVerified { get; set; } = false;
+    public DateTime? PoliceVerifiedAt { get; set; }
+    public DateTime? PoliceVerificationExpiresAt { get; set; }
 
     // Hierarchy navigation
     public ICollection<Building> Buildings { get; set; } = new List<Building>();

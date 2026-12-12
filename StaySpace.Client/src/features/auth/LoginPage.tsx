@@ -13,6 +13,9 @@ import {
   Home,
   LogIn,
   UserPlus,
+  KeyRound,
+  MailCheck,
+  ArrowLeft,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
@@ -80,9 +83,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
   const initialRole = normalizeRoleParam(searchParams.get('role')) ?? 'Seeker';
 
   const [tab, setTab] = useState<'signin' | 'register'>(initialTab);
+  const [authView, setAuthView] = useState<'form' | 'verify-otp' | 'forgot'>('form');
   const [showPass, setShowPass] = useState(false);
   const [selectedRole, setSelectedRole] = useState<'Seeker' | 'Tenant' | 'Owner'>(initialRole);
   const [serverError, setServerError] = useState<string | null>(null);
+
+  // Email OTP Verification state
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
+
+  // Forgot Password state
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotStage, setForgotStage] = useState<'email' | 'reset'>('email');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [forgotPreview, setForgotPreview] = useState<string | null>(null);
+  const [forgotBusy, setForgotBusy] = useState(false);
 
   useEffect(() => {
     const qTab = searchParams.get('tab');
@@ -91,11 +109,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
     } else if (qTab === 'signin') {
       setTab('signin');
     }
+    setAuthView('form');
     setServerError(null);
   }, [defaultTab, searchParams]);
 
   const switchTab = (next: 'signin' | 'register') => {
     setTab(next);
+    setAuthView('form');
     setServerError(null);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('tab', next);
@@ -145,6 +165,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
       );
       setServerError(msg);
       toast.error(msg);
+      if (msg.toLowerCase().includes('not verified')) {
+        setPendingEmail(data.email.trim());
+      }
     }
   };
 
@@ -159,8 +182,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
         role: selectedRole,
       };
       const res = await apiClient.post('/client/auth/register', payload);
-      const loggedUser = res.data.data.user;
-      setAuth(loggedUser, res.data.data.token);
+      const authData = res.data?.data;
+      if (authData?.requiresEmailVerification) {
+        setPendingEmail(authData.user?.email || data.email.trim());
+        setDevOtpPreview(authData.devOtpPreview || null);
+        setOtpCode('');
+        setAuthView('verify-otp');
+        toast.success(
+          authData.verificationHint ||
+            (lang === 'bn' ? 'আপনার ইমেইলে ভেরিফিকেশন কোড পাঠানো হয়েছে!' : 'Verification code sent to your email!'),
+        );
+        return;
+      }
+      const loggedUser = authData.user;
+      setAuth(loggedUser, authData.token);
       toast.success(
         lang === 'bn'
           ? 'নতুন অ্যাকাউন্ট তৈরি এবং সাইন ইন সম্পন্ন হয়েছে!'
@@ -174,6 +209,94 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
       );
       setServerError(msg);
       toast.error(msg);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    try {
+      setOtpBusy(true);
+      const res = await apiClient.post('/client/auth/verify-email-otp', {
+        email: pendingEmail.trim(),
+        otpCode: otpCode.trim(),
+      });
+      const authData = res.data.data;
+      setAuth(authData.user, authData.token);
+      toast.success(lang === 'bn' ? 'ইমেইল ভেরিফাই ও সাইন ইন সম্পন্ন!' : 'Email verified and signed in!');
+      navigate(roleHomeRoute(authData.user.role));
+    } catch (err: any) {
+      const msg = extractServerError(err, 'Invalid verification code.');
+      setServerError(msg);
+      toast.error(msg);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleResendOtp = async (targetEmail?: string) => {
+    const emailToSend = (targetEmail ?? pendingEmail).trim();
+    if (!emailToSend) return;
+    setServerError(null);
+    try {
+      setOtpBusy(true);
+      const res = await apiClient.post('/client/auth/resend-email-otp', { email: emailToSend });
+      const data = res.data?.data;
+      setDevOtpPreview(data?.devOtpPreview || null);
+      setPendingEmail(emailToSend);
+      setAuthView('verify-otp');
+      toast.success(data?.message || 'Verification code resent!');
+    } catch (err: any) {
+      const msg = extractServerError(err, 'Could not resend code right now.');
+      setServerError(msg);
+      toast.error(msg);
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleSendForgotOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    try {
+      setForgotBusy(true);
+      const res = await apiClient.post('/client/auth/forgot-password', { email: forgotEmail.trim() });
+      const data = res.data?.data;
+      setForgotPreview(data?.devOtpPreview || null);
+      setForgotStage('reset');
+      toast.success(data?.message || 'If account exists, reset OTP has been sent.');
+    } catch (err: any) {
+      const msg = extractServerError(err, 'Could not dispatch reset OTP.');
+      setServerError(msg);
+      toast.error(msg);
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setServerError(null);
+    try {
+      setForgotBusy(true);
+      await apiClient.post('/client/auth/reset-password', {
+        email: forgotEmail.trim(),
+        otpCode: forgotOtp.trim(),
+        newPassword,
+      });
+      toast.success(lang === 'bn' ? 'পাসওয়ার্ড পরিবর্তন হয়েছে! এখন সাইন ইন করুন।' : 'Password reset! Please sign in now.');
+      setAuthView('form');
+      setTab('signin');
+      setForgotStage('email');
+      setForgotOtp('');
+      setNewPassword('');
+      setForgotPreview(null);
+    } catch (err: any) {
+      const msg = extractServerError(err, 'Could not reset password.');
+      setServerError(msg);
+      toast.error(msg);
+    } finally {
+      setForgotBusy(false);
     }
   };
 
@@ -228,13 +351,149 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
           </div>
 
           {serverError && (
-            <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{serverError}</span>
+            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 space-y-2">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{serverError}</span>
+              </div>
+              {pendingEmail && authView === 'form' && serverError.toLowerCase().includes('not verified') && (
+                <button
+                  type="button"
+                  onClick={() => handleResendOtp(pendingEmail)}
+                  className="font-bold underline text-teal-700 block"
+                >
+                  {lang === 'bn' ? 'এখনই Email OTP ভেরিফাই করুন →' : 'Verify Email OTP Now →'}
+                </button>
+              )}
             </div>
           )}
 
-          {tab === 'signin' ? (
+          {authView === 'verify-otp' ? (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => setAuthView('form')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-700"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back
+              </button>
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 mb-3">
+                  <MailCheck className="h-6 w-6" />
+                </div>
+                <h2 className="text-xl font-black text-slate-800">
+                  {lang === 'bn' ? 'ইমেইল ভেরিফিকেশন OTP দিন' : 'Verify Your Email'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {lang === 'bn'
+                    ? `${pendingEmail}-এ পাঠানো ৬ সংখ্যার ভেরিফিকেশন কোড লিখুন।`
+                    : `Enter the 6-digit verification code sent to ${pendingEmail}.`}
+                </p>
+              </div>
+
+              {devOtpPreview && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                  Sandbox OTP Preview (Brevo key pending): <strong className="font-mono text-sm">{devOtpPreview}</strong>
+                </div>
+              )}
+
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <Input
+                  label={lang === 'bn' ? '৬-ডিজিট ভেরিফিকেশন কোড' : '6-Digit OTP Code'}
+                  type="text"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value)}
+                  required
+                />
+                <Button type="submit" className="w-full" size="lg" loading={otpBusy}>
+                  {lang === 'bn' ? 'ভেরিফাই ও সাইন ইন করুন' : 'Verify & Sign In'}
+                </Button>
+              </form>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  disabled={otpBusy}
+                  onClick={() => handleResendOtp()}
+                  className="text-xs font-bold text-teal-600 hover:underline"
+                >
+                  {lang === 'bn' ? 'নতুন কোড পাঠান' : 'Resend Verification Code'}
+                </button>
+              </div>
+            </div>
+          ) : authView === 'forgot' ? (
+            <div className="space-y-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthView('form');
+                  setForgotStage('email');
+                }}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-700"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Sign In
+              </button>
+              <div>
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700 mb-3">
+                  <KeyRound className="h-6 w-6" />
+                </div>
+                <h2 className="text-xl font-black text-slate-800">
+                  {lang === 'bn' ? 'পাসওয়ার্ড রিসেট করুন' : 'Reset Password via Email'}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {lang === 'bn'
+                    ? 'আপনার রেজিস্টার্ড ইমেইলে ৬ সংখ্যার রিসেট কোড পাঠানো হবে।'
+                    : 'We will send a 6-digit reset OTP to your verified email.'}
+                </p>
+              </div>
+
+              {forgotStage === 'email' ? (
+                <form onSubmit={handleSendForgotOtp} className="space-y-4">
+                  <Input
+                    label={t('auth.email', 'ইমেইল অ্যাড্রেস')}
+                    type="email"
+                    placeholder="you@example.com"
+                    value={forgotEmail}
+                    onChange={(e) => setForgotEmail(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" className="w-full" size="lg" loading={forgotBusy}>
+                    {lang === 'bn' ? 'রিসেট OTP পাঠান' : 'Send Reset Code'}
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} className="space-y-3.5">
+                  {forgotPreview && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs text-amber-900">
+                      Sandbox Reset OTP Preview: <strong className="font-mono text-sm">{forgotPreview}</strong>
+                    </div>
+                  )}
+                  <Input
+                    label="6-Digit Reset OTP"
+                    type="text"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={forgotOtp}
+                    onChange={(e) => setForgotOtp(e.target.value)}
+                    required
+                  />
+                  <Input
+                    label={lang === 'bn' ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)' : 'New Password (min 6 chars)'}
+                    type="password"
+                    placeholder="••••••••"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" className="w-full" size="lg" loading={forgotBusy}>
+                    {lang === 'bn' ? 'পাসওয়ার্ড আপডেট করুন' : 'Set New Password'}
+                  </Button>
+                </form>
+              )}
+            </div>
+          ) : tab === 'signin' ? (
             <div>
               <div className="mb-5">
                 <h1 className="text-2xl font-black text-slate-800">
@@ -272,6 +531,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                   }
                   {...registerLogin('password')}
                 />
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServerError(null);
+                      setAuthView('forgot');
+                    }}
+                    className="text-xs font-semibold text-teal-600 hover:underline"
+                  >
+                    {lang === 'bn' ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot password?'}
+                  </button>
+                </div>
 
                 <Button type="submit" className="w-full mt-2" size="lg" loading={isLoginSubmitting}>
                   {t('auth.signInBtn', 'সাইন ইন করুন')}

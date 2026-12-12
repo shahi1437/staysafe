@@ -144,7 +144,10 @@ public class AdminService : IAdminService
                 City = p.City,
                 CoverImageUrl = p.CoverImageUrl,
                 SubmittedAt = p.CreatedAt,
-                Status = p.IsApproved ? "Approved" : "Pending"
+                Status = p.IsApproved ? "Approved" : "Pending",
+                IsPoliceVerified = p.IsPoliceVerified,
+                PoliceVerifiedAt = p.PoliceVerifiedAt,
+                PoliceVerificationExpiresAt = p.PoliceVerificationExpiresAt
             })
             .ToListAsync(ct);
     }
@@ -166,6 +169,39 @@ public class AdminService : IAdminService
             TargetType = "Property",
             TargetId = propertyId.ToString(),
             Details = $"Property '{property.Title}' ({property.Area}, {property.City}) {(isApproved ? "approved & verified" : "flagged/unpublished")}."
+        });
+
+        await _context.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<bool> SetPoliceVerifiedBadgeAsync(
+        Guid propertyId,
+        bool isPoliceVerified,
+        int validityMonths = 12,
+        Guid? actorId = null,
+        string? actorEmail = null,
+        CancellationToken ct = default)
+    {
+        var property = await _context.Properties.FindAsync(new object[] { propertyId }, ct);
+        if (property == null || property.IsDeleted) return false;
+
+        var now = DateTime.UtcNow;
+        property.IsPoliceVerified = isPoliceVerified;
+        property.PoliceVerifiedAt = isPoliceVerified ? now : null;
+        property.PoliceVerificationExpiresAt = isPoliceVerified ? now.AddMonths(Math.Clamp(validityMonths, 1, 36)) : null;
+        property.UpdatedAt = now;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = actorEmail ?? "admin",
+            Action = isPoliceVerified ? "PROPERTY_POLICE_BADGE_GRANTED" : "PROPERTY_POLICE_BADGE_REVOKED",
+            TargetType = "Property",
+            TargetId = propertyId.ToString(),
+            Details = isPoliceVerified
+                ? $"Granted non-PII Police Verified badge to '{property.Title}' until {property.PoliceVerificationExpiresAt:yyyy-MM-dd}."
+                : $"Revoked Police Verified badge from '{property.Title}'."
         });
 
         await _context.SaveChangesAsync(ct);

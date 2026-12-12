@@ -9,6 +9,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace StaySpace.API.Controllers.Admin;
 
 public record ModerationActionRequest(Guid PropertyId);
+public record PoliceBadgeActionRequest(Guid PropertyId, bool IsPoliceVerified, int ValidityMonths = 12);
 
 [ApiController]
 [Authorize(Roles = "SuperAdmin")]
@@ -56,5 +57,23 @@ public class AdminModerationController : ControllerBase
         var success = await _adminService.ModeratePropertyAsync(req.PropertyId, false, actorId, actorEmail, ct);
         if (!success) return NotFound(new { message = "Property not found." });
         return Ok(new { success = true, message = "Property flagged and hidden from public search." });
+    }
+
+    [HttpPost("police-badge")]
+    [SwaggerOperation(Summary = "Grant or revoke non-PII Police Verified badge with verification date & expiry")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SetPoliceBadge([FromBody] PoliceBadgeActionRequest req, CancellationToken ct)
+    {
+        var actorId = User.GetUserId();
+        var actorEmail = User.FindFirstValue(ClaimTypes.Email);
+        var success = await _adminService.SetPoliceVerifiedBadgeAsync(req.PropertyId, req.IsPoliceVerified, req.ValidityMonths, actorId, actorEmail, ct);
+        if (!success) return NotFound(new { message = "Property not found." });
+        return Ok(new
+        {
+            success = true,
+            message = req.IsPoliceVerified
+                ? "Police Verified badge granted (public non-PII trust indicator)."
+                : "Police Verified badge revoked."
+        });
     }
 }

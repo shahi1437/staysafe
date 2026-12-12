@@ -31,6 +31,9 @@ export interface PropertyModerationItem {
   coverImageUrl: string
   submittedAt: string
   status: 'Pending' | 'Approved' | 'Flagged'
+  isPoliceVerified?: boolean
+  policeVerifiedAt?: string
+  policeVerificationExpiresAt?: string
 }
 
 export interface SubscriptionPlan {

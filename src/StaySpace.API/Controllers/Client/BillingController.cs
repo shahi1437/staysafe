@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
+using StaySpace.Application.Features.Auth.DTOs;
+using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Domain.Enums;
@@ -9,7 +11,7 @@ using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Client;
 
-public record SignAgreementRequest(string? UpdatedTerms);
+public record SignAgreementRequest(string? UpdatedTerms, string? OtpCode = null, bool RequireOtp = false);
 
 [ApiController]
 [Authorize]
@@ -18,10 +20,12 @@ public record SignAgreementRequest(string? UpdatedTerms);
 public class BillingController : ControllerBase
 {
     private readonly IBillingService _billingService;
+    private readonly IAuthService _authService;
 
-    public BillingController(IBillingService billingService)
+    public BillingController(IBillingService billingService, IAuthService authService)
     {
         _billingService = billingService;
+        _authService = authService;
     }
 
     [HttpGet("tenant/{tenantId}/invoices")]
@@ -89,19 +93,57 @@ public class BillingController : ControllerBase
         return Ok(ApiResponse<RentalAgreementDto>.Success(agreement));
     }
 
+    [HttpPost("agreements/{agreementId}/request-sign-otp")]
+    [Authorize(Roles = "Owner,Tenant,Seeker,SuperAdmin")]
+    [SwaggerOperation(Summary = "Send a 6-digit email OTP before signing a rental agreement")]
+    [ProducesResponseType(typeof(ApiResponse<OtpDispatchResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> RequestAgreementSignOtp([FromRoute] Guid agreementId, CancellationToken ct = default)
+    {
+        var dispatch = await _authService.IssuePurposeOtpAsync(User.GetUserId(), "AgreementSign", ct);
+        return Ok(ApiResponse<OtpDispatchResponse>.Success(dispatch, dispatch.Message));
+    }
+
     [HttpPost("agreements/{agreementId}/sign")]
     [Authorize(Roles = "Owner,Tenant,Seeker,SuperAdmin")]
-    [SwaggerOperation(Summary = "Digitally sign a tenancy agreement (Tenant consent or Owner terms update)")]
+    [SwaggerOperation(Summary = "Digitally sign a tenancy agreement with Email OTP verification, IP capture, and SHA-256 hash audit")]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SignAgreement([FromRoute] Guid agreementId, [FromBody] SignAgreementRequest? req = null, CancellationToken ct = default)
     {
         var actorId = User.GetUserId();
         var isOwner = User.IsInRole("Owner");
-        var result = await _billingService.SignAgreementAsync(agreementId, actorId, isOwner, req?.UpdatedTerms, ct);
+        var otpUsed = !string.IsNullOrWhiteSpace(req?.OtpCode);
+        if (otpUsed || (req?.RequireOtp ?? false))
+        {
+            await _authService.VerifyPurposeOtpAsync(actorId, "AgreementSign", req?.OtpCode ?? string.Empty, ct);
+            otpUsed = true;
+        }
+
+        var clientIp = Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                       ?? HttpContext.Connection.RemoteIpAddress?.ToString();
+
+        var result = await _billingService.SignAgreementWithAuditAsync(
+            agreementId,
+            actorId,
+            isOwner,
+            req?.UpdatedTerms,
+            clientIp,
+            otpUsed,
+            ct);
+
         if (!result)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure("Agreement not found or access denied."));
 
-        return Ok(ApiResponse<bool>.Success(result, "Tenancy agreement signed digitally."));
+        return Ok(ApiResponse<bool>.Success(result, otpUsed ? "Tenancy agreement signed via Email OTP!" : "Tenancy agreement signed digitally."));
+    }
+
+    [HttpGet("agreements/verify/{code}")]
+    [AllowAnonymous]
+    [SwaggerOperation(Summary = "Public QR certificate authenticity verification for a StaySpace rental agreement")]
+    [ProducesResponseType(typeof(ApiResponse<AgreementVerificationResultDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> VerifyAgreement([FromRoute] string code, CancellationToken ct)
+    {
+        var res = await _billingService.VerifyAgreementByCodeAsync(code, ct);
+        return Ok(ApiResponse<AgreementVerificationResultDto>.Success(res));
     }
 
     [HttpPost("run-monthly-cycle")]

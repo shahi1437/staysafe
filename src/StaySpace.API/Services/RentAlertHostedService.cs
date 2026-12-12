@@ -1,4 +1,5 @@
 using StaySpace.Application.Features.Billing.Services;
+using StaySpace.Application.Features.Safety.Services;
 
 namespace StaySpace.API.Services;
 
@@ -31,12 +32,14 @@ public class RentAlertHostedService : BackgroundService
             {
                 await using var scope = _scopeFactory.CreateAsyncScope();
                 var billing = scope.ServiceProvider.GetRequiredService<IBillingService>();
+                var safety = scope.ServiceProvider.GetRequiredService<ISafetyService>();
                 var res = await billing.EnsureMonthlyRentCycleAndAlertsAsync(null, null, false, null, stoppingToken);
-                if (res.InvoicesGenerated > 0 || res.NotificationsSent > 0 || res.MarkedOverdue > 0)
+                var sosCount = await safety.ProcessOverdueCheckInsAsync(null, stoppingToken);
+                if (res.InvoicesGenerated > 0 || res.NotificationsSent > 0 || res.MarkedOverdue > 0 || sosCount > 0)
                 {
                     _logger.LogInformation(
-                        "Rent cycle check ({Cycle}): {Inv} invoices, {Notif} alerts, {Overdue} overdue.",
-                        res.CycleLabel, res.InvoicesGenerated, res.NotificationsSent, res.MarkedOverdue);
+                        "Periodic cycle ({Cycle}): {Inv} invoices, {Notif} alerts, {Overdue} overdue, {Sos} safety timers escalated.",
+                        res.CycleLabel, res.InvoicesGenerated, res.NotificationsSent, res.MarkedOverdue, sosCount);
                 }
             }
             catch (OperationCanceledException)

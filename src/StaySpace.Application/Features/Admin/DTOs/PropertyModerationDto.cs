@@ -11,5 +11,8 @@ public class PropertyModerationDto
     public string? CoverImageUrl { get; set; }
     public DateTime SubmittedAt { get; set; }
     public string Status { get; set; } = "Pending";
+    public bool IsPoliceVerified { get; set; }
+    public DateTime? PoliceVerifiedAt { get; set; }
+    public DateTime? PoliceVerificationExpiresAt { get; set; }
 }
 

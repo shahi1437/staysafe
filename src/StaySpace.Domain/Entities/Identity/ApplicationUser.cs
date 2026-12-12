@@ -16,6 +16,8 @@ public class ApplicationUser : BaseEntity
     public string? AvatarUrl { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsVerified { get; set; } = false;
+    public bool IsEmailVerified { get; set; } = true;
+    public DateTime? EmailVerifiedAt { get; set; }
 
     // Navigation properties
     public OwnerKycDocument? KycDocument { get; set; }

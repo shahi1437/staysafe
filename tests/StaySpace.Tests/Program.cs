@@ -8,6 +8,8 @@ using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Assistant.DTOs;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Bookings.DTOs;
+using StaySpace.Application.Features.Messaging.DTOs;
+using StaySpace.Application.Features.Safety.DTOs;
 using StaySpace.Application.Features.Discovery.DTOs;
 using StaySpace.Application.Features.Marketplace.DTOs;
 using StaySpace.Application.Features.Properties.DTOs;
@@ -51,6 +53,10 @@ var gatewayService = new PaymentGatewayService(db, config);
 var bookingService = new BookingService(db);
 var billingService = new BillingService(db);
 var vacateService = new VacateNoticeService(db);
+var adminService = new AdminService(db);
+var safetyService = new SafetyService(db);
+var chatService = new ChatService(db);
+var depositService = new DepositService(db);
 var complaintService = new ComplaintService(db);
 var adService = new AdvertisementService(db);
 
@@ -484,6 +490,168 @@ Assert(vacateNotice.IsOneMonthCompliant &&
        createdAd.Status == "Active" &&
        createdAd.PackageFee == 0m,
     "Vacate-01e: 1-month leave notice alerts Owner & Admin and enables Admin 1-click free vacancy re-listing");
+
+// 13. Email OTP Security, Fake-Domain Blocker & Forgot Password
+var otpConfig = new ConfigurationBuilder()
+    .AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
+        ["Auth:RequireEmailOtpVerification"] = "true",
+        ["Email:CheckDnsMxRecord"] = "false",
+        ["Email:AllowSandboxOtpPreview"] = "true"
+    })
+    .Build();
+var otpEmailService = new BrevoEmailDeliveryService(otpConfig);
+var otpAuthService = new AuthService(db, tokenService, otpEmailService, otpConfig);
+
+await AssertThrowsAsync<ValidationException>(() => otpAuthService.RegisterAsync(new RegisterRequest
+{
+    FullName = "Fake User",
+    Email = "attacker@mailinator.com",
+    Phone = "01700001122",
+    Password = "Password@123",
+    Role = UserRole.Seeker
+}), "Auth-02a: Disposable/fake email domains are blocked at registration");
+
+var pendingReg = await otpAuthService.RegisterAsync(new RegisterRequest
+{
+    FullName = "OTP Tester",
+    Email = "otp.tester@diu.edu.bd",
+    Phone = "01711889900",
+    Password = "Password@123",
+    Role = UserRole.Seeker
+});
+
+await AssertThrowsAsync<ValidationException>(() => otpAuthService.LoginAsync(new LoginRequest
+{
+    Email = "otp.tester@diu.edu.bd",
+    Password = "Password@123"
+}), "Auth-02b: Unverified account cannot sign in before completing Email OTP");
+
+await AssertThrowsAsync<ValidationException>(() => otpAuthService.VerifyEmailOtpAsync(new VerifyEmailOtpRequest
+{
+    Email = "otp.tester@diu.edu.bd",
+    OtpCode = "000000"
+}), "Auth-02c: Wrong 6-digit Email OTP rejected cleanly");
+
+var verifiedAuth = await otpAuthService.VerifyEmailOtpAsync(new VerifyEmailOtpRequest
+{
+    Email = "otp.tester@diu.edu.bd",
+    OtpCode = pendingReg.DevOtpPreview!
+});
+
+var forgotDispatch = await otpAuthService.ForgotPasswordAsync(new ForgotPasswordRequest { Email = "otp.tester@diu.edu.bd" });
+var resetDone = await otpAuthService.ResetPasswordAsync(new ResetPasswordRequest
+{
+    Email = "otp.tester@diu.edu.bd",
+    OtpCode = forgotDispatch.DevOtpPreview!,
+    NewPassword = "NewPassword@456"
+});
+var resetLogin = await otpAuthService.LoginAsync(new LoginRequest
+{
+    Email = "otp.tester@diu.edu.bd",
+    Password = "NewPassword@456"
+});
+
+Assert(pendingReg.RequiresEmailVerification &&
+       string.IsNullOrEmpty(pendingReg.Token) &&
+       !string.IsNullOrEmpty(verifiedAuth.Token) &&
+       verifiedAuth.User.IsEmailVerified &&
+       resetDone &&
+       !string.IsNullOrEmpty(resetLogin.Token),
+    "Auth-02d: Full Email OTP signup activation and Forgot/Reset Password flow succeed end-to-end");
+
+// 14. Digital Agreement QR Verification Code, SHA-256 Hash & IP/OTP Audit
+var agreementDto = await billingService.GetActiveTenantAgreementAsync(shahi.Id);
+var signedWithOtp = agreementDto != null && await billingService.SignAgreementWithAuditAsync(
+    agreementDto.Id,
+    shahi.Id,
+    false,
+    null,
+    "103.10.20.30",
+    true);
+var qrVerify = agreementDto != null ? await billingService.VerifyAgreementByCodeAsync(agreementDto.VerificationCode!) : null;
+Assert(signedWithOtp && qrVerify != null && qrVerify.Found && qrVerify.IsAuthentic && qrVerify.TenantSignedIp == "103.10.20.30",
+    "Agreement-01: QR verification confirms SHA-256 integrity, Email OTP sign status, and captured IP audit");
+
+// 15. Non-PII Police Verified Property Badge
+var badgeSet = await adminService.SetPoliceVerifiedBadgeAsync(activeProp.Id, true, 12, admin.Id, admin.Email);
+var propWithBadge = await propertyService.GetPropertyByIdAsync(activeProp.Id, null, false);
+Assert(badgeSet && propWithBadge != null && propWithBadge.IsPoliceVerified && propWithBadge.PoliceVerificationExpiresAt > DateTime.UtcNow,
+    "PoliceBadge-01: Public property displays non-PII Police Verified badge with verification date & expiry");
+
+// 16. Women & Solo Safety Mode (Expired Check-in Timer + One-Tap SOS)
+await safetyService.UpsertSafetyProfileAsync(shahi.Id, new SafetyProfileDto
+{
+    TrustedContact1Name = "Amma",
+    TrustedContact1Phone = "01711002233",
+    ShareLocationWithConsent = true,
+    DefaultCheckInMinutes = 30
+});
+var timer = await safetyService.StartCheckInTimerAsync(shahi.Id, new StartSafetyCheckInDto
+{
+    DestinationLabel = "Night Commute",
+    DurationMinutes = 15,
+    LocationConsentGranted = true,
+    Latitude = 23.7510,
+    Longitude = 90.3910
+});
+var dbTimer = await db.SafetyCheckIns.FirstAsync(c => c.Id == timer.Id);
+dbTimer.ExpectedCheckInAt = DateTime.UtcNow.AddMinutes(-2);
+await db.SaveChangesAsync();
+
+var escalatedCount = await safetyService.ProcessOverdueCheckInsAsync(shahi.Id);
+var oneTapSos = await safetyService.TriggerOneTapSosAsync(shahi.Id, new TriggerSosDto
+{
+    LocationConsentGranted = true,
+    Latitude = 23.7510,
+    Longitude = 90.3910,
+    Note = "Need urgent callback"
+});
+Assert(escalatedCount == 1 &&
+       !string.IsNullOrEmpty(oneTapSos.WhatsAppShareUrl) &&
+       oneTapSos.WhatsAppShareUrl.Contains("maps.google.com"),
+    "Safety-01: Expired check-in auto-escalates and One-Tap SOS logs location with WhatsApp share link");
+
+// 17. Semi-Real-Time Chat & Phone Privacy Masking
+var conv = await chatService.StartOrGetConversationAsync(freshSeeker.User.Id, new StartConversationDto
+{
+    PropertyId = activeProp.Id,
+    InitialMessage = "Hello owner, call me on 01755667788 for room tour."
+});
+var convMsgs = await chatService.GetMessagesAsync(freshSeeker.User.Id, conv.Id);
+Assert(convMsgs.Count == 1 &&
+       convMsgs[0].ContainsMaskedContact &&
+       !convMsgs[0].Body.Contains("01755667788") &&
+       conv.OtherUserMaskedPhone.Contains("XX"),
+    "Chat-01: Semi-real-time chat masks phone numbers before booking approval");
+
+// 18. Security Deposit Tracker & Admin Dispute Mediation
+var deposit = await depositService.EnsureOrCreateDepositAsync(shahi.Id, new CreateDepositRecordDto
+{
+    PropertyId = activeProp.Id,
+    TenantId = shahi.Id,
+    InitialAmount = 6500m
+});
+await depositService.ProposeDeductionOrRefundAsync(activeProp.OwnerId, deposit.Id, new ProposeDepositDeductionDto
+{
+    DeductionAmount = 1500m,
+    Reason = "Wall repaint deduction",
+    ProofImages = new List<string> { "/uploads/deposits/wall.jpg" }
+});
+var disputed = await depositService.TenantRespondAsync(shahi.Id, deposit.Id, false, new OpenDepositDisputeDto
+{
+    Reason = "Paint was already worn on move-in"
+});
+var mediated = await depositService.ResolveDisputeByAdminAsync(admin.Id, admin.Email, deposit.Id, new ResolveDepositDisputeDto
+{
+    AwardedRefundAmount = 6000m,
+    DecisionNote = "Minor cleaning only, refund BDT 6000"
+});
+Assert(disputed.Status == "Disputed" &&
+       mediated.Status == "ResolvedByAdmin" &&
+       mediated.RefundedAmount == 6000m,
+    "Deposit-01: Deposit deduction proposal, tenant dispute, and Admin mediation work end-to-end");
 
 Console.WriteLine($"\nALL {passed} AUTOMATED SECURITY & SRS VERIFICATION CHECKS PASSED.");
 

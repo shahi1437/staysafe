@@ -1,9 +1,12 @@
 import React from 'react';
-import { FileText, Download, CheckCircle2, Loader2, AlertCircle, PenLine, Clock } from 'lucide-react';
+import { FileText, Download, CheckCircle2, Loader2, AlertCircle, PenLine, Clock, QrCode, ShieldCheck, MailCheck, ExternalLink } from 'lucide-react';
+import QRCode from 'qrcode';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
 import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
 
 interface AgreementData {
@@ -24,6 +27,12 @@ interface AgreementData {
   isSigned: boolean;
   signedAt?: string;
   termsAndConditions: string;
+  verificationCode?: string;
+  documentHash?: string;
+  ownerSignedIp?: string;
+  tenantSignedIp?: string;
+  ownerSignedAt?: string;
+  tenantSignedAt?: string;
 }
 
 export const TenantAgreementPage: React.FC = () => {
@@ -31,6 +40,11 @@ export const TenantAgreementPage: React.FC = () => {
   const [agreement, setAgreement] = React.useState<AgreementData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [signing, setSigning] = React.useState(false);
+  const [qrDataUrl, setQrDataUrl] = React.useState<string>('');
+  const [otpPanelOpen, setOtpPanelOpen] = React.useState(false);
+  const [signOtp, setSignOtp] = React.useState('');
+  const [devOtpPreview, setDevOtpPreview] = React.useState<string | null>(null);
+  const [requestingOtp, setRequestingOtp] = React.useState(false);
 
   const loadAgreement = React.useCallback(async () => {
     if (!user?.id) {
@@ -62,6 +76,12 @@ export const TenantAgreementPage: React.FC = () => {
           termsAndConditions:
             d.termsAndConditions ||
             '1. Rent payable by the 5th of each month. 2. 30 days prior move-out notice required. 3. Refundable security deposit upon clearance.',
+          verificationCode: d.verificationCode,
+          documentHash: d.documentHash,
+          ownerSignedIp: d.ownerSignedIp,
+          tenantSignedIp: d.tenantSignedIp,
+          ownerSignedAt: d.ownerSignedAt ? new Date(d.ownerSignedAt).toLocaleString() : undefined,
+          tenantSignedAt: d.tenantSignedAt ? new Date(d.tenantSignedAt).toLocaleString() : undefined,
         });
       }
     } catch (err) {
@@ -75,15 +95,47 @@ export const TenantAgreementPage: React.FC = () => {
     loadAgreement();
   }, [loadAgreement]);
 
-  const handleSignAgreement = async () => {
+  React.useEffect(() => {
+    const code = agreement?.verificationCode || agreement?.agreementNumber;
+    if (!code || typeof window === 'undefined') return;
+    const verifyUrl = `${window.location.origin}/verify-agreement/${encodeURIComponent(code)}`;
+    QRCode.toDataURL(verifyUrl, { width: 150, margin: 1 })
+      .then((url) => setQrDataUrl(url))
+      .catch(() => {});
+  }, [agreement?.verificationCode, agreement?.agreementNumber]);
+
+  const handleRequestSignOtp = async () => {
+    if (!agreement) return;
+    try {
+      setRequestingOtp(true);
+      const res = await apiClient.post(`/client/billing/agreements/${agreement.id}/request-sign-otp`);
+      const data = res.data?.data;
+      setDevOtpPreview(data?.devOtpPreview || null);
+      setOtpPanelOpen(true);
+      toast.success(data?.message || '6-digit verification OTP sent to your email!');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Could not send signing OTP.');
+    } finally {
+      setRequestingOtp(false);
+    }
+  };
+
+  const handleSignAgreement = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!agreement) return;
     try {
       setSigning(true);
-      await apiClient.post(`/client/billing/agreements/${agreement.id}/sign`);
-      toast.success('Agreement digitally signed & executed!');
+      await apiClient.post(`/client/billing/agreements/${agreement.id}/sign`, {
+        otpCode: signOtp.trim(),
+        requireOtp: true,
+      });
+      toast.success('Agreement signed via Email OTP & logged with SHA-256 hash!');
+      setOtpPanelOpen(false);
+      setSignOtp('');
+      setDevOtpPreview(null);
       await loadAgreement();
-    } catch {
-      toast.error('Failed to digitally sign agreement.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'OTP verification failed or agreement could not be signed.');
     } finally {
       setSigning(false);
     }
@@ -149,16 +201,59 @@ export const TenantAgreementPage: React.FC = () => {
               </p>
             </div>
           </div>
-          <Button
-            variant="primary"
-            size="md"
-            loading={signing}
-            onClick={handleSignAgreement}
-            className="shrink-0"
-          >
-            <PenLine className="h-4 w-4" /> Sign & Accept Terms
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {!agreement.isSignedByTenant && (
+              <Button
+                variant="primary"
+                size="md"
+                loading={requestingOtp}
+                onClick={handleRequestSignOtp}
+                className="shrink-0"
+              >
+                <PenLine className="h-4 w-4" /> Send Email OTP &amp; Sign
+              </Button>
+            )}
+          </div>
         </div>
+      )}
+
+      {otpPanelOpen && !agreement.isSignedByTenant && (
+        <Card className="border-indigo-200 bg-indigo-50/50">
+          <CardBody>
+            <form onSubmit={handleSignAgreement} className="space-y-3">
+              <div className="flex items-center gap-2 text-indigo-900">
+                <MailCheck className="h-5 w-5 text-indigo-600" />
+                <h3 className="font-bold text-sm">Enter 6-Digit Email OTP to Legally Sign</h3>
+              </div>
+              <p className="text-xs text-slate-600">
+                Your signature records timestamp, IP address, and SHA-256 document hash in the immutable StaySpace Audit Log.
+              </p>
+              {devOtpPreview && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                  Sandbox OTP Preview (Brevo key pending): <strong className="font-mono text-sm">{devOtpPreview}</strong>
+                </div>
+              )}
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <div className="flex-1">
+                  <Input
+                    type="text"
+                    maxLength={6}
+                    placeholder="Enter 6-digit Email OTP"
+                    value={signOtp}
+                    onChange={(e) => setSignOtp(e.target.value)}
+                    required
+                  />
+                </div>
+                <Button type="submit" loading={signing}>
+                  <ShieldCheck className="h-4 w-4" /> Verify &amp; Sign Now
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setOtpPanelOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
       )}
 
       {/* Agreement Document */}
@@ -255,6 +350,44 @@ export const TenantAgreementPage: React.FC = () => {
               <p className="text-sm font-medium text-slate-700 mt-0.5">{agreement.tenantName}</p>
             </div>
           </div>
+
+          {/* QR Verification Certificate & Cryptographic Hash */}
+          {(agreement.verificationCode || agreement.documentHash) && (
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row items-center gap-4">
+              {qrDataUrl && (
+                <img
+                  src={qrDataUrl}
+                  alt="Agreement QR Verification Code"
+                  className="h-28 w-28 rounded-xl border border-slate-200 bg-white p-1.5 shrink-0"
+                />
+              )}
+              <div className="flex-1 space-y-1.5 text-xs min-w-0">
+                <div className="flex items-center gap-2 font-bold text-slate-800">
+                  <QrCode className="h-4 w-4 text-teal-700" />
+                  <span>QR Tamper-Proof Verification Certificate</span>
+                </div>
+                <p className="text-slate-600">
+                  Verification Code: <strong className="font-mono text-slate-900">{agreement.verificationCode}</strong>
+                </p>
+                {agreement.documentHash && (
+                  <p className="text-slate-500 font-mono text-[11px] break-all">
+                    SHA-256: {agreement.documentHash}
+                  </p>
+                )}
+                {(agreement.tenantSignedIp || agreement.tenantSignedAt) && (
+                  <p className="text-slate-500 text-[11px]">
+                    Tenant Audit: {agreement.tenantSignedAt || ''} {agreement.tenantSignedIp ? `• IP ${agreement.tenantSignedIp}` : ''}
+                  </p>
+                )}
+                <Link
+                  to={`/verify-agreement/${encodeURIComponent(agreement.verificationCode || agreement.agreementNumber)}`}
+                  className="inline-flex items-center gap-1 font-bold text-teal-700 hover:underline pt-1"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> Open Public QR Verification Page
+                </Link>
+              </div>
+            </div>
+          )}
         </CardBody>
       </Card>
     </div>

@@ -6,8 +6,10 @@ using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Entities.Identity;
 using StaySpace.Domain.Entities.Maintenance;
 using StaySpace.Domain.Entities.Marketplace;
+using StaySpace.Domain.Entities.Messaging;
 using StaySpace.Domain.Entities.Police;
 using StaySpace.Domain.Entities.Properties;
+using StaySpace.Domain.Entities.Safety;
 using StaySpace.Domain.Entities.Subscriptions;
 
 namespace StaySpace.Infrastructure.Persistence;
@@ -17,6 +19,7 @@ public class StaySpaceDbContext : DbContext
     public StaySpaceDbContext(DbContextOptions<StaySpaceDbContext> options) : base(options) { }
 
     public DbSet<ApplicationUser> Users => Set<ApplicationUser>();
+    public DbSet<EmailOtpRecord> EmailOtpRecords => Set<EmailOtpRecord>();
     public DbSet<OwnerKycDocument> OwnerKycDocuments => Set<OwnerKycDocument>();
     public DbSet<Property> Properties => Set<Property>();
     public DbSet<Building> Buildings => Set<Building>();
@@ -51,6 +54,12 @@ public class StaySpaceDbContext : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<SavedSearch> SavedSearches => Set<SavedSearch>();
+    public DbSet<SafetyProfile> SafetyProfiles => Set<SafetyProfile>();
+    public DbSet<SafetyCheckIn> SafetyCheckIns => Set<SafetyCheckIn>();
+    public DbSet<SosAlert> SosAlerts => Set<SosAlert>();
+    public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<SecurityDepositRecord> SecurityDepositRecords => Set<SecurityDepositRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

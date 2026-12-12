@@ -7,8 +7,10 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using StaySpace.API.Extensions;
 using StaySpace.API.Middlewares;
 using StaySpace.API.Services;
+using StaySpace.Application.Common.Interfaces;
 using StaySpace.Application.Features.Admin.Services;
 using StaySpace.Application.Features.Assistant.Services;
 using StaySpace.Application.Features.Auth.Services;
@@ -17,7 +19,9 @@ using StaySpace.Application.Features.Bookings.Services;
 using StaySpace.Application.Features.Complaints.Services;
 using StaySpace.Application.Features.Discovery.Services;
 using StaySpace.Application.Features.Marketplace.Services;
+using StaySpace.Application.Features.Messaging.Services;
 using StaySpace.Application.Features.Properties.Services;
+using StaySpace.Application.Features.Safety.Services;
 using StaySpace.Application.Features.Search.Services;
 using StaySpace.Application.Features.Verification.Services;
 using StaySpace.Infrastructure.Persistence;
@@ -55,12 +59,16 @@ builder.Services.AddDbContext<StaySpaceDbContext>(options =>
 
 // 3. Dependency Injection: Application & Infrastructure Services
 builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<IEmailDeliveryService, BrevoEmailDeliveryService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ISearchEngineService, PropertySearchEngineService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IVacateNoticeService, VacateNoticeService>();
 builder.Services.AddScoped<IBillingService, BillingService>();
+builder.Services.AddScoped<ISafetyService, SafetyService>();
+builder.Services.AddScoped<IChatService, ChatService>();
+builder.Services.AddScoped<IDepositService, DepositService>();
 builder.Services.AddHostedService<RentAlertHostedService>();
 builder.Services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
 builder.Services.AddScoped<IAdvertisementService, AdvertisementService>();

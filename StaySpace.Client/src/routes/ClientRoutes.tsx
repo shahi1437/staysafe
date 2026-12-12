@@ -14,6 +14,7 @@ import { FavoritesPage } from '../features/engagement/FavoritesPage';
 import { NotificationsPage } from '../features/engagement/NotificationsPage';
 import { AccountProfilePage } from '../features/profile/AccountProfilePage';
 import { PaymentResultPage } from '../features/payments/PaymentResultPage';
+import { VerifyAgreementPage } from '../features/payments/VerifyAgreementPage';
 
 // Tenant pages
 import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
@@ -23,6 +24,9 @@ import { TenantAgreementPage } from '../features/tenant/TenantAgreementPage';
 import { TenantComplaintsPage } from '../features/tenant/TenantComplaintsPage';
 import { TenantProfilePage } from '../features/tenant/TenantProfilePage';
 import { TenantLeaveNoticePage } from '../features/tenant/TenantLeaveNoticePage';
+import { SafetyCenterPage } from '../features/tenant/SafetyCenterPage';
+import { MessagesPage } from '../features/messaging/MessagesPage';
+import { DepositsPage } from '../features/billing/DepositsPage';
 
 // Owner pages
 import { OwnerDashboardPage } from '../features/owner/OwnerDashboardPage';
@@ -50,6 +54,8 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/pricing" element={<PricingPage />} />
         <Route path="/business-model" element={<PricingPage />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
+        <Route path="/verify-agreement" element={<VerifyAgreementPage />} />
+        <Route path="/verify-agreement/:code" element={<VerifyAgreementPage />} />
       </Route>
 
       {/* Auth */}
@@ -62,6 +68,9 @@ export const ClientRoutes: React.FC = () => {
         <Route path="profile" element={<TenantProfilePage />} />
         <Route path="bookings" element={<TenantBookingsPage />} />
         <Route path="invoices" element={<TenantInvoicesPage />} />
+        <Route path="deposits" element={<DepositsPage mode="tenant" />} />
+        <Route path="messages" element={<MessagesPage />} />
+        <Route path="safety" element={<SafetyCenterPage />} />
         <Route path="leave-notice" element={<TenantLeaveNoticePage />} />
         <Route path="agreement" element={<TenantAgreementPage />} />
         <Route path="complaints" element={<TenantComplaintsPage />} />
@@ -78,6 +87,8 @@ export const ClientRoutes: React.FC = () => {
         <Route path="tenants" element={<OwnerTenantsPage />} />
         <Route path="allocations" element={<OwnerAllocationsPage />} />
         <Route path="invoices" element={<OwnerInvoicesPage />} />
+        <Route path="deposits" element={<DepositsPage mode="owner" />} />
+        <Route path="messages" element={<MessagesPage />} />
         <Route path="complaints" element={<OwnerComplaintsPage />} />
       </Route>
 

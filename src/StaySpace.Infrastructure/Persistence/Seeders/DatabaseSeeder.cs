@@ -397,6 +397,146 @@ public static class DatabaseSeeder
                 CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_OwnerId_Status"" ON ""VacateNotices"" (""OwnerId"", ""Status"");
                 CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_PropertyId_Status"" ON ""VacateNotices"" (""PropertyId"", ""Status"");
                 CREATE INDEX IF NOT EXISTS ""IX_VacateNotices_RequestedMoveOutDate"" ON ""VacateNotices"" (""RequestedMoveOutDate"");
+
+                ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""IsEmailVerified"" boolean NOT NULL DEFAULT true;
+                ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""EmailVerifiedAt"" timestamp with time zone NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""VerificationCode"" character varying(60) NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""DocumentHash"" character varying(128) NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""OwnerSignedIp"" character varying(64) NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""TenantSignedIp"" character varying(64) NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""OwnerSignedAt"" timestamp with time zone NULL;
+                ALTER TABLE ""RentalAgreements"" ADD COLUMN IF NOT EXISTS ""TenantSignedAt"" timestamp with time zone NULL;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""IsPoliceVerified"" boolean NOT NULL DEFAULT false;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""PoliceVerifiedAt"" timestamp with time zone NULL;
+                ALTER TABLE ""Properties"" ADD COLUMN IF NOT EXISTS ""PoliceVerificationExpiresAt"" timestamp with time zone NULL;
+
+                CREATE TABLE IF NOT EXISTS ""EmailOtpRecords"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NULL,
+                    ""Email"" character varying(150) NOT NULL,
+                    ""Purpose"" character varying(40) NOT NULL,
+                    ""OtpHash"" character varying(128) NOT NULL,
+                    ""ExpiresAt"" timestamp with time zone NOT NULL,
+                    ""AttemptCount"" integer NOT NULL DEFAULT 0,
+                    ""ConsumedAt"" timestamp with time zone NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_EmailOtpRecords"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_EmailOtpRecords_Email_Purpose_ConsumedAt"" ON ""EmailOtpRecords"" (""Email"", ""Purpose"", ""ConsumedAt"");
+
+                CREATE TABLE IF NOT EXISTS ""SafetyProfiles"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""TrustedContact1Name"" character varying(120) NOT NULL DEFAULT '',
+                    ""TrustedContact1Phone"" character varying(30) NOT NULL DEFAULT '',
+                    ""TrustedContact2Name"" character varying(120) NULL,
+                    ""TrustedContact2Phone"" character varying(30) NULL,
+                    ""ShareLocationWithConsent"" boolean NOT NULL DEFAULT false,
+                    ""SoloModeEnabled"" boolean NOT NULL DEFAULT true,
+                    ""DefaultCheckInMinutes"" integer NOT NULL DEFAULT 60,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_SafetyProfiles"" PRIMARY KEY (""Id"")
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS ""IX_SafetyProfiles_UserId"" ON ""SafetyProfiles"" (""UserId"");
+
+                CREATE TABLE IF NOT EXISTS ""SafetyCheckIns"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""DestinationLabel"" character varying(200) NOT NULL DEFAULT 'Safe Check-In',
+                    ""StartedAt"" timestamp with time zone NOT NULL,
+                    ""ExpectedCheckInAt"" timestamp with time zone NOT NULL,
+                    ""ConfirmedOkAt"" timestamp with time zone NULL,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'Active',
+                    ""ConsentLatitude"" double precision NULL,
+                    ""ConsentLongitude"" double precision NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_SafetyCheckIns"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_SafetyCheckIns_UserId_Status"" ON ""SafetyCheckIns"" (""UserId"", ""Status"");
+
+                CREATE TABLE IF NOT EXISTS ""SosAlerts"" (
+                    ""Id"" uuid NOT NULL,
+                    ""UserId"" uuid NOT NULL,
+                    ""TriggeredVia"" character varying(30) NOT NULL DEFAULT 'OneTapSOS',
+                    ""Latitude"" double precision NULL,
+                    ""Longitude"" double precision NULL,
+                    ""Message"" character varying(500) NOT NULL DEFAULT '',
+                    ""WhatsAppShareUrl"" character varying(500) NULL,
+                    ""TelegramShareUrl"" character varying(500) NULL,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'Active',
+                    ""ResolvedByAdminId"" uuid NULL,
+                    ""ResolvedAt"" timestamp with time zone NULL,
+                    ""AdminNote"" character varying(500) NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_SosAlerts"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_SosAlerts_UserId_Status"" ON ""SosAlerts"" (""UserId"", ""Status"");
+
+                CREATE TABLE IF NOT EXISTS ""ChatConversations"" (
+                    ""Id"" uuid NOT NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""ParticipantUserId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""LastMessagePreview"" character varying(300) NULL,
+                    ""LastMessageAt"" timestamp with time zone NOT NULL,
+                    ""AllowContactReveal"" boolean NOT NULL DEFAULT false,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_ChatConversations"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_ChatConversations_PropertyId_ParticipantUserId_OwnerId"" ON ""ChatConversations"" (""PropertyId"", ""ParticipantUserId"", ""OwnerId"");
+
+                CREATE TABLE IF NOT EXISTS ""ChatMessages"" (
+                    ""Id"" uuid NOT NULL,
+                    ""ConversationId"" uuid NOT NULL,
+                    ""SenderId"" uuid NOT NULL,
+                    ""Body"" character varying(1500) NOT NULL DEFAULT '',
+                    ""ContainsMaskedContact"" boolean NOT NULL DEFAULT false,
+                    ""SentAt"" timestamp with time zone NOT NULL,
+                    ""IsRead"" boolean NOT NULL DEFAULT false,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_ChatMessages"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_ChatMessages_ConversationId_SentAt"" ON ""ChatMessages"" (""ConversationId"", ""SentAt"");
+
+                CREATE TABLE IF NOT EXISTS ""SecurityDepositRecords"" (
+                    ""Id"" uuid NOT NULL,
+                    ""BookingId"" uuid NULL,
+                    ""PropertyId"" uuid NOT NULL,
+                    ""TenantId"" uuid NOT NULL,
+                    ""OwnerId"" uuid NOT NULL,
+                    ""InitialAmount"" numeric(18,2) NOT NULL,
+                    ""ProposedDeduction"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""RefundedAmount"" numeric(18,2) NOT NULL DEFAULT 0,
+                    ""Status"" character varying(30) NOT NULL DEFAULT 'Held',
+                    ""DeductionReason"" character varying(600) NULL,
+                    ""OwnerProofImagesCsv"" text NULL,
+                    ""TenantConfirmed"" boolean NOT NULL DEFAULT false,
+                    ""DisputeReason"" character varying(600) NULL,
+                    ""TenantProofImagesCsv"" text NULL,
+                    ""DisputedAt"" timestamp with time zone NULL,
+                    ""ResolvedByAdminId"" uuid NULL,
+                    ""AdminAwardedRefund"" numeric(18,2) NULL,
+                    ""AdminDecisionNote"" character varying(600) NULL,
+                    ""ResolvedAt"" timestamp with time zone NULL,
+                    ""CreatedAt"" timestamp with time zone NOT NULL,
+                    ""UpdatedAt"" timestamp with time zone NULL,
+                    ""IsDeleted"" boolean NOT NULL DEFAULT false,
+                    CONSTRAINT ""PK_SecurityDepositRecords"" PRIMARY KEY (""Id"")
+                );
+                CREATE INDEX IF NOT EXISTS ""IX_SecurityDepositRecords_TenantId_Status"" ON ""SecurityDepositRecords"" (""TenantId"", ""Status"");
+                CREATE INDEX IF NOT EXISTS ""IX_SecurityDepositRecords_OwnerId_Status"" ON ""SecurityDepositRecords"" (""OwnerId"", ""Status"");
             ");
         }
         else if (context.Database.IsSqlite())
@@ -692,7 +832,125 @@ public static class DatabaseSeeder
                     ""UpdatedAt"" TEXT NULL,
                     ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
                 );
+
+                CREATE TABLE IF NOT EXISTS ""EmailOtpRecords"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NULL,
+                    ""Email"" TEXT NOT NULL,
+                    ""Purpose"" TEXT NOT NULL,
+                    ""OtpHash"" TEXT NOT NULL,
+                    ""ExpiresAt"" TEXT NOT NULL,
+                    ""AttemptCount"" INTEGER NOT NULL DEFAULT 0,
+                    ""ConsumedAt"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""SafetyProfiles"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL UNIQUE,
+                    ""TrustedContact1Name"" TEXT NOT NULL DEFAULT '',
+                    ""TrustedContact1Phone"" TEXT NOT NULL DEFAULT '',
+                    ""TrustedContact2Name"" TEXT NULL,
+                    ""TrustedContact2Phone"" TEXT NULL,
+                    ""ShareLocationWithConsent"" INTEGER NOT NULL DEFAULT 0,
+                    ""SoloModeEnabled"" INTEGER NOT NULL DEFAULT 1,
+                    ""DefaultCheckInMinutes"" INTEGER NOT NULL DEFAULT 60,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""SafetyCheckIns"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""DestinationLabel"" TEXT NOT NULL DEFAULT 'Safe Check-In',
+                    ""StartedAt"" TEXT NOT NULL,
+                    ""ExpectedCheckInAt"" TEXT NOT NULL,
+                    ""ConfirmedOkAt"" TEXT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'Active',
+                    ""ConsentLatitude"" REAL NULL,
+                    ""ConsentLongitude"" REAL NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""SosAlerts"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""UserId"" TEXT NOT NULL,
+                    ""TriggeredVia"" TEXT NOT NULL DEFAULT 'OneTapSOS',
+                    ""Latitude"" REAL NULL,
+                    ""Longitude"" REAL NULL,
+                    ""Message"" TEXT NOT NULL DEFAULT '',
+                    ""WhatsAppShareUrl"" TEXT NULL,
+                    ""TelegramShareUrl"" TEXT NULL,
+                    ""Status"" TEXT NOT NULL DEFAULT 'Active',
+                    ""ResolvedByAdminId"" TEXT NULL,
+                    ""ResolvedAt"" TEXT NULL,
+                    ""AdminNote"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""ChatConversations"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""ParticipantUserId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""LastMessagePreview"" TEXT NULL,
+                    ""LastMessageAt"" TEXT NOT NULL,
+                    ""AllowContactReveal"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""ChatMessages"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""ConversationId"" TEXT NOT NULL,
+                    ""SenderId"" TEXT NOT NULL,
+                    ""Body"" TEXT NOT NULL DEFAULT '',
+                    ""ContainsMaskedContact"" INTEGER NOT NULL DEFAULT 0,
+                    ""SentAt"" TEXT NOT NULL,
+                    ""IsRead"" INTEGER NOT NULL DEFAULT 0,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS ""SecurityDepositRecords"" (
+                    ""Id"" TEXT NOT NULL PRIMARY KEY,
+                    ""BookingId"" TEXT NULL,
+                    ""PropertyId"" TEXT NOT NULL,
+                    ""TenantId"" TEXT NOT NULL,
+                    ""OwnerId"" TEXT NOT NULL,
+                    ""InitialAmount"" TEXT NOT NULL DEFAULT '0',
+                    ""ProposedDeduction"" TEXT NOT NULL DEFAULT '0',
+                    ""RefundedAmount"" TEXT NOT NULL DEFAULT '0',
+                    ""Status"" TEXT NOT NULL DEFAULT 'Held',
+                    ""DeductionReason"" TEXT NULL,
+                    ""OwnerProofImagesCsv"" TEXT NULL,
+                    ""TenantConfirmed"" INTEGER NOT NULL DEFAULT 0,
+                    ""DisputeReason"" TEXT NULL,
+                    ""TenantProofImagesCsv"" TEXT NULL,
+                    ""DisputedAt"" TEXT NULL,
+                    ""ResolvedByAdminId"" TEXT NULL,
+                    ""AdminAwardedRefund"" TEXT NULL,
+                    ""AdminDecisionNote"" TEXT NULL,
+                    ""ResolvedAt"" TEXT NULL,
+                    ""CreatedAt"" TEXT NOT NULL,
+                    ""UpdatedAt"" TEXT NULL,
+                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
+                );
             ");
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Users"" ADD COLUMN ""IsEmailVerified"" INTEGER NOT NULL DEFAULT 1;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Users"" ADD COLUMN ""EmailVerifiedAt"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""VerificationCode"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""DocumentHash"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""OwnerSignedIp"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""TenantSignedIp"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""OwnerSignedAt"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""TenantSignedAt"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""IsPoliceVerified"" INTEGER NOT NULL DEFAULT 0;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""PoliceVerifiedAt"" TEXT NULL;"); } catch { }
+            try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Properties"" ADD COLUMN ""PoliceVerificationExpiresAt"" TEXT NULL;"); } catch { }
             try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByOwner"" INTEGER NOT NULL DEFAULT 1;"); } catch { }
             try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""RentalAgreements"" ADD COLUMN ""IsSignedByTenant"" INTEGER NOT NULL DEFAULT 0;"); } catch { }
             try { await context.Database.ExecuteSqlRawAsync(@"ALTER TABLE ""Bookings"" ADD COLUMN ""IsDepositPaid"" INTEGER NOT NULL DEFAULT 0;"); } catch { }

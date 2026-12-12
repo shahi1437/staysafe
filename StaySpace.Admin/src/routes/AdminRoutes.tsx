@@ -6,6 +6,8 @@ import OwnerKycPage from '../features/kyc/OwnerKycPage'
 import PropertyModerationPage from '../features/moderation/PropertyModerationPage'
 import AdminAdsPage from '../features/ads/AdminAdsPage'
 import AdminVacateNoticesPage from '../features/vacate/AdminVacateNoticesPage'
+import AdminSafetyPage from '../features/safety/AdminSafetyPage'
+import AdminDepositsPage from '../features/deposits/AdminDepositsPage'
 import AdminPolicePage from '../features/police/AdminPolicePage'
 import SubscriptionsPage from '../features/subscriptions/SubscriptionsPage'
 import AuditLogsPage from '../features/audit/AuditLogsPage'
@@ -28,6 +30,8 @@ export function AdminRoutes() {
           <Route path="moderation" element={<PropertyModerationPage />} />
           <Route path="ads" element={<AdminAdsPage />} />
           <Route path="vacate-notices" element={<AdminVacateNoticesPage />} />
+          <Route path="deposits" element={<AdminDepositsPage />} />
+          <Route path="safety" element={<AdminSafetyPage />} />
           <Route path="subscriptions" element={<SubscriptionsPage />} />
           <Route path="audit" element={<AuditLogsPage />} />
         </Route>

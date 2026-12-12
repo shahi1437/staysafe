@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Users, Building2, CreditCard, ClipboardList, Megaphone, Shield, LogOut, X, DoorOpen } from 'lucide-react'
+import { LayoutDashboard, Users, Building2, CreditCard, ClipboardList, Megaphone, Shield, LogOut, X, DoorOpen, ShieldAlert, Scale } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { useAdminAuthStore } from '../../store/adminAuthStore'
 import { useAdminUiStore } from '../../store/adminUiStore'
@@ -11,6 +11,8 @@ const navItems = [
   { to: '/admin/moderation', labelEn: 'Property Moderation', labelBn: 'প্রোপার্টি মডারেশন', icon: Building2, end: false },
   { to: '/admin/ads', labelEn: 'Ads & Refunds', labelBn: 'বিজ্ঞাপন ও রিফান্ড', icon: Megaphone, end: false },
   { to: '/admin/vacate-notices', labelEn: 'Vacate & Re-List', labelBn: 'বাসা ছাড়া ও বিজ্ঞাপন', icon: DoorOpen, end: false },
+  { to: '/admin/deposits', labelEn: 'Deposits & Disputes', labelBn: 'ডিপোজিট ও বিরোধ', icon: Scale, end: false },
+  { to: '/admin/safety', labelEn: 'Safety & SOS', labelBn: 'সুরক্ষা ও SOS', icon: ShieldAlert, end: false },
   { to: '/admin/subscriptions', labelEn: 'Subscriptions', labelBn: 'সাবস্ক্রিপশন', icon: CreditCard, end: false },
   { to: '/admin/audit', labelEn: 'Audit Logs', labelBn: 'অডিট লগ', icon: ClipboardList, end: false },
 ]

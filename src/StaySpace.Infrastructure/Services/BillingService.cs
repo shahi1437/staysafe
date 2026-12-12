@@ -1,7 +1,14 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
+using StaySpace.Application.Common.Interfaces;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
+using StaySpace.Domain.Entities.Audit;
+using StaySpace.Domain.Entities.Bookings;
 using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Enums;
@@ -12,10 +19,18 @@ namespace StaySpace.Infrastructure.Services;
 public class BillingService : IBillingService
 {
     private readonly StaySpaceDbContext _context;
+    private readonly IEmailDeliveryService? _emailService;
 
     public BillingService(StaySpaceDbContext context)
+        : this(context, null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public BillingService(StaySpaceDbContext context, IEmailDeliveryService? emailService)
     {
         _context = context;
+        _emailService = emailService;
     }
 
     public async Task<List<InvoiceDto>> GetTenantInvoicesAsync(Guid tenantId, CancellationToken ct = default)
@@ -164,7 +179,6 @@ public class BillingService : IBillingService
     public async Task<RentalAgreementDto?> GetActiveTenantAgreementAsync(Guid tenantId, CancellationToken ct = default)
     {
         var agreement = await _context.RentalAgreements
-            .AsNoTracking()
             .Where(a => a.TenantId == tenantId && !a.IsDeleted)
             .Include(a => a.Booking).ThenInclude(b => b.Property)
             .Include(a => a.Booking).ThenInclude(b => b.Room)
@@ -175,6 +189,22 @@ public class BillingService : IBillingService
             .FirstOrDefaultAsync(ct);
 
         if (agreement == null) return null;
+
+        bool backfilled = false;
+        if (string.IsNullOrWhiteSpace(agreement.VerificationCode))
+        {
+            agreement.VerificationCode = $"SS-{agreement.Id.ToString("N")[..10].ToUpperInvariant()}";
+            backfilled = true;
+        }
+        if (string.IsNullOrWhiteSpace(agreement.DocumentHash))
+        {
+            agreement.DocumentHash = ComputeAgreementHash(agreement);
+            backfilled = true;
+        }
+        if (backfilled)
+        {
+            await _context.SaveChangesAsync(ct);
+        }
 
         return new RentalAgreementDto
         {
@@ -194,21 +224,45 @@ public class BillingService : IBillingService
             IsSignedByTenant = agreement.IsSignedByTenant,
             IsSigned = agreement.IsSigned,
             SignedAt = agreement.SignedAt,
-            TermsAndConditions = agreement.TermsAndConditions
+            TermsAndConditions = agreement.TermsAndConditions,
+            VerificationCode = agreement.VerificationCode,
+            DocumentHash = agreement.DocumentHash,
+            OwnerSignedIp = agreement.OwnerSignedIp,
+            TenantSignedIp = agreement.TenantSignedIp,
+            OwnerSignedAt = agreement.OwnerSignedAt,
+            TenantSignedAt = agreement.TenantSignedAt
         };
     }
 
-    public async Task<bool> SignAgreementAsync(Guid agreementId, Guid actorId, bool isOwner, string? updatedTerms = null, CancellationToken ct = default)
+    public Task<bool> SignAgreementAsync(Guid agreementId, Guid actorId, bool isOwner, string? updatedTerms = null, CancellationToken ct = default)
+        => SignAgreementWithAuditAsync(agreementId, actorId, isOwner, updatedTerms, null, false, ct);
+
+    public async Task<bool> SignAgreementWithAuditAsync(
+        Guid agreementId,
+        Guid actorId,
+        bool isOwner,
+        string? updatedTerms,
+        string? clientIp,
+        bool signedViaEmailOtp,
+        CancellationToken ct = default)
     {
         var agreement = await _context.RentalAgreements
+            .Include(a => a.Owner)
+            .Include(a => a.Tenant)
             .FirstOrDefaultAsync(a => a.Id == agreementId && !a.IsDeleted, ct);
 
         if (agreement == null) return false;
+
+        var now = DateTime.UtcNow;
+        var safeIp = string.IsNullOrWhiteSpace(clientIp) ? "Verified Portal Session" : clientIp.Trim();
+        if (safeIp.Length > 64) safeIp = safeIp[..64];
 
         if (isOwner)
         {
             if (agreement.OwnerId != actorId) return false;
             agreement.IsSignedByOwner = true;
+            agreement.OwnerSignedAt ??= now;
+            agreement.OwnerSignedIp = safeIp;
             if (!string.IsNullOrWhiteSpace(updatedTerms) && !agreement.IsSignedByTenant)
             {
                 agreement.TermsAndConditions = updatedTerms.Trim();
@@ -218,17 +272,103 @@ public class BillingService : IBillingService
         {
             if (agreement.TenantId != actorId) return false;
             agreement.IsSignedByTenant = true;
+            agreement.TenantSignedAt = now;
+            agreement.TenantSignedIp = safeIp;
         }
 
         if (agreement.IsSignedByOwner && agreement.IsSignedByTenant)
         {
             agreement.IsSigned = true;
-            agreement.SignedAt ??= DateTime.UtcNow;
+            agreement.SignedAt ??= now;
         }
-        agreement.UpdatedAt = DateTime.UtcNow;
+
+        if (string.IsNullOrWhiteSpace(agreement.VerificationCode))
+        {
+            agreement.VerificationCode = $"SS-{agreement.Id.ToString("N")[..10].ToUpperInvariant()}";
+        }
+        agreement.DocumentHash = ComputeAgreementHash(agreement);
+        agreement.UpdatedAt = now;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actorId,
+            ActorEmail = isOwner ? (agreement.Owner?.Email ?? actorId.ToString()) : (agreement.Tenant?.Email ?? actorId.ToString()),
+            Action = signedViaEmailOtp ? "AGREEMENT_SIGNED_EMAIL_OTP" : "AGREEMENT_SIGNED",
+            TargetType = "RentalAgreement",
+            TargetId = agreement.AgreementNumber,
+            Details = $"Role={(isOwner ? "Owner" : "Tenant")}, IP={safeIp}, Code={agreement.VerificationCode}, SHA256={agreement.DocumentHash[..16]}..."
+        });
 
         await _context.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<AgreementVerificationResultDto> VerifyAgreementByCodeAsync(string verificationCode, CancellationToken ct = default)
+    {
+        var code = (verificationCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(code))
+            return new AgreementVerificationResultDto { Found = false, IsAuthentic = false };
+
+        var agreement = await _context.RentalAgreements
+            .AsNoTracking()
+            .Where(a => !a.IsDeleted &&
+                        ((a.VerificationCode != null && a.VerificationCode.ToUpper() == code) ||
+                         a.AgreementNumber.ToUpper() == code))
+            .Include(a => a.Booking).ThenInclude(b => b.Property)
+            .Include(a => a.Booking).ThenInclude(b => b.Room)
+            .Include(a => a.Booking).ThenInclude(b => b.Seat)
+            .Include(a => a.Owner)
+            .Include(a => a.Tenant)
+            .FirstOrDefaultAsync(ct);
+
+        if (agreement == null)
+            return new AgreementVerificationResultDto { Found = false, IsAuthentic = false, VerificationCode = code };
+
+        var computedHash = ComputeAgreementHash(agreement);
+        bool hashMatches = string.IsNullOrWhiteSpace(agreement.DocumentHash) ||
+                           string.Equals(agreement.DocumentHash, computedHash, StringComparison.OrdinalIgnoreCase);
+
+        return new AgreementVerificationResultDto
+        {
+            Found = true,
+            IsAuthentic = hashMatches,
+            AgreementNumber = agreement.AgreementNumber,
+            VerificationCode = agreement.VerificationCode ?? agreement.AgreementNumber,
+            PropertyName = agreement.Booking.Property.Title,
+            PropertyAddress = agreement.Booking.Property.Address + ", " + agreement.Booking.Property.Area,
+            OwnerName = agreement.Owner.FullName,
+            TenantName = agreement.Tenant.FullName,
+            RoomNumber = agreement.Booking.Room != null ? agreement.Booking.Room.RoomNumber : "N/A",
+            SeatLabel = agreement.Booking.Seat != null ? agreement.Booking.Seat.SeatLabel : "Full Unit",
+            MonthlyRent = agreement.MonthlyRent,
+            SecurityDeposit = agreement.SecurityDeposit,
+            StartDate = agreement.StartDate,
+            EndDate = agreement.EndDate,
+            IsSignedByOwner = agreement.IsSignedByOwner,
+            IsSignedByTenant = agreement.IsSignedByTenant,
+            IsSigned = agreement.IsSigned,
+            SignedAt = agreement.SignedAt,
+            DocumentHash = agreement.DocumentHash ?? computedHash,
+            ComputedHash = computedHash,
+            OwnerSignedIp = agreement.OwnerSignedIp,
+            TenantSignedIp = agreement.TenantSignedIp
+        };
+    }
+
+    private static string ComputeAgreementHash(RentalAgreement agreement)
+    {
+        var canonical = string.Join("|",
+            agreement.AgreementNumber.Trim(),
+            agreement.TenantId.ToString("N"),
+            agreement.OwnerId.ToString("N"),
+            agreement.MonthlyRent.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+            agreement.SecurityDeposit.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+            agreement.StartDate.ToString("yyyyMMdd"),
+            agreement.EndDate.ToString("yyyyMMdd"),
+            (agreement.TermsAndConditions ?? string.Empty).Trim());
+
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 
     public async Task<int> GenerateMonthlyInvoicesAsync(Guid? ownerId = null, decimal utilityAmount = 0, CancellationToken ct = default)
@@ -481,6 +621,10 @@ public class BillingService : IBillingService
                 .Where(n => tenantIds.Contains(n.UserId) && n.Category == "Payment" && !n.IsDeleted && n.TargetUrl != null)
                 .ToListAsync(ct);
 
+            var tenantUsers = await _context.Users.AsNoTracking()
+                .Where(u => tenantIds.Contains(u.Id) && !u.IsDeleted)
+                .ToDictionaryAsync(u => u.Id, ct);
+
             var alertKind = isDueWindow ? "due" : "overdue";
             var daysLeft = Math.Max(0, 5 - dhakaNow.Day);
 
@@ -534,6 +678,16 @@ public class BillingService : IBillingService
                 _context.Notifications.Add(notif);
                 existingNotifs.Add(notif);
                 sent++;
+
+                if (_emailService != null && tenantUsers.TryGetValue(inv.TenantId, out var tUser) && !string.IsNullOrWhiteSpace(tUser.Email))
+                {
+                    await _emailService.SendNotificationEmailAsync(
+                        tUser.Email,
+                        tUser.FullName,
+                        $"StaySpace {title} — {monthName}",
+                        $"<p>Hello {WebUtility.HtmlEncode(tUser.FullName)},</p><p>{WebUtility.HtmlEncode(message)}</p>",
+                        ct);
+                }
             }
 
             if (sent > 0 || markedOverdue > 0)

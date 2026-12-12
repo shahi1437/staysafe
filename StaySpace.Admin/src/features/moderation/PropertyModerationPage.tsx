@@ -30,6 +30,9 @@ async function fetchProperties(): Promise<PropertyModerationItem[]> {
       coverImageUrl: p.coverImageUrl || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=500&q=70',
       submittedAt: p.submittedAt || p.createdAt || new Date().toISOString(),
       status: p.status || (p.isApproved ? 'Approved' : 'Pending'),
+      isPoliceVerified: Boolean(p.isPoliceVerified),
+      policeVerifiedAt: p.policeVerifiedAt,
+      policeVerificationExpiresAt: p.policeVerificationExpiresAt,
     }))
   } catch (err) {
     console.error('Failed to load moderation properties', err)
@@ -64,6 +67,21 @@ export default function PropertyModerationPage() {
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
     onError: () => toast.error('Failed to flag property'),
+  })
+
+  const policeBadgeMutation = useMutation({
+    mutationFn: async ({ id, grant }: { id: string; grant: boolean }) => {
+      await apiClient.post('/admin/property-moderation/police-badge', {
+        propertyId: id,
+        isPoliceVerified: grant,
+        validityMonths: 12,
+      })
+    },
+    onSuccess: (_, vars) => {
+      toast.success(vars.grant ? 'Police Verified badge granted (12 months)!' : 'Police Verified badge revoked')
+      qc.invalidateQueries({ queryKey: ['property-moderation'] })
+    },
+    onError: () => toast.error('Failed to update Police Verified badge'),
   })
 
   const columns = [
@@ -126,6 +144,14 @@ export default function PropertyModerationPage() {
           {r.status === 'Approved' && (
             <span className="text-xs text-emerald-600 font-semibold">Live</span>
           )}
+          <Button
+            variant={r.isPoliceVerified ? 'secondary' : 'primary'}
+            size="sm"
+            onClick={() => policeBadgeMutation.mutate({ id: r.id, grant: !r.isPoliceVerified })}
+            disabled={policeBadgeMutation.isPending}
+          >
+            {r.isPoliceVerified ? 'Revoke Police Badge' : 'Grant Police Badge'}
+          </Button>
         </div>
       ),
     },

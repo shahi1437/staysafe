@@ -32,6 +32,9 @@ public class PropertyDetailsDto
 
     public string? CoverImageUrl { get; set; }
     public bool IsVerified { get; set; }
+    public bool IsPoliceVerified { get; set; }
+    public DateTime? PoliceVerifiedAt { get; set; }
+    public DateTime? PoliceVerificationExpiresAt { get; set; }
     public bool IsApproved { get; set; }
     public bool IsActive { get; set; }
     public bool IsBoosted { get; set; }

@@ -127,6 +127,9 @@ public class PropertySearchEngineService : ISearchEngineService
                     BaseRent = p.BaseRent,
                     CoverImageUrl = p.CoverImageUrl,
                     IsVerified = p.IsVerified,
+                    IsPoliceVerified = p.IsPoliceVerified && (!p.PoliceVerificationExpiresAt.HasValue || p.PoliceVerificationExpiresAt >= now),
+                    PoliceVerifiedAt = p.PoliceVerifiedAt,
+                    PoliceVerificationExpiresAt = p.PoliceVerificationExpiresAt,
                     IsBoosted = boostedPropertyIds.Contains(p.Id),
                     Latitude = p.Latitude,
                     Longitude = p.Longitude,
@@ -189,6 +192,9 @@ public class PropertySearchEngineService : ISearchEngineService
                     BaseRent = p.BaseRent,
                     CoverImageUrl = p.CoverImageUrl,
                     IsVerified = p.IsVerified,
+                    IsPoliceVerified = p.IsPoliceVerified && (!p.PoliceVerificationExpiresAt.HasValue || p.PoliceVerificationExpiresAt >= now),
+                    PoliceVerifiedAt = p.PoliceVerifiedAt,
+                    PoliceVerificationExpiresAt = p.PoliceVerificationExpiresAt,
                     IsBoosted = boostedPropertyIds.Contains(p.Id),
                     Latitude = p.Latitude,
                     Longitude = p.Longitude,
@@ -231,7 +237,7 @@ public class PropertySearchEngineService : ISearchEngineService
             List<PropertySearchResultDto> fallbackItems = new();
             if (scoped != null)
             {
-                fallbackItems = await ProjectSearchQuery(scoped, boostedPropertyIds)
+                fallbackItems = await ProjectSearchQuery(scoped, boostedPropertyIds, now)
                     .OrderByDescending(x => x.IsBoosted)
                     .ThenBy(x => (double)x.BaseRent)
                     .Take(6)
@@ -240,7 +246,7 @@ public class PropertySearchEngineService : ISearchEngineService
 
             if (fallbackItems.Count == 0)
             {
-                fallbackItems = await ProjectSearchQuery(fallbackQuery, boostedPropertyIds)
+                fallbackItems = await ProjectSearchQuery(fallbackQuery, boostedPropertyIds, now)
                     .OrderByDescending(x => x.IsBoosted)
                     .ThenBy(x => (double)x.BaseRent)
                     .Take(6)
@@ -267,7 +273,8 @@ public class PropertySearchEngineService : ISearchEngineService
 
     private static IQueryable<PropertySearchResultDto> ProjectSearchQuery(
         IQueryable<Domain.Entities.Properties.Property> query,
-        List<Guid> boostedPropertyIds)
+        List<Guid> boostedPropertyIds,
+        DateTime now)
     {
         return query.Select(p => new PropertySearchResultDto
         {
@@ -284,6 +291,9 @@ public class PropertySearchEngineService : ISearchEngineService
             BaseRent = p.BaseRent,
             CoverImageUrl = p.CoverImageUrl,
             IsVerified = p.IsVerified,
+            IsPoliceVerified = p.IsPoliceVerified && (!p.PoliceVerificationExpiresAt.HasValue || p.PoliceVerificationExpiresAt >= now),
+            PoliceVerifiedAt = p.PoliceVerifiedAt,
+            PoliceVerificationExpiresAt = p.PoliceVerificationExpiresAt,
             IsBoosted = boostedPropertyIds.Contains(p.Id),
             Latitude = p.Latitude,
             Longitude = p.Longitude,

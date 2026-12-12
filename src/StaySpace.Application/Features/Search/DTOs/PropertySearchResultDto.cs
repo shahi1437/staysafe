@@ -19,6 +19,9 @@ public class PropertySearchResultDto
     public int AvailableSeatCount { get; set; }
     public int TotalSeatCount { get; set; }
     public bool IsVerified { get; set; }
+    public bool IsPoliceVerified { get; set; }
+    public DateTime? PoliceVerifiedAt { get; set; }
+    public DateTime? PoliceVerificationExpiresAt { get; set; }
     public bool IsBoosted { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }

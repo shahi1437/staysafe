@@ -65,6 +65,9 @@ export interface Property {
   images: (PropertyImage | string)[];
   rooms: Room[];
   isVerified: boolean;
+  isPoliceVerified?: boolean;
+  policeVerifiedAt?: string;
+  policeVerificationExpiresAt?: string;
   isApproved: boolean;
   isActive?: boolean;
   isBoosted?: boolean;
@@ -122,6 +125,9 @@ export interface PropertySearchResult {
   availableSeatCount: number;
   totalSeatCount?: number;
   isVerified?: boolean;
+  isPoliceVerified?: boolean;
+  policeVerifiedAt?: string;
+  policeVerificationExpiresAt?: string;
   isBoosted?: boolean;
   latitude?: number;
   longitude?: number;

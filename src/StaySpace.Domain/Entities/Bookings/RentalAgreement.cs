@@ -27,4 +27,11 @@ public class RentalAgreement : BaseEntity
     public bool IsSigned { get; set; } = false;
     public DateTime? SignedAt { get; set; }
     public string? DocumentUrl { get; set; }
+
+    public string? VerificationCode { get; set; }
+    public string? DocumentHash { get; set; }
+    public string? OwnerSignedIp { get; set; }
+    public string? TenantSignedIp { get; set; }
+    public DateTime? OwnerSignedAt { get; set; }
+    public DateTime? TenantSignedAt { get; set; }
 }

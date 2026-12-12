@@ -88,6 +88,18 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
                 {property.isVerified && (
                   <ShieldCheck className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                 )}
+                {property.isPoliceVerified && (
+                  <span
+                    title={
+                      property.policeVerifiedAt
+                        ? `Police Verified on ${new Date(property.policeVerifiedAt).toLocaleDateString()}${property.policeVerificationExpiresAt ? ` · Valid until ${new Date(property.policeVerificationExpiresAt).toLocaleDateString()}` : ''}`
+                        : 'Police Verified Premises'
+                    }
+                    className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700"
+                  >
+                    <ShieldCheck className="h-2.5 w-2.5" /> Police Verified
+                  </span>
+                )}
               </div>
               {(property.reviewCount ?? 0) > 0 && (
                 <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 shrink-0">

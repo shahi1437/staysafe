@@ -1,5 +1,8 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
+using StaySpace.Application.Common.Interfaces;
 using StaySpace.Application.Features.Bookings.DTOs;
 using StaySpace.Application.Features.Bookings.Services;
 using StaySpace.Domain.Entities.Audit;
@@ -14,10 +17,18 @@ namespace StaySpace.Infrastructure.Services;
 public class VacateNoticeService : IVacateNoticeService
 {
     private readonly StaySpaceDbContext _context;
+    private readonly IEmailDeliveryService? _emailService;
 
     public VacateNoticeService(StaySpaceDbContext context)
+        : this(context, null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public VacateNoticeService(StaySpaceDbContext context, IEmailDeliveryService? emailService)
     {
         _context = context;
+        _emailService = emailService;
     }
 
     private sealed record ActiveResidencyInfo(
@@ -179,6 +190,20 @@ public class VacateNoticeService : IVacateNoticeService
         });
 
         await _context.SaveChangesAsync(ct);
+
+        if (_emailService != null)
+        {
+            var ownerUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == residency.OwnerId && !u.IsDeleted, ct);
+            if (ownerUser != null)
+            {
+                await _emailService.SendNotificationEmailAsync(
+                    ownerUser.Email,
+                    ownerUser.FullName,
+                    $"StaySpace Move-Out Notice: {residency.PropertyTitle}",
+                    $"<p>{WebUtility.HtmlEncode(tenant.FullName)} submitted a leave form for <strong>{WebUtility.HtmlEncode(residency.PropertyTitle)} ({WebUtility.HtmlEncode(unitLabel)})</strong> with move-out date <strong>{targetDate:dd MMM yyyy}</strong>.</p>",
+                    ct);
+            }
+        }
 
         var saved = await LoadSingleAsync(notice.Id, ct);
         return MapToDto(saved!, bdToday);

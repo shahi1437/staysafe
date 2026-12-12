@@ -28,6 +28,8 @@ shahi1437 mid defence slide.pdf
 .env.development.local
 .env.test.local
 .env.production.local
+src/**/appsettings.Production.json
+src/**/appsettings.*.local.json
 
 # Database files
 *.db
