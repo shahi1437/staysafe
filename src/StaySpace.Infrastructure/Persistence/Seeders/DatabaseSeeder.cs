@@ -493,6 +493,23 @@ public static class DatabaseSeeder
                     ""IsDeleted"" boolean NOT NULL DEFAULT false,
                     CONSTRAINT ""PK_ChatConversations"" PRIMARY KEY (""Id"")
                 );
+                ALTER TABLE ""ChatConversations"" ADD COLUMN IF NOT EXISTS ""ParticipantUserId"" uuid NULL;
+                ALTER TABLE ""ChatConversations"" ADD COLUMN IF NOT EXISTS ""LastMessagePreview"" character varying(300) NULL;
+                ALTER TABLE ""ChatConversations"" ADD COLUMN IF NOT EXISTS ""AllowContactReveal"" boolean NOT NULL DEFAULT false;
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ChatConversations' AND column_name = 'ParticipantId') THEN
+                        UPDATE ""ChatConversations"" SET ""ParticipantUserId"" = ""ParticipantId"" WHERE ""ParticipantUserId"" IS NULL;
+                        ALTER TABLE ""ChatConversations"" ALTER COLUMN ""ParticipantId"" DROP NOT NULL;
+                    END IF;
+                    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ChatConversations' AND column_name = 'ParticipantRole') THEN
+                        ALTER TABLE ""ChatConversations"" ALTER COLUMN ""ParticipantRole"" DROP NOT NULL;
+                    END IF;
+                END $$;
+                UPDATE ""ChatConversations"" SET ""PropertyId"" = '00000000-0000-0000-0000-000000000000' WHERE ""PropertyId"" IS NULL;
+                UPDATE ""ChatConversations"" SET ""ParticipantUserId"" = '00000000-0000-0000-0000-000000000000' WHERE ""ParticipantUserId"" IS NULL;
+                ALTER TABLE ""ChatConversations"" ALTER COLUMN ""PropertyId"" SET NOT NULL;
+                ALTER TABLE ""ChatConversations"" ALTER COLUMN ""ParticipantUserId"" SET NOT NULL;
                 CREATE INDEX IF NOT EXISTS ""IX_ChatConversations_PropertyId_ParticipantUserId_OwnerId"" ON ""ChatConversations"" (""PropertyId"", ""ParticipantUserId"", ""OwnerId"");
 
                 CREATE TABLE IF NOT EXISTS ""ChatMessages"" (
@@ -508,6 +525,10 @@ public static class DatabaseSeeder
                     ""IsDeleted"" boolean NOT NULL DEFAULT false,
                     CONSTRAINT ""PK_ChatMessages"" PRIMARY KEY (""Id"")
                 );
+                ALTER TABLE ""ChatMessages"" ADD COLUMN IF NOT EXISTS ""ContainsMaskedContact"" boolean NOT NULL DEFAULT false;
+                ALTER TABLE ""ChatMessages"" ADD COLUMN IF NOT EXISTS ""SentAt"" timestamp with time zone NULL;
+                UPDATE ""ChatMessages"" SET ""SentAt"" = COALESCE(""SentAt"", ""CreatedAt"", NOW()) WHERE ""SentAt"" IS NULL;
+                ALTER TABLE ""ChatMessages"" ALTER COLUMN ""SentAt"" SET NOT NULL;
                 CREATE INDEX IF NOT EXISTS ""IX_ChatMessages_ConversationId_SentAt"" ON ""ChatMessages"" (""ConversationId"", ""SentAt"");
 
                 CREATE TABLE IF NOT EXISTS ""SecurityDepositRecords"" (
