@@ -83,6 +83,7 @@ builder.Services.AddDbContext<StaySpaceDbContext>((services, options) =>
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<IEmailDeliveryService, BrevoEmailDeliveryService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<DemoAccountService>();
 builder.Services.AddScoped<ISearchEngineService, PropertySearchEngineService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
@@ -124,6 +125,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("maps", http => PerMinute(http, 20));
     options.AddPolicy("photos", http => PerMinute(http, 300));
+    options.AddPolicy("demo", http => PerMinute(http, 20));
 });
 
 // 4. Authentication & JWT Bearer configuration

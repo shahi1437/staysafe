@@ -25,6 +25,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { PreferencesBar } from '../../components/ui/PreferencesBar';
 import { Auth3DVisual } from './components/Auth3DVisual';
+import { DemoLoginPanel } from './components/DemoLoginPanel';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email / সঠিক ইমেইল দিন'),
@@ -169,6 +170,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
         setPendingEmail(data.email.trim());
       }
     }
+  };
+
+  const handleDemoSignedIn = (user: any, token: string) => {
+    setAuth(user, token);
+    toast.success(lang === 'bn' ? 'ডেমো অ্যাকাউন্টে লগইন হয়েছে!' : 'Signed in to the demo account!');
+    navigate(roleHomeRoute(user.role));
+  };
+
+  const handleDemoError = (err: unknown) => {
+    const msg = extractServerError(err, lang === 'bn' ? 'ডেমো লগইন এখন কাজ করছে না।' : 'Demo login is not available right now.');
+    setServerError(msg);
+    toast.error(msg);
   };
 
   const onRegisterSubmit = async (data: RegisterFormData) => {
@@ -506,6 +519,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                 </p>
               </div>
 
+              <DemoLoginPanel mode="signin" onSignedIn={handleDemoSignedIn} onError={handleDemoError} />
+
               <form onSubmit={handleSubmitLogin(onLoginSubmit)} className="space-y-4">
                 <Input
                   label={t('auth.email', 'ইমেইল অ্যাড্রেস')}
@@ -573,6 +588,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ defaultTab }) => {
                     : 'Choose your account role and start right away — no pre-defined account needed.'}
                 </p>
               </div>
+
+              <DemoLoginPanel mode="register" onSignedIn={handleDemoSignedIn} onError={handleDemoError} />
 
               {/* Role Selection Cards */}
               <div className="mb-4">

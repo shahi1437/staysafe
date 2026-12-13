@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Domain.Enums;
+using StaySpace.Infrastructure.Services;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Client;
@@ -35,6 +37,17 @@ public class AuthController : ControllerBase
         }
         return Ok(ApiResponse<AuthResponse>.Success(response, "Login successful."));
     }
+
+    [HttpGet("demo")]
+    [SwaggerOperation(Summary = "Whether one-click demo login is offered")]
+    public IActionResult DemoAvailable([FromServices] DemoAccountService demo) =>
+        Ok(ApiResponse<bool>.Success(demo.IsEnabled));
+
+    [HttpPost("demo/{role}")]
+    [EnableRateLimiting("demo")]
+    [SwaggerOperation(Summary = "One-click sign in to the shared Seeker, Tenant or Owner demo account")]
+    public async Task<IActionResult> DemoLogin(UserRole role, [FromServices] DemoAccountService demo, CancellationToken ct) =>
+        Ok(ApiResponse<AuthResponse>.Success(await demo.SignInAsync(role, ct), "Demo login successful."));
 
     [HttpPost("register")]
     [SwaggerOperation(Summary = "Register as a seeker or property owner with fake-email guard & OTP verification")]
