@@ -6,7 +6,6 @@ import {
   Search,
   MapPin,
   Shield,
-  Star,
   ArrowRight,
   Building2,
   Home,
@@ -37,33 +36,6 @@ const PROPERTY_TYPES = [
   { type: 'Sublet', labelEn: 'Sublets & Studios', labelBn: 'সাবলেট ও স্টুডিও', icon: Layers, color: 'bg-sky-50 text-sky-700' },
   { type: 'Mess', labelEn: 'Shared Mess', labelBn: 'শেয়ার্ড মেস', icon: Users, color: 'bg-violet-50 text-violet-700' },
   { type: 'Hostel', labelEn: 'Hostels', labelBn: 'হোস্টেল', icon: Building2, color: 'bg-amber-50 text-amber-700' },
-];
-
-const TESTIMONIALS = [
-  {
-    name: 'Mahmudul Hasan',
-    roleEn: 'Family Tenant · Uttara, Dhaka',
-    roleBn: 'ফ্যামিলি ভাড়াটিয়া · উত্তরা, ঢাকা',
-    textEn: 'Found a 3-bedroom family flat in Uttara Sector 7 directly from the property owner—zero brokerage fees and every monthly utility invoice stays cleanly organized.',
-    textBn: 'উত্তরা সেক্টর ৭-এ কোনো দালাল বা অতিরিক্ত ফি ছাড়াই সরাসরি মালিকের কাছ থেকে ফ্যামিলি ফ্ল্যাট ভাড়া নিয়েছি। প্রতি মাসের ভাড়া ও ইউটিলিটি বিলও এক জায়গায় থাকে।',
-    rating: 5,
-  },
-  {
-    name: 'Nusrat Jahan',
-    roleEn: 'Bank Executive · GEC, Chattogram',
-    roleBn: 'ব্যাংক কর্মকর্তা · জিইসি, চট্টগ্রাম',
-    textEn: 'Relocating to Chattogram for work was smooth because I could filter verified residences by security, privacy, and location and confirm directly with the landlord.',
-    textBn: 'চাকরির প্রয়োজনে চট্টগ্রামে এসে নিরাপত্তা, লোকেশন ও সুবিধা ফিল্টার করে সরাসরি মালিকের সাথে কথা বলে নিরাপদ আবাসন ঠিক করতে পেরেছি।',
-    rating: 5,
-  },
-  {
-    name: 'Tanvir Hossain',
-    roleEn: 'Postgraduate Resident · Rajshahi',
-    roleBn: 'গবেষক ও বাসিন্দা · রাজশাহী',
-    textEn: 'Having my digital rental agreement, monthly bill breakdown, and payment receipts in one portal avoids any confusion between tenant and landlord.',
-    textBn: 'ডিজিটাল চুক্তিপত্র, মাসিক বিলের হিসাব আর পেমেন্ট রিসিট এক পোর্টালেই থাকায় মালিক ও ভাড়াটিয়ার মাঝে কোনো ভুল বোঝাবুঝি থাকে না।',
-    rating: 5,
-  },
 ];
 
 export const HomePage: React.FC = () => {
@@ -344,45 +316,6 @@ export const HomePage: React.FC = () => {
                 </span>
                 <ArrowRight className="h-4 w-4 shrink-0 text-teal-600" />
               </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Testimonials ─── */}
-      <section className="py-16 bg-slate-50 border-b border-slate-100">
-        <div className="mx-auto max-w-7xl px-6">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-slate-800">
-              {lang === 'bn' ? 'ব্যবহারকারীদের অভিজ্ঞতা' : 'What Residents Say'}
-            </h2>
-            <p className="mt-2 text-sm text-slate-500">
-              {lang === 'bn'
-                ? 'পরিবার, পেশাজীবী ও নিয়মিত ভাড়াটিয়াদের বাস্তব মতামত'
-                : 'Real feedback from families, working professionals, and residents using StaySpace'}
-            </p>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {TESTIMONIALS.map((item) => (
-              <div key={item.name} className="flex flex-col p-6 rounded-2xl bg-white border border-slate-100 shadow-sm">
-                <div className="flex gap-1 mb-4">
-                  {Array.from({ length: item.rating }).map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-amber-400 text-amber-400" />
-                  ))}
-                </div>
-                <p className="text-sm text-slate-600 leading-relaxed flex-1">
-                  "{lang === 'bn' ? item.textBn : item.textEn}"
-                </p>
-                <div className="mt-4 flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-100 text-teal-700 font-bold text-sm">
-                    {item.name[0]}
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-800">{item.name}</p>
-                    <p className="text-xs text-slate-400">{lang === 'bn' ? item.roleBn : item.roleEn}</p>
-                  </div>
-                </div>
-              </div>
             ))}
           </div>
         </div>
