@@ -53,8 +53,8 @@ export const PrivacySection: React.FC = () => {
         <div className="space-y-3 border-t border-slate-100 pt-5">
           <p className="text-sm text-slate-600">
             {isBn
-              ? 'অ্যাকাউন্ট মুছলে নাম, ফোন, ইমেইল ও কাগজপত্র চিরতরে চলে যাবে। ভাড়া চলমান বা জমা টাকা বাকি থাকলে মোছা যাবে না। পুরোনো ভাড়ার হিসাব নাম ছাড়া থেকে যাবে।'
-              : 'Deleting removes your name, phone, email and documents for good. It is not possible while a tenancy or deposit is open. Old rent records stay without your name.'}
+              ? 'অ্যাকাউন্ট মুছলে নাম, ফোন, ইমেইল ও পছন্দের তালিকা চিরতরে চলে যাবে। NID যাচাইয়ের তথ্য ও পুরোনো ভাড়ার হিসাব রেকর্ড হিসেবে থেকে যাবে। ভাড়া চলমান বা জমা টাকা বাকি থাকলে মোছা যাবে না।'
+              : 'Deleting removes your name, phone, email and saved lists for good. Identity-check details and old rent records are kept. It is not possible while a tenancy or deposit is open.'}
           </p>
           {!confirming ? (
             <Button type="button" variant="ghost" size="sm" className="text-rose-600" onClick={() => setConfirming(true)}>

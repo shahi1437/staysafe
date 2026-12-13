@@ -179,11 +179,15 @@ public class TenantComplianceService : ITenantComplianceService
         if (user == null)
             throw new NotFoundException("User account not found.");
 
+        var fileUrl = dto.FileUrl.Trim();
+        if (await _context.TenantDocuments.IgnoreQueryFilters().AnyAsync(d => d.FileUrl == fileUrl && d.UserId != userId, ct))
+            throw new ValidationException("This document belongs to another account.");
+
         var doc = new TenantDocument
         {
             UserId = userId,
             DocumentType = string.IsNullOrWhiteSpace(dto.DocumentType) ? "NID_Front" : dto.DocumentType.Trim(),
-            FileUrl = dto.FileUrl.Trim(),
+            FileUrl = fileUrl,
             DocumentNumber = dto.DocumentNumber?.Trim(),
             VerificationStatus = "Pending"
         };

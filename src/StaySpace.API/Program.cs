@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.FileProviders;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -46,6 +46,10 @@ if (!string.IsNullOrWhiteSpace(sentryDsn))
     });
 }
 
+var signingSecret = builder.Configuration["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
+var privateFiles = new PrivateFiles(signingSecret ?? string.Empty);
+builder.Services.AddSingleton(privateFiles);
+
 // 1. Controllers & JSON Serialization (Enums as readable strings)
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -53,6 +57,7 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
+        options.JsonSerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { privateFiles.SignLinksInJson } };
     });
 
 // 2. Database Context configuration (SQLite default fallback + PostgreSQL support)
@@ -122,7 +127,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // 4. Authentication & JWT Bearer configuration
-var jwtKey = builder.Configuration["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
+var jwtKey = signingSecret;
 if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
 {
     throw new InvalidOperationException("Jwt:Key configuration is missing or shorter than 32 characters.");
@@ -242,7 +247,7 @@ Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "properties"));
 Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "kyc"));
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new PhysicalFileProvider(webRootPath)
+    FileProvider = new PublicFileProvider(webRootPath)
 });
 
 app.UseSwagger();
@@ -258,6 +263,21 @@ app.UseCors("StaySpaceCorsPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+
+app.MapGet("/uploads/{folder:regex(^(documents|kyc)$)}/{name}", (string folder, string name, string? exp, string? sig, HttpContext http) =>
+{
+    var path = PrivateFiles.GetPath($"/uploads/{folder}/{name}");
+    if (path == null || !privateFiles.IsValid(path, exp, sig)) return Results.NotFound();
+
+    var file = Path.Combine(webRootPath, "uploads", folder, Path.GetFileName(path));
+    if (!File.Exists(file)) return Results.NotFound();
+
+    http.Response.Headers.CacheControl = "private, no-store";
+    http.Response.Headers["Referrer-Policy"] = "no-referrer";
+    http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    var kind = Path.GetExtension(file).ToLowerInvariant() switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+    return Results.File(file, kind);
+}).ExcludeFromDescription();
 
 app.MapControllers();
 // Short polls, because the Vercel proxy in front of the live site closes long requests.

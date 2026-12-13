@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StaySpace.API.Extensions;
+using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Application.Features.Verification.Services;
@@ -18,11 +19,13 @@ public class TenantComplianceController : ControllerBase
 
     private readonly ITenantComplianceService _service;
     private readonly IWebHostEnvironment _env;
+    private readonly PrivateFiles _privateFiles;
 
-    public TenantComplianceController(ITenantComplianceService service, IWebHostEnvironment env)
+    public TenantComplianceController(ITenantComplianceService service, IWebHostEnvironment env, PrivateFiles privateFiles)
     {
         _service = service;
         _env = env;
+        _privateFiles = privateFiles;
     }
 
     [HttpGet("me")]
@@ -59,7 +62,7 @@ public class TenantComplianceController : ControllerBase
 
         return Ok(ApiResponse<object>.Success(new
         {
-            url = saved.Url,
+            url = _privateFiles.Sign(saved.Url),
             fileName = saved.FileName,
             sizeBytes = saved.SizeBytes
         }, "Document image uploaded cleanly."));
@@ -70,6 +73,11 @@ public class TenantComplianceController : ControllerBase
     [SwaggerOperation(Summary = "Attach uploaded NID Front/Back or Work/Institution ID document metadata")]
     public async Task<IActionResult> AddDocument([FromBody] AddTenantDocumentDto dto, CancellationToken ct)
     {
+        // Only a file this person just uploaded can be attached, never someone else's path typed by hand.
+        if (!_privateFiles.IsValidLink(dto.FileUrl))
+            throw new ValidationException("Please upload the document image again.");
+        dto.FileUrl = PrivateFiles.GetPath(dto.FileUrl)!;
+
         var created = await _service.AddMyDocumentAsync(User.GetUserId(), dto, ct);
         return Ok(ApiResponse<TenantDocumentDto>.Success(created, "Document attached for verification."));
     }
