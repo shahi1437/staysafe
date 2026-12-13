@@ -63,6 +63,8 @@ export const DepositsPage: React.FC<DepositsPageProps> = ({ mode }) => {
   const [createOpen, setCreateOpen] = React.useState(false);
   const [propOptions, setPropOptions] = React.useState<{ id: string; title: string; baseRent: number }[]>([]);
   const [newPropId, setNewPropId] = React.useState('');
+  const [newTenantId, setNewTenantId] = React.useState('');
+  const [tenantOptions, setTenantOptions] = React.useState<{ tenantUserId?: string; propertyId: string; tenantFullName: string }[]>([]);
   const [newAmount, setNewAmount] = React.useState('6500');
 
   const [busy, setBusy] = React.useState(false);
@@ -81,6 +83,8 @@ export const DepositsPage: React.FC<DepositsPageProps> = ({ mode }) => {
         if (props[0]) {
           setNewPropId((prev) => prev || props[0].id);
         }
+        const tRes = await apiClient.get('/client/tenant-compliance/owner/tenants').catch(() => ({ data: [] }));
+        setTenantOptions(tRes.data?.data ?? tRes.data ?? []);
       }
     } catch {
       toast.error('Failed to load security deposit tracker.');
@@ -169,13 +173,25 @@ export const DepositsPage: React.FC<DepositsPageProps> = ({ mode }) => {
     }
   };
 
+  // A tenant who stayed twice appears twice in the list, and tenants without an account have no id.
+  const propTenants = tenantOptions.filter(
+    (t, i, all) =>
+      t.tenantUserId &&
+      t.propertyId === newPropId &&
+      all.findIndex((o) => o.tenantUserId === t.tenantUserId && o.propertyId === t.propertyId) === i,
+  );
+  const chosenTenantId = propTenants.some((t) => t.tenantUserId === newTenantId)
+    ? newTenantId
+    : propTenants[0]?.tenantUserId;
+
   const handleCreateRecord = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPropId) return;
+    if (!newPropId || !chosenTenantId) return;
     try {
       setBusy(true);
       await apiClient.post('/client/deposits', {
         propertyId: newPropId,
+        tenantId: chosenTenantId,
         initialAmount: Number(newAmount) || 5000,
       });
       toast.success('Deposit tracker entry added!');
@@ -465,6 +481,21 @@ export const DepositsPage: React.FC<DepositsPageProps> = ({ mode }) => {
             </select>
           </div>
           <div>
+            <label htmlFor="deposit-tenant" className="block text-xs font-semibold text-slate-700 mb-1">Tenant</label>
+            <select
+              id="deposit-tenant"
+              value={chosenTenantId ?? ''}
+              onChange={(e) => setNewTenantId(e.target.value)}
+              disabled={propTenants.length === 0}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+            >
+              {propTenants.length === 0 && <option value="">No tenant in this property yet</option>}
+              {propTenants.map((t) => (
+                <option key={t.tenantUserId} value={t.tenantUserId}>{t.tenantFullName}</option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Deposit Amount (BDT)</label>
             <input
               type="number"
@@ -476,7 +507,7 @@ export const DepositsPage: React.FC<DepositsPageProps> = ({ mode }) => {
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button type="submit" loading={busy}>Create Tracker</Button>
+            <Button type="submit" loading={busy} disabled={!chosenTenantId}>Create Tracker</Button>
           </div>
         </form>
       </Modal>

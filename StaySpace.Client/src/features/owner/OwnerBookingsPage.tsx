@@ -41,6 +41,7 @@ const statusVariant: Record<BookingStatus, 'warning' | 'info' | 'success' | 'dan
   CheckedIn: 'success',
   Rejected: 'danger',
   Cancelled: 'neutral',
+  Completed: 'neutral',
 };
 
 export const OwnerBookingsPage: React.FC = () => {
@@ -120,7 +121,7 @@ export const OwnerBookingsPage: React.FC = () => {
 
         {/* Filter Pills */}
         <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-          {['All', 'Pending', 'Approved', 'CheckedIn', 'Rejected'].map((s) => (
+          {['All', 'Pending', 'Approved', 'CheckedIn', 'Completed', 'Rejected'].map((s) => (
             <button
               key={s}
               onClick={() => setFilter(s)}
@@ -240,6 +241,12 @@ export const OwnerBookingsPage: React.FC = () => {
                         >
                           <UserCheck className="h-4 w-4" /> Complete Check-In
                         </Button>
+                      )}
+
+                      {b.status === 'Completed' && (
+                        <span className="text-xs font-semibold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                          Moved out
+                        </span>
                       )}
 
                       {b.status === 'CheckedIn' && (

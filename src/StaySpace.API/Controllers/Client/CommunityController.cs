@@ -143,6 +143,10 @@ public class InsightsController : ControllerBase
     public async Task<IActionResult> GetAreas(CancellationToken ct) =>
         Ok(ApiResponse<List<AreaSummaryDto>>.Success(await _service.GetAreasAsync(ct)));
 
+    [HttpGet("stats")]
+    public async Task<IActionResult> GetStats(CancellationToken ct) =>
+        Ok(ApiResponse<SiteStatsDto>.Success(await _service.GetSiteStatsAsync(ct)));
+
     [HttpGet("property/{id:guid}")]
     public async Task<IActionResult> GetListing(Guid id, CancellationToken ct) =>
         Ok(ApiResponse<ListingInsightDto>.Success(await _service.GetListingInsightAsync(id, ct)));

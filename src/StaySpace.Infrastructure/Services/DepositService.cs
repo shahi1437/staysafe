@@ -72,6 +72,12 @@ public class DepositService : IDepositService
         if (existing != null)
             return (await MapListAsync(new List<SecurityDepositRecord> { existing }, ct)).First();
 
+        var isTenantHere = await _context.Bookings.AnyAsync(b => b.PropertyId == prop.Id && b.SeekerId == tenantId && !b.IsDeleted
+                               && (b.Status == BookingStatus.Approved || b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.Completed), ct)
+                           || await _context.TenantOccupancyHistories.AnyAsync(h => h.PropertyId == prop.Id && h.TenantUserId == tenantId && !h.IsDeleted, ct);
+        if (!isTenantHere)
+            throw new ValidationException("A deposit can only be tracked for a tenant of this property.");
+
         var rec = new SecurityDepositRecord
         {
             PropertyId = prop.Id,
@@ -95,6 +101,9 @@ public class DepositService : IDepositService
         var rec = await _context.SecurityDepositRecords
             .FirstOrDefaultAsync(d => d.Id == depositId && d.OwnerId == ownerId && !d.IsDeleted, ct)
             ?? throw new NotFoundException("Security deposit record not found.");
+
+        if (rec.Status is "Refunded" or "ResolvedByAdmin")
+            throw new ValidationException("This deposit is already settled.");
 
         if (dto.DeductionAmount < 0 || dto.DeductionAmount > rec.InitialAmount)
             throw new ValidationException("Deduction amount must be between 0 and initial security deposit.");
@@ -134,9 +143,15 @@ public class DepositService : IDepositService
             .FirstOrDefaultAsync(d => d.Id == depositId && d.TenantId == tenantId && !d.IsDeleted, ct)
             ?? throw new NotFoundException("Security deposit record not found.");
 
+        if (rec.Status is "Refunded" or "ResolvedByAdmin")
+            throw new ValidationException("This deposit is already settled.");
+
         var now = DateTime.UtcNow;
         if (acceptSettlement)
         {
+            if (rec.Status != "DeductionProposed")
+                throw new ValidationException("Your landlord has not proposed a refund yet.");
+
             rec.TenantConfirmed = true;
             rec.RefundedAmount = Math.Max(0m, rec.InitialAmount - rec.ProposedDeduction);
             rec.Status = "Refunded";

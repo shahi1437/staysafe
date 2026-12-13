@@ -13,6 +13,8 @@ import {
   BedDouble,
   Layers,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import apiClient from '../../lib/apiClient';
 import { useSearchStore } from '../../store/searchStore';
 import { useI18nStore } from '../../store/i18nStore';
 import { TOP_POPULAR_HUBS } from '../../data/bangladeshLocations';
@@ -68,6 +70,25 @@ export const HomePage: React.FC = () => {
   const setFilter = useSearchStore((s) => s.setFilter);
   const { lang, t } = useI18nStore();
   const [query, setQuery] = React.useState('');
+  const { data: stats } = useQuery({
+    queryKey: ['site-stats'],
+    queryFn: async () => (await apiClient.get('/client/insights/stats')).data.data as {
+      listings: number;
+      verifiedOwners: number;
+      residents: number;
+      freeUnits: number;
+    },
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  const statItems = stats
+    ? [
+        { label: lang === 'bn' ? 'নিবন্ধিত প্রোপার্টি' : 'Listed Properties', value: stats.listings },
+        { label: lang === 'bn' ? 'যাচাইকৃত মালিক' : 'Verified Owners', value: stats.verifiedOwners },
+        { label: lang === 'bn' ? 'বর্তমান ভাড়াটিয়া' : 'Current Residents', value: stats.residents },
+        { label: lang === 'bn' ? 'খালি ফ্ল্যাট ও সিট' : 'Available Units', value: stats.freeUnits },
+      ].filter((s) => s.value > 0)
+    : [];
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,24 +171,21 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* ─── Stats Bar ─── */}
+      {/* ─── Stats Bar: real numbers only, hidden until the server sends them ─── */}
+      {statItems.length > 0 && (
       <section className="border-b border-slate-100 bg-white">
         <div className="mx-auto max-w-7xl px-6 py-8">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            {[
-              { label: lang === 'bn' ? 'নিবন্ধিত প্রোপার্টি' : 'Listed Properties', value: '1,250+' },
-              { label: lang === 'bn' ? 'যাচাইকৃত মালিক' : 'Verified Owners', value: '420+' },
-              { label: lang === 'bn' ? 'সন্তুষ্ট ভাড়াটিয়া ও পরিবার' : 'Residents & Families', value: '3,800+' },
-              { label: lang === 'bn' ? 'খালি ফ্ল্যাট ও সিট' : 'Available Units', value: '6,000+' },
-            ].map((s) => (
+            {statItems.map((s) => (
               <div key={s.label}>
-                <p className="text-3xl font-extrabold text-teal-600">{s.value}</p>
+                <p className="text-3xl font-extrabold text-teal-600">{s.value.toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US')}</p>
                 <p className="mt-1 text-sm text-slate-500">{s.label}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
+      )}
 
       {/* ─── Property Types ─── */}
       <section className="py-16 bg-slate-50">

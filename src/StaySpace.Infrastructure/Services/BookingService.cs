@@ -4,8 +4,10 @@ using StaySpace.Application.Features.Bookings.DTOs;
 using StaySpace.Application.Features.Bookings.Services;
 using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Entities.Identity;
+using StaySpace.Domain.Entities.Properties;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
 
@@ -45,6 +47,8 @@ public class BookingService : IBookingService
 
         if (property.OwnerId == seekerId)
             throw new ValidationException("Property owners cannot submit booking requests for their own listing.");
+
+        await PickUnitAsync(seekerId, property, dto, ct);
 
         // Prevent duplicate active applications from same user for the same target
         bool hasDuplicate = await _context.Bookings.AnyAsync(b =>
@@ -98,11 +102,64 @@ public class BookingService : IBookingService
         };
 
         _context.Bookings.Add(booking);
+        if (property.RentalTarget == RentalTarget.WholeFlat)
+            await Tenancies.HoldWholeFlatAsync(_context, property.Id, ct);
+
+        Notify(property.OwnerId, "New Booking Request",
+            $"{applicant.FullName} asked to book {property.Title} from {booking.MoveInDate:dd MMM yyyy}.", "/portal/owner/bookings");
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
         return booking.Id;
     }
+
+    /// <summary>
+    /// The "Book" button on a flat or a single room sends no seat, so nothing used to be held and several people
+    /// could book the same home. Here such a request is tied to the actual unit.
+    /// </summary>
+    private async Task PickUnitAsync(Guid seekerId, Property property, CreateBookingDto dto, CancellationToken ct)
+    {
+        if (property.RentalTarget == RentalTarget.PerSeat) return;
+
+        if (await _context.Bookings.AnyAsync(b => b.SeekerId == seekerId && b.PropertyId == property.Id && !b.IsDeleted
+                && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Approved), ct))
+            throw new ValidationException("You already have an active booking request for this accommodation unit.");
+
+        if (property.RentalTarget == RentalTarget.WholeFlat)
+        {
+            var taken = await Tenancies.HasOtherActiveBookingAsync(_context, property.Id, new List<Guid>(), false, ct)
+                        || await Tenancies.ActiveHistories(_context).AnyAsync(h => h.PropertyId == property.Id, ct)
+                        || await _context.Seats.AnyAsync(s => s.Room.PropertyId == property.Id && s.Status == SeatStatus.Occupied && !s.IsDeleted, ct);
+            if (taken)
+                throw new ValidationException("This home is already booked or rented. Please choose another one.");
+        }
+
+        if (dto.SeatId.HasValue) return;
+
+        var units = await _context.Seats
+            .Where(s => s.Room.PropertyId == property.Id && !s.IsDeleted)
+            .OrderBy(s => s.Room.RoomNumber)
+            .Select(s => new { s.Id, s.RoomId, s.Status })
+            .ToListAsync(ct);
+        if (units.Count == 0) return;
+
+        var free = units.Where(u => u.Status == SeatStatus.Available).ToList();
+        var unit = free.FirstOrDefault(u => u.RoomId == dto.RoomId) ?? free.FirstOrDefault()
+            ?? throw new ValidationException("No room is free in this property right now.");
+        dto.SeatId = unit.Id;
+        dto.RoomId = unit.RoomId;
+    }
+
+    private void Notify(Guid userId, string title, string message, string url) =>
+        _context.Notifications.Add(new Notification
+        {
+            UserId = userId,
+            Title = title,
+            Message = message,
+            Category = "Booking",
+            TargetUrl = url,
+            IsRead = false
+        });
 
     public async Task<List<BookingSummaryDto>> GetTenantBookingsAsync(Guid tenantId, CancellationToken ct = default)
     {
@@ -187,11 +244,14 @@ public class BookingService : IBookingService
         if (!isAdmin && !isOwner && !isApplicantCancelling)
             return false;
 
+        if (newStatus is not (BookingStatus.Approved or BookingStatus.Rejected or BookingStatus.Cancelled or BookingStatus.CheckedIn))
+            throw new ValidationException("A booking can only be approved, rejected or cancelled.");
+
         // Validate legal booking state transitions
         if (booking.Status == BookingStatus.CheckedIn)
             throw new ValidationException("Cannot change status of an already checked-in tenancy.");
 
-        if (booking.Status == BookingStatus.Cancelled || booking.Status == BookingStatus.Rejected)
+        if (booking.Status is BookingStatus.Cancelled or BookingStatus.Rejected or BookingStatus.Completed)
             throw new ValidationException($"Booking is already {booking.Status} and cannot be modified.");
 
         if (newStatus == BookingStatus.CheckedIn)
@@ -200,6 +260,10 @@ public class BookingService : IBookingService
         if (isApplicantCancelling && booking.Status != BookingStatus.Pending && booking.Status != BookingStatus.Approved)
             throw new ValidationException("Only pending or approved bookings can be cancelled.");
 
+        if (newStatus == BookingStatus.Approved)
+            await EnsureWholeFlatIsFreeAsync(booking, ct);
+
+        var changed = booking.Status != newStatus;
         booking.Status = newStatus;
         booking.UpdatedAt = DateTime.UtcNow;
 
@@ -210,10 +274,28 @@ public class BookingService : IBookingService
                 booking.Seat.Status = SeatStatus.Available;
                 booking.Seat.UpdatedAt = DateTime.UtcNow;
             }
+            await Tenancies.ReleaseWholeFlatAsync(_context, booking.PropertyId, new List<Guid> { booking.Id }, ct);
+        }
+
+        if (changed)
+        {
+            if (isApplicantCancelling)
+                Notify(booking.Property.OwnerId, "Booking Request Cancelled",
+                    $"The applicant cancelled the booking request for {booking.Property.Title}.", "/portal/owner/bookings");
+            else
+                Notify(booking.SeekerId, $"Booking {newStatus}",
+                    $"Your booking request for {booking.Property.Title} was {newStatus.ToString().ToLowerInvariant()}.", "/portal/tenant/bookings");
         }
 
         await _context.SaveChangesAsync(ct);
         return true;
+    }
+
+    private async Task EnsureWholeFlatIsFreeAsync(Booking booking, CancellationToken ct)
+    {
+        if (booking.Property.RentalTarget == RentalTarget.WholeFlat
+            && await Tenancies.HasOtherActiveBookingAsync(_context, booking.PropertyId, new List<Guid> { booking.Id }, true, ct))
+            throw new ValidationException("Another booking is already approved or living in this whole flat.");
     }
 
     public async Task<bool> CheckInTenantAsync(Guid bookingId, Guid ownerId, CancellationToken ct = default)
@@ -241,6 +323,7 @@ public class BookingService : IBookingService
 
         if (booking.Seat != null && booking.Seat.Status == SeatStatus.Occupied && booking.Seat.CurrentTenantId != booking.SeekerId)
             throw new ValidationException("Target seat is already occupied by another tenant.");
+        await EnsureWholeFlatIsFreeAsync(booking, ct);
 
         booking.Status = BookingStatus.CheckedIn;
         booking.UpdatedAt = DateTime.UtcNow;
@@ -277,12 +360,6 @@ public class BookingService : IBookingService
         };
         _context.RentalAgreements.Add(agreement);
 
-        // Compute real previous due (usually 0 for brand-new move-in, or any carried arrears)
-        var previousDue = await _context.Invoices
-            .Where(i => i.TenantId == booking.SeekerId && i.PropertyId == booking.PropertyId &&
-                        i.Status != InvoiceStatus.Paid && !i.IsDeleted)
-            .SumAsync(i => (decimal?)i.TotalAmount, ct) ?? 0m;
-
         bool monthInvoiceExists = await _context.Invoices.AnyAsync(i =>
             i.TenantId == booking.SeekerId &&
             i.PropertyId == booking.PropertyId &&
@@ -300,8 +377,8 @@ public class BookingService : IBookingService
                 Year = moveInUtc.Year,
                 RentAmount = booking.MonthlyRent,
                 UtilityAmount = 0m,
-                PreviousDue = previousDue,
-                TotalAmount = booking.MonthlyRent + previousDue,
+                PreviousDue = 0m, // earlier unpaid bills stay payable on their own
+                TotalAmount = booking.MonthlyRent,
                 Status = InvoiceStatus.Pending,
                 DueDate = moveInUtc.AddDays(5)
             };
@@ -347,6 +424,9 @@ public class BookingService : IBookingService
                 Notes = $"Checked in via Booking {agreement.AgreementNumber}"
             });
         }
+
+        Notify(booking.SeekerId, "You Are Checked In",
+            $"Your stay at {booking.Property.Title} has started. Please read and sign your rental agreement.", "/portal/tenant/agreement");
 
         await _context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

@@ -369,7 +369,7 @@ public class TenantComplianceService : ITenantComplianceService
         if (history.SeatId.HasValue)
         {
             var seat = await _context.Seats.FirstOrDefaultAsync(s => s.Id == history.SeatId.Value, ct);
-            if (seat != null && seat.Status == SeatStatus.Occupied)
+            if (seat != null && seat.Status == SeatStatus.Occupied && seat.CurrentTenantId == history.TenantUserId)
             {
                 seat.Status = SeatStatus.Available;
                 seat.CurrentTenantId = null;
@@ -389,6 +389,8 @@ public class TenantComplianceService : ITenantComplianceService
 
         if (history.TenantUserId.HasValue)
         {
+            await Tenancies.EndAsync(_context, history.TenantUserId.Value, history.PropertyId, history.SeatId, moveOutUtc, ct);
+
             var openNotices = await _context.VacateNotices
                 .Where(v => v.TenantId == history.TenantUserId.Value &&
                             v.PropertyId == history.PropertyId &&

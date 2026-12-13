@@ -529,7 +529,7 @@ public class EngagementService : IEngagementService
         var hasBooking = await _context.Bookings.AnyAsync(b =>
             b.SeekerId == userId &&
             b.PropertyId == propertyId &&
-            b.Status == BookingStatus.CheckedIn &&
+            (b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.Completed) &&
             !b.IsDeleted, ct);
 
         if (hasBooking) return true;

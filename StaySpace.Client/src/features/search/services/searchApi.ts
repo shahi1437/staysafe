@@ -12,6 +12,12 @@ export const searchProperties = async (
   try {
     const params: Record<string, unknown> = { ...filter };
     if (filter.amenities?.length) params.amenities = filter.amenities.join(',');
+    if (filter.query && /[\u0980-\u09FF]/.test(filter.query)) {
+      // Listings are mostly written in English, so also send the English name of a place typed in Bangla.
+      const { matchBangladeshiLocation } = await import('../../../lib/nlu/bdGeoIndex');
+      const place = matchBangladeshiLocation(filter.query);
+      if (place && !place.isFuzzyCorrected) params.queryPlace = place.queryTerm;
+    }
     const res = await apiClient.get('/client/search', { params });
     if (res.data?.data) {
       return res.data.data;

@@ -308,11 +308,21 @@ public class PropertyService : IPropertyService
     {
         var property = await _context.Properties
             .Include(p => p.PropertyAmenities)
+                .ThenInclude(pa => pa.Amenity)
             .Include(p => p.Images)
             .FirstOrDefaultAsync(p => p.Id == propertyId && !p.IsDeleted, ct);
 
         if (property == null) return false;
         if (!isAdmin && property.OwnerId != actorId) return false;
+
+        if (!string.Equals(property.City.Trim(), dto.City.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(property.Area.Trim(), dto.Area.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            (property.Latitude, property.Longitude) = ResolveCoordinates(dto.City, dto.Area);
+        }
+
+        if (property.BaseRent != dto.BaseRent)
+            await UpdateUnitRentsAsync(property.Id, property.BaseRent, dto.BaseRent, ct);
 
         property.Title = dto.Title.Trim();
         property.Description = dto.Description.Trim();
@@ -352,8 +362,6 @@ public class PropertyService : IPropertyService
             property.CoverImageUrl = dto.CoverImageUrl.Trim();
         }
 
-        _context.PropertyAmenities.RemoveRange(property.PropertyAmenities);
-        property.PropertyAmenities.Clear();
         await SyncAmenitiesAsync(property, dto.Amenities, ct);
 
         _context.AuditLogs.Add(new AuditLog
@@ -391,6 +399,7 @@ public class PropertyService : IPropertyService
 
         if (seat.Status == SeatStatus.Occupied && newStatus == SeatStatus.Available && seat.CurrentTenantId.HasValue)
         {
+            await Tenancies.EndAsync(_context, seat.CurrentTenantId.Value, seat.Room.PropertyId, seat.Id, DateTime.UtcNow, ct);
             seat.CurrentTenantId = null;
         }
         else if (newStatus == SeatStatus.Maintenance && seat.Status == SeatStatus.Occupied && seat.CurrentTenantId.HasValue)
@@ -405,15 +414,53 @@ public class PropertyService : IPropertyService
         return true;
     }
 
+    /// <summary>
+    /// New bookings take their price from the seat, so a new listing rent has to reach the seats too.
+    /// Seats with their own price keep it, and so do people who live in a seat without any agreed rent on record.
+    /// </summary>
+    private async Task UpdateUnitRentsAsync(Guid propertyId, decimal oldRent, decimal newRent, CancellationToken ct)
+    {
+        var rooms = await _context.Rooms.Where(r => r.PropertyId == propertyId && r.BaseRent == oldRent).ToListAsync(ct);
+        foreach (var room in rooms)
+        {
+            room.BaseRent = newRent;
+            room.UpdatedAt = DateTime.UtcNow;
+        }
+
+        var seats = await _context.Seats.Where(s => s.Room.PropertyId == propertyId && s.SeatRent == oldRent).ToListAsync(ct);
+        if (seats.Count == 0) return;
+
+        var withAgreement = (await Tenancies.ActiveHistories(_context)
+                .Where(h => h.PropertyId == propertyId && h.MonthlyRent > 0 && h.TenantUserId != null)
+                .Select(h => h.TenantUserId).ToListAsync(ct))
+            .Concat(await Tenancies.ActiveBookings(_context)
+                .Where(b => b.PropertyId == propertyId && b.MonthlyRent > 0)
+                .Select(b => (Guid?)b.SeekerId).ToListAsync(ct))
+            .ToHashSet();
+
+        foreach (var seat in seats.Where(s => s.Status != SeatStatus.Occupied || s.CurrentTenantId == null || withAgreement.Contains(s.CurrentTenantId)))
+        {
+            seat.SeatRent = newRent;
+            seat.UpdatedAt = DateTime.UtcNow;
+        }
+    }
+
+    /// <summary>Adds what is new and removes what was unticked; links that stay are not touched.</summary>
     private async Task SyncAmenitiesAsync(Property property, List<string> amenityNames, CancellationToken ct)
     {
-        if (amenityNames.Count == 0) return;
-
         var normalizedNames = amenityNames
             .Where(a => !string.IsNullOrWhiteSpace(a))
             .Select(a => AmenitySynonyms.TryGetValue(a.Trim(), out var canonical) ? canonical : a.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        var dropped = property.PropertyAmenities
+            .Where(pa => !normalizedNames.Contains(pa.Amenity.Name, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+        _context.PropertyAmenities.RemoveRange(dropped);
+
+        normalizedNames.RemoveAll(n => property.PropertyAmenities.Any(pa => pa.Amenity.Name.Equals(n, StringComparison.OrdinalIgnoreCase)));
+        if (normalizedNames.Count == 0) return;
 
         var allDbAmenities = await _context.Amenities.ToListAsync(ct);
 
@@ -426,7 +473,9 @@ public class PropertyService : IPropertyService
                 _context.Amenities.Add(match);
                 allDbAmenities.Add(match);
             }
-            property.PropertyAmenities.Add(new PropertyAmenity { Property = property, Amenity = match });
+            // Added through the context: the id is already set, so EF would take a link that is only
+            // put in the collection of a saved listing for an existing row and fail to update it.
+            _context.PropertyAmenities.Add(new PropertyAmenity { Property = property, Amenity = match });
         }
     }
 

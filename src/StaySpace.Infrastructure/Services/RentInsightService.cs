@@ -85,6 +85,18 @@ public class RentInsightService : IRentInsightService
         };
     }
 
+    public async Task<SiteStatsDto> GetSiteStatsAsync(CancellationToken ct = default)
+    {
+        var listed = _context.Properties.AsNoTracking().Where(p => p.IsApproved && p.IsActive && !p.IsDeleted);
+        return new SiteStatsDto
+        {
+            Listings = await listed.CountAsync(ct),
+            VerifiedOwners = await _context.Users.CountAsync(u => u.Role == UserRole.Owner && u.IsVerified && !u.IsDeleted, ct),
+            Residents = await _context.Seats.CountAsync(s => s.Status == SeatStatus.Occupied && !s.IsDeleted, ct),
+            FreeUnits = await listed.SelectMany(p => p.Rooms).SelectMany(r => r.Seats).CountAsync(s => s.Status == SeatStatus.Available && !s.IsDeleted, ct)
+        };
+    }
+
     public async Task<List<AreaSummaryDto>> GetAreasAsync(CancellationToken ct = default)
     {
         var rows = await _context.Properties.AsNoTracking()

@@ -2,7 +2,7 @@ export type PropertyType = 'Hostel' | 'Mess' | 'Apartment' | 'Sublet' | 'Room';
 export type RentalTarget = 'WholeFlat' | 'SingleRoom' | 'PerSeat';
 export type GenderTarget = 'Male' | 'Female' | 'Family' | 'Any';
 export type SeatStatus = 'Available' | 'Reserved' | 'Occupied' | 'Maintenance';
-export type BookingStatus = 'Pending' | 'Approved' | 'Rejected' | 'CheckedIn' | 'Cancelled';
+export type BookingStatus = 'Pending' | 'Approved' | 'Rejected' | 'CheckedIn' | 'Cancelled' | 'Completed';
 export type InvoiceStatus = 'Pending' | 'Paid' | 'PartiallyPaid' | 'Overdue';
 export type PaymentMethod = 'Cash' | 'DigitalPayment' | 'Card' | 'SSLCommerz' | 'bKash' | 'Stripe' | 'Nagad';
 

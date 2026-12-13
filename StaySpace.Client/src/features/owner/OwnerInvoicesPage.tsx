@@ -106,10 +106,16 @@ export const OwnerInvoicesPage: React.FC = () => {
     }
   };
 
+  const [utilityAmount, setUtilityAmount] = React.useState('');
+
   const handleRunBillingCycle = async () => {
     if (!user?.id) return;
     try {
-      const res = await apiClient.post('/client/billing/run-monthly-cycle');
+      const utility = Math.max(0, Number(utilityAmount) || 0);
+      const res = await apiClient.post('/client/billing/run-monthly-cycle', null, {
+        params: utility > 0 ? { utilityAmount: utility } : undefined,
+      });
+      setUtilityAmount('');
       toast.success(
         res.data?.message ||
           'Monthly billing cycle generated invoices for active tenants.',
@@ -153,6 +159,16 @@ export const OwnerInvoicesPage: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <input
+            type="number"
+            min="0"
+            value={utilityAmount}
+            onChange={(e) => setUtilityAmount(e.target.value)}
+            placeholder="Utility per tenant ৳"
+            aria-label="Utility bill per tenant for this month, in taka (optional)"
+            title="Optional: added to this month's unpaid bills of all your tenants"
+            className="w-44 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          />
           <Button variant="outline" size="sm" onClick={handleRunBillingCycle}>
             <Clock className="h-4 w-4" /> Run Monthly Cycle
           </Button>

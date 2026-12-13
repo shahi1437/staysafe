@@ -71,14 +71,14 @@ public class PrivacyService : IPrivacyService
         if (!AuthService.VerifyPassword(password ?? string.Empty, user.PasswordHash))
             throw new ValidationException("The password is not correct.");
 
-        var livesSomewhere = await _context.Bookings.AnyAsync(b => b.SeekerId == userId && b.Status == BookingStatus.CheckedIn && !b.IsDeleted, ct)
-                             || await _context.TenantOccupancyHistories.AnyAsync(h => h.TenantUserId == userId && h.Status == "Active" && !h.IsDeleted, ct);
+        var livesSomewhere = await Tenancies.ActiveBookings(_context).AnyAsync(b => b.SeekerId == userId, ct)
+                             || await Tenancies.ActiveHistories(_context).AnyAsync(h => h.TenantUserId == userId, ct);
         if (livesSomewhere)
             throw new ValidationException("You have an active tenancy. Please complete your move-out before deleting the account.");
 
         var hasTenants = user.Role == UserRole.Owner &&
-            (await _context.Bookings.AnyAsync(b => b.Property.OwnerId == userId && b.Status == BookingStatus.CheckedIn && !b.IsDeleted, ct)
-             || await _context.TenantOccupancyHistories.AnyAsync(h => h.Property.OwnerId == userId && h.Status == "Active" && !h.IsDeleted, ct));
+            (await Tenancies.ActiveBookings(_context).AnyAsync(b => b.Property.OwnerId == userId, ct)
+             || await Tenancies.ActiveHistories(_context).AnyAsync(h => h.Property.OwnerId == userId, ct));
         if (hasTenants)
             throw new ValidationException("Tenants still live in your property. Please complete their move-out before deleting the account.");
 

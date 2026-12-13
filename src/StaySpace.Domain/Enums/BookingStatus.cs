@@ -6,6 +6,7 @@ public enum BookingStatus
     Approved = 2,
     Rejected = 3,
     CheckedIn = 4,
-    Cancelled = 5
+    Cancelled = 5,
+    Completed = 6
 }
 

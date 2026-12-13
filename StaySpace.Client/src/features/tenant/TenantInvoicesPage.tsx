@@ -185,10 +185,14 @@ export const TenantInvoicesPage: React.FC = () => {
                       Due: {inv.dueDate}
                       {inv.paidAt && ` · Paid on: ${inv.paidAt}`}
                     </p>
-                    <div className="flex gap-4 text-xs text-slate-500 pt-1">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
                       <span>Rent: ৳{inv.rentAmount.toLocaleString()}</span>
                       <span>Utility: ৳{inv.utilityAmount.toLocaleString()}</span>
-                      {inv.previousDue > 0 && <span>Prev Due: ৳{inv.previousDue.toLocaleString()}</span>}
+                      {inv.previousDue > 0 && (
+                        <span>
+                          {inv.status === 'Paid' ? 'Prev Due' : 'Earlier unpaid bills (pay separately)'}: ৳{inv.previousDue.toLocaleString()}
+                        </span>
+                      )}
                     </div>
                   </div>
 

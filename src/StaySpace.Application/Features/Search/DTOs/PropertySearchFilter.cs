@@ -5,6 +5,7 @@ namespace StaySpace.Application.Features.Search.DTOs;
 public class PropertySearchFilter
 {
     public string? Query { get; set; }
+    public string? QueryPlace { get; set; } // English place name when Query was typed in Bangla
     public Guid? OwnerId { get; set; }
     public PropertyType? PropertyType { get; set; }
     public RentalTarget? RentalTarget { get; set; }

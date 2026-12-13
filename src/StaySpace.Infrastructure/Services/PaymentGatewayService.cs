@@ -9,6 +9,7 @@ using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Billing.DTOs;
 using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Domain.Entities.Audit;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Entities.Marketplace;
 using StaySpace.Domain.Enums;
@@ -68,7 +69,7 @@ public class PaymentGatewayService : IPaymentGatewayService
                 throw new ValidationException("This invoice has already been paid.");
 
             var paid = invoice.Payments.Sum(p => p.Amount);
-            amount = invoice.TotalAmount - paid;
+            amount = invoice.OwnAmount - paid;
             if (amount <= 0)
                 throw new ValidationException("No remaining balance due on this invoice.");
 
@@ -325,6 +326,10 @@ public class PaymentGatewayService : IPaymentGatewayService
         if (session == null)
             throw new NotFoundException("Payment checkout session not found.");
 
+        // The demo screen accepts any number and PIN, so it must never settle a real gateway order.
+        if (session.GatewayProvider == PaymentMethod.SSLCommerz)
+            throw new ValidationException("SSLCommerz payments are confirmed by SSLCommerz only.");
+
         var normalizedOutcome = dto.Outcome.Trim().ToUpperInvariant();
         if (normalizedOutcome is not ("SUCCESS" or "FAILED" or "CANCELLED"))
             throw new ValidationException("Outcome must be SUCCESS, FAILED, or CANCELLED.");
@@ -454,6 +459,8 @@ public class PaymentGatewayService : IPaymentGatewayService
         {
             var invoice = await _context.Invoices
                 .Include(i => i.Payments)
+                .Include(i => i.Property)
+                .Include(i => i.Tenant)
                 .FirstOrDefaultAsync(i => i.Id == session.ReferenceId && !i.IsDeleted, ct);
 
             if (invoice == null)
@@ -462,6 +469,7 @@ public class PaymentGatewayService : IPaymentGatewayService
             if (invoice.Status == InvoiceStatus.Paid)
                 throw new ValidationException("Invoice is already marked Paid (idempotency violation blocked).");
 
+            invoice.DropCarriedDue();
             invoice.Status = InvoiceStatus.Paid;
             invoice.PaidAt = DateTime.UtcNow;
             invoice.PaymentMethod = session.GatewayProvider;
@@ -486,10 +494,15 @@ public class PaymentGatewayService : IPaymentGatewayService
                 TargetId = invoice.Id.ToString(),
                 Details = $"Verified {session.GatewayProvider} payment of ৳{session.ExpectedAmount:N0} (Trx: {payload.GatewayTransactionId}, Receipt: {receiptNo})."
             });
+            NotifyOwner(invoice.Property.OwnerId, "Rent Payment Received",
+                $"{invoice.Tenant.FullName} paid ৳{session.ExpectedAmount:N0} rent for {invoice.Property.Title} ({invoice.Month}/{invoice.Year}). Receipt {receiptNo}.",
+                "/portal/owner/invoices");
         }
         else if (session.Purpose.Equals("BookingDeposit", StringComparison.OrdinalIgnoreCase))
         {
             var booking = await _context.Bookings
+                .Include(b => b.Property)
+                .Include(b => b.Seeker)
                 .FirstOrDefaultAsync(b => b.Id == session.ReferenceId && !b.IsDeleted, ct);
 
             if (booking == null)
@@ -508,6 +521,9 @@ public class PaymentGatewayService : IPaymentGatewayService
                 TargetId = booking.Id.ToString(),
                 Details = $"Verified {session.GatewayProvider} advance deposit of ৳{session.ExpectedAmount:N0} (Trx: {payload.GatewayTransactionId})."
             });
+            NotifyOwner(booking.Property.OwnerId, "Booking Deposit Received",
+                $"{booking.Seeker.FullName} paid a ৳{session.ExpectedAmount:N0} booking deposit for {booking.Property.Title}.",
+                "/portal/owner/bookings");
         }
         else if (session.Purpose.Equals("AdBoost", StringComparison.OrdinalIgnoreCase))
         {
@@ -527,8 +543,10 @@ public class PaymentGatewayService : IPaymentGatewayService
             boost.Advertisement.IsBoosted = true;
             boost.Advertisement.BoostPriority = boost.PriorityScore;
             boost.Advertisement.BoostExpiresAt = boost.EndDate;
-            boost.Advertisement.IsApprovedByAdmin = true;
-            boost.Advertisement.Status = "Active";
+            // Paying for a boost is not an approval: an ad that still waits for the admin stays hidden until then,
+            // and its boost days start when it is approved.
+            if (boost.Advertisement.IsApprovedByAdmin && boost.Advertisement.Status is not ("Removed" or "Rejected"))
+                boost.Advertisement.Status = "Active";
             boost.Advertisement.UpdatedAt = DateTime.UtcNow;
 
             _context.AdvertisementPayments.Add(new AdvertisementPayment
@@ -592,6 +610,17 @@ public class PaymentGatewayService : IPaymentGatewayService
             Message = $"Verified {session.GatewayProvider} payment completed! Receipt #{receiptNo}."
         };
     }
+
+    private void NotifyOwner(Guid ownerId, string title, string message, string url) =>
+        _context.Notifications.Add(new Notification
+        {
+            UserId = ownerId,
+            Title = title,
+            Message = message,
+            Category = "Payment",
+            TargetUrl = url,
+            IsRead = false
+        });
 
     private string ComputeHmacSignature(PaymentWebhookPayloadDto payload)
     {

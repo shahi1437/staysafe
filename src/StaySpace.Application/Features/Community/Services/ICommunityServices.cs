@@ -37,6 +37,7 @@ public interface IRentInsightService
     Task<List<RentIndexRowDto>> GetRentIndexAsync(string? city, string? area, CancellationToken ct = default);
     Task<ListingInsightDto> GetListingInsightAsync(Guid propertyId, CancellationToken ct = default);
     Task<List<AreaSummaryDto>> GetAreasAsync(CancellationToken ct = default);
+    Task<SiteStatsDto> GetSiteStatsAsync(CancellationToken ct = default);
 }
 
 public interface IScamDetectionService

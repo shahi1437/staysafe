@@ -445,27 +445,7 @@ public class VacateNoticeService : IVacateNoticeService
         notice.CompletedAt = DateTime.UtcNow;
         notice.UpdatedAt = DateTime.UtcNow;
 
-        if (notice.SeatId.HasValue)
-        {
-            var seat = await _context.Seats.FirstOrDefaultAsync(s => s.Id == notice.SeatId.Value, ct);
-            if (seat != null && seat.Status == SeatStatus.Occupied && seat.CurrentTenantId == notice.TenantId)
-            {
-                seat.Status = SeatStatus.Available;
-                seat.CurrentTenantId = null;
-                seat.UpdatedAt = DateTime.UtcNow;
-            }
-        }
-
-        if (notice.OccupancyHistoryId.HasValue)
-        {
-            var hist = await _context.TenantOccupancyHistories.FirstOrDefaultAsync(h => h.Id == notice.OccupancyHistoryId.Value && h.Status == "Active", ct);
-            if (hist != null)
-            {
-                hist.Status = "CheckedOut";
-                hist.MoveOutDate = DateTime.UtcNow;
-                hist.UpdatedAt = DateTime.UtcNow;
-            }
-        }
+        await Tenancies.EndAsync(_context, notice.TenantId, notice.PropertyId, notice.SeatId, DateTime.UtcNow, ct);
 
         await _context.SaveChangesAsync(ct);
         return true;
@@ -481,7 +461,12 @@ public class VacateNoticeService : IVacateNoticeService
 
         if (seat != null)
         {
-            var rent = seat.SeatRent > 0 ? seat.SeatRent : seat.Room.Property.BaseRent;
+            var agreedRent = await Tenancies.ActiveHistories(_context)
+                .Where(h => h.TenantUserId == tenantId && h.PropertyId == seat.Room.PropertyId && h.MonthlyRent > 0)
+                .OrderByDescending(h => h.MoveInDate)
+                .Select(h => (decimal?)h.MonthlyRent)
+                .FirstOrDefaultAsync(ct);
+            var rent = agreedRent ?? (seat.SeatRent > 0 ? seat.SeatRent : seat.Room.Property.BaseRent);
             return new ActiveResidencyInfo(
                 seat.Room.PropertyId,
                 seat.Room.Property.Title,
@@ -496,9 +481,9 @@ public class VacateNoticeService : IVacateNoticeService
                 null);
         }
 
-        var booking = await _context.Bookings
+        var booking = await Tenancies.ActiveBookings(_context)
             .AsNoTracking()
-            .Where(b => b.SeekerId == tenantId && b.Status == BookingStatus.CheckedIn && !b.IsDeleted)
+            .Where(b => b.SeekerId == tenantId)
             .Include(b => b.Property)
             .Include(b => b.Room)
             .Include(b => b.Seat)
@@ -521,9 +506,9 @@ public class VacateNoticeService : IVacateNoticeService
                 null);
         }
 
-        var history = await _context.TenantOccupancyHistories
+        var history = await Tenancies.ActiveHistories(_context)
             .AsNoTracking()
-            .Where(h => h.TenantUserId == tenantId && h.Status == "Active" && !h.IsDeleted)
+            .Where(h => h.TenantUserId == tenantId)
             .Include(h => h.Property)
             .OrderByDescending(h => h.MoveInDate)
             .FirstOrDefaultAsync(ct);

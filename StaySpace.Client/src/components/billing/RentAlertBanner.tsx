@@ -75,6 +75,15 @@ export const RentAlertBanner: React.FC<RentAlertBannerProps> = ({ onPayNow }) =>
     return null;
   }
 
+  // Someone who moved in after the 5th has their own due date for the first bill.
+  const ownDueDate =
+    status.localDayOfMonth > 5 && status.isInDueWindow && status.dueDate
+      ? new Date(status.dueDate).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+      : null;
+  const payHint = showOverdueBanner
+    ? lang === 'bn' ? 'ভাড়া দেওয়ার তারিখ পার হয়েছে, এখনই পরিশোধ করুন।' : 'The due date has passed, please pay now.'
+    : lang === 'bn' ? `${ownDueDate ?? '৫ তারিখ'}-এর মধ্যে পরিশোধ করুন।` : `Please pay by ${ownDueDate ?? 'the 5th'}.`;
+
   const targetHref = status.currentInvoiceId
     ? `/portal/tenant/invoices?inv=${status.currentInvoiceId}&pay=1`
     : '/portal/tenant/invoices';
@@ -83,8 +92,8 @@ export const RentAlertBanner: React.FC<RentAlertBannerProps> = ({ onPayNow }) =>
     <div
       className={`rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
         showOverdueBanner
-          ? 'bg-gradient-to-r from-rose-50 via-red-50 to-amber-50 border-rose-200 text-rose-950'
-          : 'bg-gradient-to-r from-amber-50 via-yellow-50 to-emerald-50 border-amber-200 text-slate-900'
+          ? 'bg-rose-50 border-rose-200 text-rose-900'
+          : 'bg-amber-50 border-amber-200 text-slate-900'
       }`}
     >
       <div className="flex items-start gap-3.5">
@@ -100,8 +109,12 @@ export const RentAlertBanner: React.FC<RentAlertBannerProps> = ({ onPayNow }) =>
             <span className="text-sm font-extrabold">
               {showOverdueBanner
                 ? lang === 'bn'
-                  ? 'বকেয়া মাসিক ভাড়া সতর্কতা (৫ তারিখ পার হয়েছে)'
-                  : 'Overdue Monthly Rent Notice (Past 5th)'
+                  ? 'বকেয়া ভাড়ার সতর্কতা (সময় পার হয়েছে)'
+                  : 'Overdue Rent Notice (Past Due Date)'
+                : ownDueDate
+                  ? lang === 'bn'
+                    ? `ভাড়া দেওয়ার শেষ তারিখ ${ownDueDate}`
+                    : `Rent due by ${ownDueDate}`
                 : lang === 'bn'
                   ? 'মাসিক বাসা ভাড়া প্রদানের সময় (১–৫ তারিখ)'
                   : 'Monthly Rent Window Open (1st–5th)'}
@@ -111,8 +124,8 @@ export const RentAlertBanner: React.FC<RentAlertBannerProps> = ({ onPayNow }) =>
                 <CalendarClock className="h-3 w-3" />
                 {status.daysRemainingInWindow === 0
                   ? lang === 'bn'
-                    ? 'আজই শেষ দিন (৫ তারিখ)'
-                    : 'Due Today (5th)'
+                    ? 'আজই শেষ দিন'
+                    : 'Due Today'
                   : lang === 'bn'
                     ? `${status.daysRemainingInWindow} দিন বাকি`
                     : `${status.daysRemainingInWindow} day(s) left`}
@@ -126,8 +139,8 @@ export const RentAlertBanner: React.FC<RentAlertBannerProps> = ({ onPayNow }) =>
           </div>
           <p className="text-xs sm:text-sm text-slate-700">
             {lang === 'bn'
-              ? `${status.propertyTitle || 'আপনার বাসা'} — ${status.cycleLabel} মাসের বকেয়া ভাড়া ৳${status.totalDueAmount.toLocaleString()}। নির্ধারিত ১–৫ তারিখের মধ্যে SSLCommerz দিয়ে নিরাপদে পরিশোধ করুন।`
-              : `${status.propertyTitle || 'Residence'} — ${status.cycleLabel} unpaid balance: ৳${status.totalDueAmount.toLocaleString()}. Pay securely via SSLCommerz before the 5th.`}
+              ? `${status.propertyTitle || 'আপনার বাসা'} — ${status.cycleLabel} মাসের বকেয়া ভাড়া ৳${status.totalDueAmount.toLocaleString()}। ${payHint}`
+              : `${status.propertyTitle || 'Residence'} — ${status.cycleLabel} unpaid balance: ৳${status.totalDueAmount.toLocaleString()}. ${payHint}`}
           </p>
         </div>
       </div>

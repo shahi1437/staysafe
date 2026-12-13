@@ -31,6 +31,7 @@ const statusVariant: Record<BookingStatus, 'success' | 'warning' | 'info' | 'dan
   Approved: 'info',
   Pending: 'warning',
   Cancelled: 'neutral',
+  Completed: 'neutral',
   Rejected: 'danger',
 };
 

@@ -12,6 +12,8 @@ public class PropertySearchEngineService : ISearchEngineService
 {
     private readonly StaySpaceDbContext _context;
 
+    private static readonly char[] WordSeparators = { ' ', ',', '\t' };
+
     public PropertySearchEngineService(StaySpaceDbContext context)
     {
         _context = context;
@@ -31,12 +33,29 @@ public class PropertySearchEngineService : ISearchEngineService
 
         if (!string.IsNullOrWhiteSpace(filter.Query))
         {
-            var search = filter.Query.Trim().ToLower();
-            query = query.Where(p =>
-                p.Title.ToLower().Contains(search) ||
-                p.Area.ToLower().Contains(search) ||
-                p.City.ToLower().Contains(search) ||
-                p.Address.ToLower().Contains(search));
+            // "Mirpur, Dhaka" should find a listing with area Mirpur and city Dhaka, so every word may match a different field.
+            var matches = query;
+            foreach (var word in filter.Query.ToLower().Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                matches = matches.Where(p =>
+                    p.Title.ToLower().Contains(word) ||
+                    p.Area.ToLower().Contains(word) ||
+                    p.City.ToLower().Contains(word) ||
+                    p.Address.ToLower().Contains(word));
+            }
+
+            // The English name of a place that was typed in Bangla.
+            var place = filter.QueryPlace?.Trim().ToLower();
+            if (!string.IsNullOrEmpty(place))
+            {
+                var matchingIds = matches.Select(p => p.Id);
+                matches = query.Where(p => matchingIds.Contains(p.Id) ||
+                    p.Title.ToLower().Contains(place) ||
+                    p.Area.ToLower().Contains(place) ||
+                    p.City.ToLower().Contains(place) ||
+                    p.Address.ToLower().Contains(place));
+            }
+            query = matches;
         }
 
         if (!string.IsNullOrWhiteSpace(filter.City))

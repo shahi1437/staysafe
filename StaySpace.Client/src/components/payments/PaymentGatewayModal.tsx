@@ -227,7 +227,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <span>
               {selectedMethod === 'SSLCommerz'
                 ? 'Redirects to SSLCommerz v4 Sandbox checkout. Payment is verified server-side via SSLCommerz validationserverAPI before settling your ledger.'
-                : 'Protected by HMAC-SHA256 webhook signature verification, exact amount matching, and replay/idempotency protection.'}
+                : 'Demo channel for presentations: no real money moves, but the bill is marked as paid.'}
             </span>
           </div>
 
@@ -263,6 +263,9 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
+              Demo payment: no real money moves. Any number and PIN will work.
+            </p>
             <p className="text-xs text-slate-500">{session.itemDescription}</p>
 
             <div>
@@ -329,7 +332,8 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <div>
-            <h3 className="text-lg font-black text-slate-800">Payment Verified!</h3>
+            <h3 className="text-lg font-black text-slate-800">Demo Payment Recorded</h3>
+            <p className="text-xs font-semibold text-amber-700 mt-1">No real money was charged.</p>
             <p className="text-xs text-slate-500 mt-1">{receipt.message}</p>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-left text-xs space-y-2">

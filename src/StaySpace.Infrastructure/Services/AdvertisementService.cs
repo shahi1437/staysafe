@@ -292,6 +292,23 @@ public class AdvertisementService : IAdvertisementService
 
         if (ad == null) return false;
 
+        if (approve && !ad.IsApprovedByAdmin && ad.IsBoosted)
+        {
+            // The boost was paid while the ad was hidden, so its days are counted from now.
+            var now = DateTime.UtcNow;
+            var boosts = await _context.AdvertisementBoosts
+                .Where(b => b.AdvertisementId == ad.Id && b.IsPaid && b.IsActive && !b.IsDeleted)
+                .ToListAsync(ct);
+            foreach (var boost in boosts)
+            {
+                boost.StartDate = now;
+                boost.EndDate = now.AddDays(boost.BoostDays);
+                boost.UpdatedAt = now;
+            }
+            if (boosts.Count > 0)
+                ad.BoostExpiresAt = boosts.Max(b => b.EndDate);
+        }
+
         ad.IsApprovedByAdmin = approve;
         ad.Status = approve ? "Active" : "Rejected";
         ad.UpdatedAt = DateTime.UtcNow;

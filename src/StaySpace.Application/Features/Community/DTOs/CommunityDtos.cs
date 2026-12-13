@@ -132,6 +132,14 @@ public class ListingInsightDto
     public int OwnerReplySamples { get; set; }
 }
 
+public class SiteStatsDto
+{
+    public int Listings { get; set; }
+    public int VerifiedOwners { get; set; }
+    public int Residents { get; set; }
+    public int FreeUnits { get; set; }
+}
+
 public class AreaSummaryDto
 {
     public string Area { get; set; } = string.Empty;
