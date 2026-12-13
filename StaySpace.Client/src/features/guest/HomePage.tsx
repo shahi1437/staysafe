@@ -32,11 +32,11 @@ const FEATURED_AREAS = [
 ];
 
 const PROPERTY_TYPES = [
-  { type: 'Apartment', labelEn: 'Family Flats', labelBn: 'ফ্যামিলি ফ্ল্যাট', icon: Home, count: '320+', color: 'bg-teal-50 text-teal-700' },
-  { type: 'Room', labelEn: 'Single Rooms', labelBn: 'সিঙ্গেল রুম', icon: BedDouble, count: '510+', color: 'bg-rose-50 text-rose-700' },
-  { type: 'Sublet', labelEn: 'Sublets & Studios', labelBn: 'সাবলেট ও স্টুডিও', icon: Layers, count: '140+', color: 'bg-sky-50 text-sky-700' },
-  { type: 'Mess', labelEn: 'Shared Mess', labelBn: 'শেয়ার্ড মেস', icon: Users, count: '180+', color: 'bg-violet-50 text-violet-700' },
-  { type: 'Hostel', labelEn: 'Hostels', labelBn: 'হোস্টেল', icon: Building2, count: '240+', color: 'bg-amber-50 text-amber-700' },
+  { type: 'Apartment', labelEn: 'Family Flats', labelBn: 'ফ্যামিলি ফ্ল্যাট', icon: Home, color: 'bg-teal-50 text-teal-700' },
+  { type: 'Room', labelEn: 'Single Rooms', labelBn: 'সিঙ্গেল রুম', icon: BedDouble, color: 'bg-rose-50 text-rose-700' },
+  { type: 'Sublet', labelEn: 'Sublets & Studios', labelBn: 'সাবলেট ও স্টুডিও', icon: Layers, color: 'bg-sky-50 text-sky-700' },
+  { type: 'Mess', labelEn: 'Shared Mess', labelBn: 'শেয়ার্ড মেস', icon: Users, color: 'bg-violet-50 text-violet-700' },
+  { type: 'Hostel', labelEn: 'Hostels', labelBn: 'হোস্টেল', icon: Building2, color: 'bg-amber-50 text-amber-700' },
 ];
 
 const TESTIMONIALS = [
@@ -132,7 +132,7 @@ export const HomePage: React.FC = () => {
             onSubmit={handleSearch}
             className="mt-8 flex max-w-2xl mx-auto rounded-2xl bg-white/10 p-1.5 backdrop-blur border border-white/20"
           >
-            <div className="flex flex-1 items-center gap-3 rounded-xl bg-white px-4 py-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 rounded-xl bg-white px-3 sm:px-4 py-3">
               <MapPin className="h-5 w-5 shrink-0 text-teal-500" />
               <input
                 value={query}
@@ -141,12 +141,12 @@ export const HomePage: React.FC = () => {
                   'hero.searchPlaceholder',
                   'শহর, এলাকা বা প্রোপার্টির নাম লিখুন (যেমন: ধানমন্ডি, উত্তরা, মিরপুর, চট্টগ্রাম, সিলেট)...'
                 )}
-                className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="ml-2 flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 text-sm font-semibold text-white hover:bg-teal-700 transition-colors shadow-sm cursor-pointer"
+              className="ml-2 flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-teal-600 px-4 sm:px-6 py-3 text-sm font-semibold text-white hover:bg-teal-700 transition-colors shadow-sm cursor-pointer"
             >
               <Search className="h-4 w-4" />
               {t('hero.searchBtn', 'বাসা খুঁজুন')}
@@ -204,7 +204,7 @@ export const HomePage: React.FC = () => {
             </p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-            {PROPERTY_TYPES.map(({ type, labelEn, labelBn, icon: Icon, count, color }) => (
+            {PROPERTY_TYPES.map(({ type, labelEn, labelBn, icon: Icon, color }) => (
               <Link
                 key={type}
                 to={`/search?type=${type}`}
@@ -216,7 +216,7 @@ export const HomePage: React.FC = () => {
                 <div>
                   <p className="font-semibold text-slate-800">{lang === 'bn' ? labelBn : labelEn}</p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {count} {lang === 'bn' ? 'টি তালিকা' : 'listings'}
+                    {lang === 'bn' ? 'তালিকা দেখুন' : 'View listings'}
                   </p>
                 </div>
               </Link>
