@@ -88,4 +88,5 @@ dotnet run --project .\tests\StaySpace.Tests\StaySpace.Tests.csproj
   dotnet publish .\src\StaySpace.API\StaySpace.API.csproj -c Release -o .\publish_backend
   ```
   Zip the contents of `publish_backend` and upload to `/wwwroot` after stopping the site in the MonsterASP dashboard.
+- **Secrets:** Never put secrets in `appsettings.json`. Production values (`ConnectionStrings:PostgreSqlConnection`, `Jwt:Key`, `SslCommerz:StorePassword`) live in the Git-ignored `src/StaySpace.API/appsettings.Production.json`, which `dotnet publish` copies into the output. Local development uses `dotnet user-secrets`.
 - **Supabase PostgreSQL:** Run [supabase_cleanup_and_sync.sql](docs/supabase_cleanup_and_sync.sql) in the Supabase SQL Editor when updating an existing database with the new zero-commission plans and universal seed text.
