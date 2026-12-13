@@ -4,11 +4,13 @@ using Microsoft.AspNetCore.Mvc;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
+using StaySpace.Application.Features.Community.Services;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Admin;
 
 public record ModerationActionRequest(Guid PropertyId);
+public record BulkModerationRequest(List<Guid> PropertyIds, bool Approve);
 public record PoliceBadgeActionRequest(Guid PropertyId, bool IsPoliceVerified, int ValidityMonths = 12);
 
 [ApiController]
@@ -58,6 +60,23 @@ public class AdminModerationController : ControllerBase
         if (!success) return NotFound(new { message = "Property not found." });
         return Ok(new { success = true, message = "Property flagged and hidden from public search." });
     }
+
+    [HttpPost("bulk")]
+    [SwaggerOperation(Summary = "Approve or unpublish several listings at once")]
+    public async Task<IActionResult> ModerateMany([FromBody] BulkModerationRequest req, CancellationToken ct)
+    {
+        var ids = (req.PropertyIds ?? new()).Distinct().Take(100).ToList();
+        var changed = 0;
+        foreach (var id in ids)
+            if (await _adminService.ModeratePropertyAsync(id, req.Approve, User.GetUserId(), User.FindFirstValue(ClaimTypes.Email), ct))
+                changed++;
+        return Ok(new { success = true, changed });
+    }
+
+    [HttpGet("scam-flags")]
+    [SwaggerOperation(Summary = "Listings worth a closer look: reused photos, unusually low rent, advance-payment wording")]
+    public async Task<IActionResult> GetScamFlags([FromServices] IScamDetectionService scam, [FromServices] IWebHostEnvironment env, CancellationToken ct) =>
+        Ok(await scam.ScanAsync(string.IsNullOrWhiteSpace(env.WebRootPath) ? Path.Combine(env.ContentRootPath, "wwwroot") : env.WebRootPath, ct));
 
     [HttpPost("police-badge")]
     [SwaggerOperation(Summary = "Grant or revoke non-PII Police Verified badge with verification date & expiry")]

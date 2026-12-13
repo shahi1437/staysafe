@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
+import { PushToggle } from './PushToggle';
 import type { NotificationItem, NotificationPreference } from '../../types/property.types';
 
 export const NotificationsPage: React.FC = () => {
@@ -175,6 +176,7 @@ export const NotificationsPage: React.FC = () => {
               </div>
             </CardHeader>
             <CardBody className="space-y-3">
+              <PushToggle />
               {[
                 { key: 'nearbyAlertsEnabled' as const, label: 'Nearby Property Alerts', desc: 'Alert when new listings match your saved searches' },
                 { key: 'bookingAlertsEnabled' as const, label: 'Booking & Agreement Updates', desc: 'Approval, check-in, and deposit reminders' },

@@ -6,6 +6,8 @@ import { X, Loader2 } from 'lucide-react'
 import { Table } from '../../components/ui/Table'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { ExportButton } from '../../components/ui/ExportButton'
+import { ScamFlags } from './ScamFlags'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import apiClient from '../../lib/apiClient'
 import type { PropertyModerationItem } from '../../types/admin.types'
@@ -42,6 +44,7 @@ async function fetchProperties(): Promise<PropertyModerationItem[]> {
 
 export default function PropertyModerationPage() {
   const [selected, setSelected] = useState<PropertyModerationItem | null>(null)
+  const [checked, setChecked] = useState<string[]>([])
   const qc = useQueryClient()
   const { data = [], isLoading } = useQuery({ queryKey: ['property-moderation'], queryFn: fetchProperties })
 
@@ -64,9 +67,25 @@ export default function PropertyModerationPage() {
     onSuccess: () => {
       toast.success('Property flagged and hidden from public search')
       qc.invalidateQueries({ queryKey: ['property-moderation'] })
+      qc.invalidateQueries({ queryKey: ['scam-flags'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
     onError: () => toast.error('Failed to flag property'),
+  })
+
+  const bulkMutation = useMutation({
+    mutationFn: async (approve: boolean) => {
+      const res = await apiClient.post('/admin/property-moderation/bulk', { propertyIds: checked, approve })
+      return res.data as { changed: number }
+    },
+    onSuccess: (result, approve) => {
+      toast.success(`${result.changed} listing(s) ${approve ? 'approved' : 'rejected'}`)
+      setChecked([])
+      qc.invalidateQueries({ queryKey: ['property-moderation'] })
+      qc.invalidateQueries({ queryKey: ['scam-flags'] })
+      qc.invalidateQueries({ queryKey: ['analytics'] })
+    },
+    onError: () => toast.error('Failed to update the selected listings'),
   })
 
   const policeBadgeMutation = useMutation({
@@ -85,6 +104,19 @@ export default function PropertyModerationPage() {
   })
 
   const columns = [
+    {
+      key: 'select',
+      label: 'Select',
+      render: (r: PropertyModerationItem) => (
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-indigo-600"
+          aria-label={`Select ${r.title}`}
+          checked={checked.includes(r.id)}
+          onChange={(e) => setChecked((ids) => (e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id)))}
+        />
+      ),
+    },
     {
       key: 'title',
       label: 'Property Title',
@@ -164,7 +196,56 @@ export default function PropertyModerationPage() {
           <h1 className="text-xl font-bold text-slate-900">Property Listing Moderation</h1>
           <p className="text-xs text-slate-500 mt-1">Audit flats, apartments, rooms, hostels, and mess listings before making them searchable across Bangladesh.</p>
         </div>
+        <ExportButton
+          name="properties"
+          rows={data}
+          columns={{
+            Title: (p) => p.title,
+            Owner: (p) => p.ownerName,
+            Type: (p) => p.propertyType,
+            Area: (p) => p.area,
+            City: (p) => p.city,
+            Status: (p) => p.status,
+            'Police verified': (p) => (p.isPoliceVerified ? 'Yes' : 'No'),
+            Submitted: (p) => p.submittedAt,
+          }}
+        />
       </div>
+
+      <ScamFlags onUnpublish={(id) => flagMutation.mutate(id)} busy={flagMutation.isPending} />
+
+      {data.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setChecked(data.filter((p) => p.status === 'Pending').slice(0, 100).map((p) => p.id))}
+          >
+            Select all pending
+          </Button>
+          {checked.length > 0 && (
+            <>
+              <span className="text-sm text-slate-600">{checked.length} selected</span>
+              <Button variant="success" size="sm" disabled={bulkMutation.isPending} onClick={() => bulkMutation.mutate(true)}>
+                Approve selected
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={bulkMutation.isPending}
+                onClick={() => {
+                  if (window.confirm(`Hide ${checked.length} listing(s) from the public site?`)) bulkMutation.mutate(false)
+                }}
+              >
+                Reject selected
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setChecked([])}>
+                Clear
+              </Button>
+            </>
+          )}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">

@@ -6,11 +6,14 @@ import { useThemeStore } from '../../store/themeStore';
 interface PreferencesBarProps {
   compact?: boolean;
   darkSurface?: boolean;
+  /** Leaves out the theme buttons on phones, where the header has no room for them. */
+  hideThemeOnPhone?: boolean;
 }
 
 export const PreferencesBar: React.FC<PreferencesBarProps> = ({
   compact = false,
   darkSurface = false,
+  hideThemeOnPhone = false,
 }) => {
   const { lang, toggleLang } = useI18nStore();
   const { theme, setTheme } = useThemeStore();
@@ -56,7 +59,7 @@ export const PreferencesBar: React.FC<PreferencesBarProps> = ({
 
       {/* Theme Selector */}
       <div
-        className={`inline-flex items-center rounded-full border p-0.5 ${
+        className={`${hideThemeOnPhone ? 'hidden sm:inline-flex' : 'inline-flex'} items-center rounded-full border p-0.5 ${
           darkSurface ? 'border-slate-700 bg-slate-800/80' : 'border-slate-200/80 bg-slate-100/80'
         }`}
         role="group"

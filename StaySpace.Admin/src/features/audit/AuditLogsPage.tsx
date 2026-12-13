@@ -4,6 +4,7 @@ import { format } from 'date-fns'
 import { Search } from 'lucide-react'
 import { Table } from '../../components/ui/Table'
 import { Button } from '../../components/ui/Button'
+import { ExportButton } from '../../components/ui/ExportButton'
 import { Input } from '../../components/ui/Input'
 import { Badge } from '../../components/ui/Badge'
 import apiClient from '../../lib/apiClient'
@@ -26,6 +27,18 @@ async function fetchLogs(page: number, search: string, from: string, to: string)
   } catch {
     return { items: [], totalCount: 0, pageNumber: page, pageSize: PAGE_SIZE, totalPages: 0 }
   }
+}
+
+/** Every page that matches the filters, up to 5,000 rows. */
+async function fetchAllLogs(filters: { search: string; from: string; to: string }): Promise<AuditLog[]> {
+  const rows: AuditLog[] = []
+  for (let page = 1; page <= 50; page++) {
+    const res = await apiClient.get('/admin/audit-logs', { params: { page, pageSize: 100, ...filters } })
+    const result = res.data?.data ?? res.data
+    rows.push(...(result?.items ?? []))
+    if (page >= (result?.totalPages ?? 1)) break
+  }
+  return rows
 }
 
 export default function AuditLogsPage() {
@@ -52,7 +65,21 @@ export default function AuditLogsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-xl font-bold text-slate-900">Audit Logs</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold text-slate-900">Audit Logs</h1>
+        <ExportButton
+          name="audit-logs"
+          rows={() => fetchAllLogs(applied)}
+          columns={{
+            Time: (l) => l.timestamp,
+            Action: (l) => l.action,
+            'Performed by': (l) => l.performedBy,
+            'Target type': (l) => l.targetType,
+            Target: (l) => l.targetId,
+            Details: (l) => l.details,
+          }}
+        />
+      </div>
 
       {/* Filters */}
       <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">

@@ -1,17 +1,22 @@
 import React from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   MapPin, Wifi, Zap, Wind, ShieldCheck, Car, Tv, ChefHat,
   BedDouble, Bath, DoorOpen, CheckCircle2, ArrowLeft, Share2, Heart,
-  Phone, MessageSquare, Sparkles, Star, Mail, Send,
+  Phone, MessageSquare, Sparkles, Star, Mail, Send, Calculator,
 } from 'lucide-react';
 import { getPropertyDetails } from '../search/services/searchApi';
+import { ListingPhoto } from '../../components/ui/ListingPhoto';
+import { readOfflineListing } from '../../lib/offlineListings';
+import { isOfflineError } from '../../lib/apiHelpers';
+import { usePageMeta } from '../../hooks/usePageMeta';
+import { ListingInsightNote, VisitBooking, useListingInsight } from './ListingExtras';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { useAuthStore } from '../../store/authStore';
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+import apiClient from '../../lib/apiClient';
 import toast from 'react-hot-toast';
 import type { PropertyReviewsSummary, Seat } from '../../types/property.types';
 
@@ -41,7 +46,9 @@ export const PropertyDetailPage: React.FC = () => {
   const [selectedSeat, setSelectedSeat] = React.useState<Seat | null>(null);
   const [bookingOpen, setBookingOpen] = React.useState(false);
   const [activeImage, setActiveImage] = React.useState(0);
-  const [moveInDate, setMoveInDate] = React.useState('2026-12-01');
+  const [moveInDate, setMoveInDate] = React.useState(() =>
+    new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10),
+  );
   const [notes, setNotes] = React.useState('');
   const [submittingBooking, setSubmittingBooking] = React.useState(false);
   const [isFavorited, setIsFavorited] = React.useState(false);
@@ -52,9 +59,19 @@ export const PropertyDetailPage: React.FC = () => {
 
   const { data: property, isLoading } = useQuery({
     queryKey: ['property', id],
-    queryFn: () => getPropertyDetails(id!),
+    queryFn: () =>
+      getPropertyDetails(id!).catch((error) => {
+        const saved = isOfflineError(error) ? readOfflineListing(id!) : undefined;
+        if (saved) return saved;
+        throw error;
+      }),
     enabled: !!id,
   });
+  const { data: insight } = useListingInsight(id);
+  usePageMeta(
+    property ? property.title : 'Property',
+    property ? `${property.area}, ${property.city}. ৳${property.baseRent.toLocaleString()} / মাস. ${property.description ?? ''}`.slice(0, 160) : '',
+  );
 
   const loadEngagementData = React.useCallback(async () => {
     if (!id) return;
@@ -108,8 +125,14 @@ export const PropertyDetailPage: React.FC = () => {
   };
 
   const handleShare = async () => {
+    // The share address gives WhatsApp and Facebook a photo and title. It needs the server that also provides insights.
+    const url = insight && id ? `${window.location.origin}/share/property/${id}` : window.location.href;
+    if (navigator.share) {
+      await navigator.share({ title: property?.title, url }).catch(() => {});
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(url);
       toast.success('Property link copied!');
     } catch {
       toast('Copy this page URL from your browser address bar.');
@@ -196,10 +219,9 @@ export const PropertyDetailPage: React.FC = () => {
   }
 
   const rawImages = property.images?.length > 0
-    ? property.images.map((img: any) => resolveMediaUrl(typeof img === 'string' ? img : img?.imageUrl)).filter(Boolean) as string[]
+    ? property.images.map((img: any) => (typeof img === 'string' ? img : img?.imageUrl)).filter(Boolean) as string[]
     : [];
-  const coverResolved = resolveMediaUrl(property.coverImageUrl);
-  const images = rawImages.length > 0 ? rawImages : [coverResolved || PLACEHOLDER_IMG];
+  const images = rawImages.length > 0 ? rawImages : [property.coverImageUrl || PLACEHOLDER_IMG];
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
@@ -214,12 +236,7 @@ export const PropertyDetailPage: React.FC = () => {
       {/* Image Gallery */}
       <div className="grid grid-cols-4 gap-3 h-80 rounded-2xl overflow-hidden mb-8">
         <div className="col-span-3 overflow-hidden">
-          <img
-            src={images[activeImage]}
-            alt={property.title}
-            className="h-full w-full object-cover"
-            onError={(e) => { (e.target as HTMLImageElement).src = PLACEHOLDER_IMG; }}
-          />
+          <ListingPhoto src={images[activeImage]} alt={property.title} smallWidth={640} className="h-full w-full object-cover" />
         </div>
         <div className="col-span-1 flex flex-col gap-3 overflow-hidden">
           {images.slice(0, 3).map((img: string, i: number) => (
@@ -230,7 +247,7 @@ export const PropertyDetailPage: React.FC = () => {
                 activeImage === i ? 'ring-teal-500' : 'ring-transparent hover:ring-teal-300'
               }`}
             >
-              <img src={img} alt="" className="h-full w-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = PLACEHOLDER_IMG; }} />
+              <ListingPhoto src={img} alt="" className="h-full w-full object-cover" />
             </div>
           ))}
         </div>
@@ -303,7 +320,7 @@ export const PropertyDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleShare}
-                  title="Copy Link"
+                  title="Share"
                   className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200 transition-colors"
                 >
                   <Share2 className="h-4 w-4" />
@@ -430,6 +447,8 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
           )}
 
+          <VisitBooking propertyId={property.id} canBook={canBook} />
+
           {/* Verified Tenant Ratings & Reviews (0-5 Stars, SRS FR-7) */}
           <div id="reviews" className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6 scroll-mt-20">
             <div className="flex items-center justify-between">
@@ -529,6 +548,7 @@ export const PropertyDetailPage: React.FC = () => {
               <p className="text-sm text-teal-200">/month</p>
             </div>
             <div className="px-6 py-5 space-y-4">
+              <ListingInsightNote insight={insight} rent={property.baseRent} />
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">Type</span>
                 <span className="font-medium text-slate-700">{property.propertyType}</span>
@@ -547,6 +567,12 @@ export const PropertyDetailPage: React.FC = () => {
                   <span className="font-medium text-slate-700">{property.ownerName}</span>
                 </div>
               )}
+              <Link
+                to={`/budget?rent=${property.baseRent}&gas=${property.gasBill ?? 0}&water=${property.waterBill ?? 0}`}
+                className="flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline"
+              >
+                <Calculator className="h-4 w-4" /> Calculate total monthly cost
+              </Link>
               <hr className="border-slate-100" />
               {canBook ? (
                 <div className="space-y-2.5">

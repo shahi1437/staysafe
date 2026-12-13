@@ -26,6 +26,9 @@ public class PropertySearchEngineService : ISearchEngineService
             .AsNoTracking()
             .Where(p => p.IsApproved && p.IsActive && !p.IsDeleted);
 
+        if (filter.OwnerId.HasValue)
+            query = query.Where(p => p.OwnerId == filter.OwnerId.Value);
+
         if (!string.IsNullOrWhiteSpace(filter.Query))
         {
             var search = filter.Query.Trim().ToLower();

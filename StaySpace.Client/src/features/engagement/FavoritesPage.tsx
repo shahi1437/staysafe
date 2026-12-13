@@ -6,11 +6,13 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
-import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
+import { ListingPhoto } from '../../components/ui/ListingPhoto';
+import apiClient from '../../lib/apiClient';
+import { formatDateTime, isOfflineError } from '../../lib/apiHelpers';
+import { readOfflineCopy, saveOfflineCopy } from '../../lib/offlineListings';
+import { useI18nStore } from '../../store/i18nStore';
 import { useAuthStore } from '../../store/authStore';
 import type { PropertySearchResult, SavedSearchItem } from '../../types/property.types';
-
-const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=500&q=60';
 
 export const FavoritesPage: React.FC = () => {
   const { isAuthenticated, user } = useAuthStore();
@@ -21,6 +23,8 @@ export const FavoritesPage: React.FC = () => {
   const [savedSearches, setSavedSearches] = React.useState<SavedSearchItem[]>([]);
   const [newAlert, setNewAlert] = React.useState({ label: '', city: 'Dhaka', area: '', maxRent: '' });
   const [savingAlert, setSavingAlert] = React.useState(false);
+  const [offlineSince, setOfflineSince] = React.useState<string | null>(null);
+  const isBn = useI18nStore((s) => s.lang) === 'bn';
 
   const fetchAll = React.useCallback(async () => {
     if (!isAuthenticated || isOwner) {
@@ -35,7 +39,17 @@ export const FavoritesPage: React.FC = () => {
       ]);
 
       if (favRes.status === 'fulfilled') {
-        setFavorites(favRes.value.data?.data ?? favRes.value.data ?? []);
+        const list: PropertySearchResult[] = favRes.value.data?.data ?? favRes.value.data ?? [];
+        setFavorites(list);
+        setOfflineSince(null);
+        if (user) void saveOfflineCopy(user.id, list);
+      } else if (isOfflineError(favRes.reason)) {
+        const copy = readOfflineCopy(user?.id);
+        if (copy) {
+          setFavorites(copy.listings);
+          setOfflineSince(copy.savedAt);
+          return;
+        }
       }
       if (ssRes.status === 'fulfilled') {
         setSavedSearches(ssRes.value.data?.data ?? ssRes.value.data ?? []);
@@ -51,10 +65,12 @@ export const FavoritesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated, isOwner]);
+  }, [isAuthenticated, isOwner, user?.id]);
 
   React.useEffect(() => {
     fetchAll();
+    window.addEventListener('online', fetchAll);
+    return () => window.removeEventListener('online', fetchAll);
   }, [fetchAll]);
 
   const handleRemoveFav = async (propertyId: string) => {
@@ -145,6 +161,14 @@ export const FavoritesPage: React.FC = () => {
         </Link>
       </div>
 
+      {offlineSince && (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
+          {isBn
+            ? `ইন্টারনেট নেই। ${formatDateTime(offlineSince, true)}-এ সেভ করা তালিকা দেখানো হচ্ছে।`
+            : `You are offline. Showing the list saved on ${formatDateTime(offlineSince, false)}.`}
+        </p>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-16">
           <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
@@ -171,12 +195,7 @@ export const FavoritesPage: React.FC = () => {
                       onClick={() => navigate(`/property/${p.id}`)}
                       className="relative h-44 bg-slate-100 cursor-pointer"
                     >
-                      <img
-                        src={resolveMediaUrl(p.coverImageUrl) || PLACEHOLDER_IMG}
-                        alt={p.title}
-                        className="h-full w-full object-cover"
-                        onError={(e) => { (e.target as HTMLImageElement).src = PLACEHOLDER_IMG; }}
-                      />
+                      <ListingPhoto src={p.coverImageUrl} alt={p.title} className="h-full w-full object-cover" />
                       <div className="absolute top-3 left-3 flex gap-1.5">
                         {p.isBoosted && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white">

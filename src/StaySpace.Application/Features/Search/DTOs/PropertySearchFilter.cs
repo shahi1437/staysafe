@@ -5,6 +5,7 @@ namespace StaySpace.Application.Features.Search.DTOs;
 public class PropertySearchFilter
 {
     public string? Query { get; set; }
+    public Guid? OwnerId { get; set; }
     public PropertyType? PropertyType { get; set; }
     public RentalTarget? RentalTarget { get; set; }
     public GenderTarget? GenderTarget { get; set; }

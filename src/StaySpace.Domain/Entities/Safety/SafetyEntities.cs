@@ -7,8 +7,10 @@ public class SafetyProfile : BaseEntity
     public Guid UserId { get; set; }
     public string TrustedContact1Name { get; set; } = string.Empty;
     public string TrustedContact1Phone { get; set; } = string.Empty;
+    public string? TrustedContact1Email { get; set; }
     public string? TrustedContact2Name { get; set; }
     public string? TrustedContact2Phone { get; set; }
+    public string? TrustedContact2Email { get; set; }
     public bool ShareLocationWithConsent { get; set; } = false;
     public bool SoloModeEnabled { get; set; } = true;
     public int DefaultCheckInMinutes { get; set; } = 60;
@@ -39,6 +41,8 @@ public class SosAlert : BaseEntity
     public string? TelegramShareUrl { get; set; }
     // Status: Active | Acknowledged | Resolved
     public string Status { get; set; } = "Active";
+    /// <summary>How many trusted contacts the alert email was actually accepted for.</summary>
+    public int ContactsNotified { get; set; }
     public Guid? ResolvedByAdminId { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public string? AdminNote { get; set; }

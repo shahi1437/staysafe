@@ -1,4 +1,5 @@
 import React from 'react';
+import { toolLinks } from '../../components/layout/toolLinks';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -298,6 +299,30 @@ export const HomePage: React.FC = () => {
                   {lang === 'bn' ? 'আবাসন দেখুন' : 'View Listings'} <ArrowRight className="h-3.5 w-3.5" />
                 </div>
               </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ─── Tools ─── */}
+      <section className="py-16 bg-white border-b border-slate-100">
+        <div className="mx-auto max-w-7xl px-6">
+          <h2 className="text-3xl font-bold text-slate-800">
+            {lang === 'bn' ? 'বাসা নেওয়ার আগে কাজে লাগবে' : 'Useful before you rent'}
+          </h2>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {toolLinks(lang === 'bn').map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200 p-5 hover:border-teal-400 hover:bg-teal-50 transition-colors"
+              >
+                <span>
+                  <strong className="block text-slate-800 group-hover:text-teal-700">{item.label}</strong>
+                  <span className="text-sm text-slate-600">{item.hint}</span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-teal-600" />
+              </Link>
             ))}
           </div>
         </div>

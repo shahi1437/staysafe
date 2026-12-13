@@ -18,6 +18,8 @@ import {
   X,
   MessageSquare,
   Scale,
+  CalendarClock,
+  Code2,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
@@ -74,12 +76,14 @@ export const OwnerLayout: React.FC = () => {
     { to: '/portal/owner/properties/new', label: lang === 'bn' ? 'নতুন প্রোপার্টি যোগ' : 'Add Property', icon: PlusCircle },
     { to: '/portal/owner/ads', label: lang === 'bn' ? 'বিজ্ঞাপন ও বুস্ট' : 'Advertisements', icon: Megaphone },
     { to: '/portal/owner/bookings', label: lang === 'bn' ? 'বুকিং অনুরোধ' : 'Booking Requests', icon: CalendarCheck },
+    { to: '/portal/owner/visits', label: lang === 'bn' ? 'বাসা দেখানোর সময়' : 'Visit Times', icon: CalendarClock },
     { to: '/portal/owner/messages', label: lang === 'bn' ? 'মেসেজ ও চ্যাট' : 'Messages', icon: MessageSquare },
     { to: '/portal/owner/tenants', label: lang === 'bn' ? 'ভাড়াটিয়া ও হিস্ট্রি' : 'Tenants & History', icon: Users },
     { to: '/portal/owner/allocations', label: lang === 'bn' ? 'রুম ও সিট বরাদ্দ' : 'Room Allocations', icon: BedDouble },
     { to: '/portal/owner/invoices', label: lang === 'bn' ? 'ভাড়া লেজার' : 'Rent Ledger', icon: ReceiptText },
     { to: '/portal/owner/deposits', label: lang === 'bn' ? 'ডিপোজিট ট্র্যাকার' : 'Deposits & Disputes', icon: Scale },
     { to: '/portal/owner/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench },
+    { to: '/portal/owner/widget', label: lang === 'bn' ? 'ওয়েবসাইট উইজেট' : 'Website Widget', icon: Code2 },
   ];
 
   const handleLogout = () => {

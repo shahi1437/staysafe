@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /portal/
+Disallow: /profile
+Disallow: /notifications
+Disallow: /embed/
+Disallow: /api/
+Allow: /api/v1/public/
+
+Sitemap: https://staysafe-bd.vercel.app/sitemap.xml

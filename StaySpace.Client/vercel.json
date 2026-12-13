@@ -25,6 +25,14 @@
       "destination": "http://staysafe-bd.runasp.net/uploads/:path*"
     },
     {
+      "source": "/share/property/:id",
+      "destination": "http://staysafe-bd.runasp.net/api/v1/public/share/:id"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "http://staysafe-bd.runasp.net/api/v1/public/sitemap.xml"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -1,9 +1,10 @@
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'react-hot-toast';
 import { ClientRoutes } from './routes/ClientRoutes';
 import { StaySpaceAIBot } from './components/ai/StaySpaceAIBot';
 import { InstallAppBanner } from './components/pwa/InstallAppBanner';
+import { useLiveConnection } from './lib/liveUpdates';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,13 +15,24 @@ const queryClient = new QueryClient({
   },
 });
 
+function Extras() {
+  useLiveConnection();
+  // The embedded listing page sits inside other websites, where these would be in the way.
+  if (useLocation().pathname.startsWith('/embed/')) return null;
+  return (
+    <>
+      <InstallAppBanner />
+      <StaySpaceAIBot />
+    </>
+  );
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ClientRoutes />
-        <InstallAppBanner />
-        <StaySpaceAIBot />
+        <Extras />
         <Toaster
           position="top-right"
           toastOptions={{

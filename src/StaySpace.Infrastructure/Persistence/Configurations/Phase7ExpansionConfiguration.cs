@@ -20,6 +20,8 @@ public class Phase7ExpansionConfiguration :
         builder.HasKey(x => x.Id);
         builder.Property(x => x.TrustedContact1Name).HasMaxLength(120);
         builder.Property(x => x.TrustedContact1Phone).HasMaxLength(30);
+        builder.Property(x => x.TrustedContact1Email).HasMaxLength(150);
+        builder.Property(x => x.TrustedContact2Email).HasMaxLength(150);
         builder.Property(x => x.TrustedContact2Name).HasMaxLength(120);
         builder.Property(x => x.TrustedContact2Phone).HasMaxLength(30);
         builder.HasIndex(x => x.UserId).IsUnique();

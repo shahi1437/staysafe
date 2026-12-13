@@ -22,8 +22,10 @@ import { useI18nStore } from '../../store/i18nStore';
 interface SafetyProfile {
   trustedContact1Name: string;
   trustedContact1Phone: string;
+  trustedContact1Email?: string;
   trustedContact2Name?: string;
   trustedContact2Phone?: string;
+  trustedContact2Email?: string;
   shareLocationWithConsent: boolean;
   soloModeEnabled: boolean;
   defaultCheckInMinutes: number;
@@ -46,6 +48,7 @@ interface SosAlert {
   message: string;
   whatsAppShareUrl?: string;
   telegramShareUrl?: string;
+  contactsNotified?: number;
   status: string;
   createdAt: string;
   adminNote?: string;
@@ -61,8 +64,10 @@ export const SafetyCenterPage: React.FC = () => {
   const [profile, setProfile] = React.useState<SafetyProfile>({
     trustedContact1Name: '',
     trustedContact1Phone: '',
+    trustedContact1Email: '',
     trustedContact2Name: '',
     trustedContact2Phone: '',
+    trustedContact2Email: '',
     shareLocationWithConsent: false,
     soloModeEnabled: true,
     defaultCheckInMinutes: 60,
@@ -77,6 +82,8 @@ export const SafetyCenterPage: React.FC = () => {
   const [sosNote, setSosNote] = React.useState('');
   const [latestAlert, setLatestAlert] = React.useState<SosAlert | null>(null);
 
+  const [emailAlertsOn, setEmailAlertsOn] = React.useState(false);
+
   const loadSafety = React.useCallback(async () => {
     try {
       setLoading(true);
@@ -86,13 +93,16 @@ export const SafetyCenterPage: React.FC = () => {
         setProfile({
           trustedContact1Name: d.profile.trustedContact1Name || '',
           trustedContact1Phone: d.profile.trustedContact1Phone || '',
+          trustedContact1Email: d.profile.trustedContact1Email || '',
           trustedContact2Name: d.profile.trustedContact2Name || '',
           trustedContact2Phone: d.profile.trustedContact2Phone || '',
+          trustedContact2Email: d.profile.trustedContact2Email || '',
           shareLocationWithConsent: Boolean(d.profile.shareLocationWithConsent),
           soloModeEnabled: d.profile.soloModeEnabled ?? true,
           defaultCheckInMinutes: d.profile.defaultCheckInMinutes || 60,
         });
       }
+      setEmailAlertsOn(Boolean(d?.emailAlertsOn));
       setActiveCheckIn(d?.activeCheckIn || null);
       setCountdown(d?.activeCheckIn?.remainingSeconds ?? 0);
       setAlerts(d?.recentAlerts || []);
@@ -191,7 +201,16 @@ export const SafetyCenterPage: React.FC = () => {
       });
       const created: SosAlert = res.data?.data;
       setLatestAlert(created);
-      toast.success('SOS logged! Share live location immediately via WhatsApp or Telegram.');
+      const count = created?.contactsNotified ?? 0;
+      toast.success(
+        lang === 'bn'
+          ? count > 0
+            ? `${count} জনকে ইমেইল গেছে। এখন WhatsApp বা Telegram-এও পাঠান।`
+            : 'SOS রেকর্ড হয়েছে। এখনই WhatsApp বা Telegram-এ পাঠান।'
+          : count > 0
+          ? `${count} contact(s) emailed. Now share it on WhatsApp or Telegram too.`
+          : 'SOS recorded. Share it now on WhatsApp or Telegram.',
+      );
       await loadSafety();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Could not trigger SOS.');
@@ -389,6 +408,15 @@ export const SafetyCenterPage: React.FC = () => {
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
                   required
                 />
+                {emailAlertsOn && (
+                  <input
+                    type="email"
+                    placeholder={lang === 'bn' ? 'তাঁর ইমেইল (বিপদে নিজে থেকে যাবে)' : 'Their email (alerted automatically)'}
+                    value={profile.trustedContact1Email || ''}
+                    onChange={(e) => setProfile({ ...profile, trustedContact1Email: e.target.value })}
+                    className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -406,7 +434,25 @@ export const SafetyCenterPage: React.FC = () => {
                   onChange={(e) => setProfile({ ...profile, trustedContact2Phone: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
+                {emailAlertsOn && (
+                  <input
+                    type="email"
+                    placeholder={lang === 'bn' ? 'দ্বিতীয় জনের ইমেইল (ঐচ্ছিক)' : 'Second email (optional)'}
+                    value={profile.trustedContact2Email || ''}
+                    onChange={(e) => setProfile({ ...profile, trustedContact2Email: e.target.value })}
+                    className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                )}
               </div>
+              <p className="text-xs text-slate-600">
+                {!emailAlertsOn
+                  ? lang === 'bn'
+                    ? 'সাইট নিজে থেকে কাউকে খবর পাঠায় না। SOS চাপার পর WhatsApp বা Telegram বাটনে চাপ দিয়ে পাঠাতে হবে। জরুরি বিপদে ৯৯৯-এ কল করুন।'
+                    : 'Nobody is alerted automatically. After pressing SOS, send it yourself with the WhatsApp or Telegram button. In immediate danger, call 999.'
+                  : lang === 'bn'
+                  ? 'টাইমার শেষ হওয়ার আগে "আমি ঠিক আছি" না চাপলে, অথবা SOS চাপলে, এই ইমেইলে খবর যাবে। জরুরি বিপদে ৯৯৯-এ কল করুন।'
+                  : 'These emails get a message if the timer runs out or you press SOS. In immediate danger, call 999.'}
+              </p>
 
               <label className="flex items-start gap-2 rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs text-slate-700 cursor-pointer">
                 <input

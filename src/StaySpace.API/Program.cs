@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.FileProviders;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -8,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StaySpace.API.Extensions;
+using StaySpace.API.Hubs;
 using StaySpace.API.Middlewares;
 using StaySpace.API.Services;
 using StaySpace.Application.Common.Interfaces;
@@ -16,6 +18,7 @@ using StaySpace.Application.Features.Assistant.Services;
 using StaySpace.Application.Features.Auth.Services;
 using StaySpace.Application.Features.Billing.Services;
 using StaySpace.Application.Features.Bookings.Services;
+using StaySpace.Application.Features.Community.Services;
 using StaySpace.Application.Features.Complaints.Services;
 using StaySpace.Application.Features.Discovery.Services;
 using StaySpace.Application.Features.Marketplace.Services;
@@ -32,6 +35,17 @@ AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Error tracking stays off until a Sentry address is configured. Personal data is never attached.
+var sentryDsn = builder.Configuration["Sentry:Dsn"];
+if (!string.IsNullOrWhiteSpace(sentryDsn))
+{
+    builder.WebHost.UseSentry(options =>
+    {
+        options.Dsn = sentryDsn;
+        options.SendDefaultPii = false;
+    });
+}
+
 // 1. Controllers & JSON Serialization (Enums as readable strings)
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -43,8 +57,11 @@ builder.Services.AddControllers()
 
 // 2. Database Context configuration (SQLite default fallback + PostgreSQL support)
 var dbProvider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
-builder.Services.AddDbContext<StaySpaceDbContext>(options =>
+builder.Services.AddSingleton<NotificationQueue>();
+builder.Services.AddScoped<NotificationInterceptor>();
+builder.Services.AddDbContext<StaySpaceDbContext>((services, options) =>
 {
+    options.AddInterceptors(services.GetRequiredService<NotificationInterceptor>());
     if (dbProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase))
     {
         var pgConn = builder.Configuration.GetConnectionString("PostgreSqlConnection");
@@ -78,6 +95,31 @@ builder.Services.AddScoped<ITenantComplianceService, TenantComplianceService>();
 builder.Services.AddScoped<IPolicePortalService, PolicePortalService>();
 builder.Services.AddScoped<IEngagementService, EngagementService>();
 builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();
+builder.Services.AddScoped<IRoommateService, RoommateService>();
+builder.Services.AddScoped<INeighborhoodService, NeighborhoodService>();
+builder.Services.AddScoped<IVisitService, VisitService>();
+builder.Services.AddScoped<IRentInsightService, RentInsightService>();
+builder.Services.AddScoped<IScamDetectionService, ScamDetectionService>();
+builder.Services.AddScoped<ICommuteService, CommuteService>();
+builder.Services.AddScoped<IPrivacyService, PrivacyService>();
+builder.Services.AddScoped<IPushNotificationService, PushNotificationService>();
+builder.Services.AddHostedService<SafetyWatchHostedService>();
+builder.Services.AddHostedService<NotificationDispatcher>();
+builder.Services.AddSignalR();
+
+// The free map services allow only light use, so each visitor gets a fair share.
+builder.Services.AddRateLimiter(options =>
+{
+    static string Visitor(HttpContext http) =>
+        http.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+        ?? http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    static RateLimitPartition<string> PerMinute(HttpContext http, int limit) =>
+        RateLimitPartition.GetFixedWindowLimiter(Visitor(http), _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1) });
+
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("maps", http => PerMinute(http, 20));
+    options.AddPolicy("photos", http => PerMinute(http, 300));
+});
 
 // 4. Authentication & JWT Bearer configuration
 var jwtKey = builder.Configuration["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY");
@@ -108,6 +150,16 @@ builder.Services.AddAuthentication(options =>
         NameClaimType = System.Security.Claims.ClaimTypes.NameIdentifier,
         RoleClaimType = System.Security.Claims.ClaimTypes.Role,
         ClockSkew = TimeSpan.Zero
+    };
+    options.Events = new JwtBearerEvents
+    {
+        // Browsers cannot set headers on a live connection, so SignalR passes the token in the address.
+        OnMessageReceived = context =>
+        {
+            if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1/live"))
+                context.Token = context.Request.Query["access_token"].FirstOrDefault() ?? context.Token;
+            return Task.CompletedTask;
+        }
     };
 });
 
@@ -205,8 +257,15 @@ app.UseCors("StaySpaceCorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
+// Short polls, because the Vercel proxy in front of the live site closes long requests.
+app.MapHub<LiveHub>("/api/v1/live", options => options.LongPolling.PollTimeout = TimeSpan.FromSeconds(25));
+app.MapGet("/api/v1/health", async (StaySpaceDbContext db, CancellationToken ct) =>
+    await db.Database.CanConnectAsync(ct)
+        ? Results.Ok(new { status = "ok" })
+        : Results.Json(new { status = "database unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
 app.MapGet("/", () => Results.Redirect("/swagger"));
 
 // 8. Auto-migrate schema & seed demo data on initial run

@@ -51,6 +51,10 @@ public partial class BrevoEmailDeliveryService : IEmailDeliveryService
     [GeneratedRegex(@"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}$", RegexOptions.Compiled)]
     private static partial Regex EmailRegex();
 
+    private string? ApiKey => _config?["Email:BrevoApiKey"] ?? Environment.GetEnvironmentVariable("BREVO_API_KEY");
+
+    public bool CanSend => !string.IsNullOrWhiteSpace(ApiKey);
+
     public async Task<(bool IsValid, string? Error)> ValidateEmailDeliverabilityAsync(string email, CancellationToken ct = default)
     {
         var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
@@ -151,7 +155,7 @@ public partial class BrevoEmailDeliveryService : IEmailDeliveryService
         string htmlBody,
         CancellationToken ct = default)
     {
-        var apiKey = _config?["Email:BrevoApiKey"] ?? Environment.GetEnvironmentVariable("BREVO_API_KEY");
+        var apiKey = ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
             return false;
 

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Modal } from '../ui/Modal';
 import { BrandLogo } from '../ui/BrandLogo';
 import { useI18nStore } from '../../store/i18nStore';
+import { toolLinks } from './toolLinks';
 import { useAuthStore } from '../../store/authStore';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 
@@ -22,6 +23,7 @@ export const Footer: React.FC = () => {
     { label: isBn ? 'সাবলেট ও স্টুডিও' : 'Sublets & Studios', to: '/search?type=Sublet' },
     { label: isBn ? 'শেয়ার্ড মেস' : 'Shared Mess', to: '/search?type=Mess' },
     { label: isBn ? 'হোস্টেল' : 'Hostels', to: '/search?type=Hostel' },
+    { label: isBn ? 'মাসিক খরচ হিসাব' : 'Cost Calculator', to: '/budget' },
   ];
 
   const ownerLinks = [
@@ -180,8 +182,16 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
+        <nav aria-label={isBn ? 'ভাড়াটিয়ার টুল' : 'Tenant tools'} className="mt-10 flex flex-wrap gap-x-6 gap-y-2.5 border-t border-slate-800/80 pt-6 text-xs sm:text-sm">
+          {toolLinks(isBn).map((item) => (
+            <Link key={item.to} to={item.to} className="text-slate-400 hover:text-teal-400 transition-colors">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
         {/* Bottom Legal Bar (Extra right clearance for floating AI chat button) */}
-        <div className="mt-10 border-t border-slate-800/80 pt-6 pr-16 md:pr-20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="mt-6 border-t border-slate-800/80 pt-6 pr-16 md:pr-20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <p className="text-xs text-slate-500">
             © {new Date().getFullYear()} StaySpace Bangladesh.{' '}
             {isBn ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}

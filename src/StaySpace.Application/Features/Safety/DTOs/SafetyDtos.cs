@@ -4,8 +4,10 @@ public class SafetyProfileDto
 {
     public string TrustedContact1Name { get; set; } = string.Empty;
     public string TrustedContact1Phone { get; set; } = string.Empty;
+    public string? TrustedContact1Email { get; set; }
     public string? TrustedContact2Name { get; set; }
     public string? TrustedContact2Phone { get; set; }
+    public string? TrustedContact2Email { get; set; }
     public bool ShareLocationWithConsent { get; set; }
     public bool SoloModeEnabled { get; set; } = true;
     public int DefaultCheckInMinutes { get; set; } = 60;
@@ -35,6 +37,7 @@ public class SosAlertDto
     public string? WhatsAppShareUrl { get; set; }
     public string? TelegramShareUrl { get; set; }
     public string Status { get; set; } = "Active";
+    public int ContactsNotified { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public string? AdminNote { get; set; }
@@ -42,6 +45,8 @@ public class SosAlertDto
 
 public class SafetyCenterStatusDto
 {
+    /// <summary>Whether trusted contacts can be alerted by email.</summary>
+    public bool EmailAlertsOn { get; set; }
     public SafetyProfileDto Profile { get; set; } = new();
     public SafetyCheckInDto? ActiveCheckIn { get; set; }
     public List<SosAlertDto> RecentAlerts { get; set; } = new();

@@ -29,7 +29,11 @@ public class GlobalExceptionMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
+            // A refused form is normal use; only real faults belong in the error log and in Sentry.
+            if (ex is ValidationException or NotFoundException or UnauthorizedAccessException)
+                _logger.LogInformation("Request refused: {Message}", ex.Message);
+            else
+                _logger.LogError(ex, "An unhandled exception occurred: {Message}", ex.Message);
             await HandleExceptionAsync(context, ex, _env.IsDevelopment());
         }
     }

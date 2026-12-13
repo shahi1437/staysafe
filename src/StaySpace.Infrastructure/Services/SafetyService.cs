@@ -54,14 +54,17 @@ public class SafetyService : ISafetyService
 
         return new SafetyCenterStatusDto
         {
+            EmailAlertsOn = _emailService?.CanSend == true,
             Profile = profile == null
                 ? new SafetyProfileDto()
                 : new SafetyProfileDto
                 {
                     TrustedContact1Name = profile.TrustedContact1Name,
                     TrustedContact1Phone = profile.TrustedContact1Phone,
+                    TrustedContact1Email = profile.TrustedContact1Email,
                     TrustedContact2Name = profile.TrustedContact2Name,
                     TrustedContact2Phone = profile.TrustedContact2Phone,
+                    TrustedContact2Email = profile.TrustedContact2Email,
                     ShareLocationWithConsent = profile.ShareLocationWithConsent,
                     SoloModeEnabled = profile.SoloModeEnabled,
                     DefaultCheckInMinutes = profile.DefaultCheckInMinutes
@@ -87,6 +90,9 @@ public class SafetyService : ISafetyService
         if (string.IsNullOrWhiteSpace(dto.TrustedContact1Name) || string.IsNullOrWhiteSpace(dto.TrustedContact1Phone))
             throw new ValidationException("Please provide at least one trusted emergency contact name and WhatsApp/phone number.");
 
+        var email1 = NormalizeContactEmail(dto.TrustedContact1Email);
+        var email2 = NormalizeContactEmail(dto.TrustedContact2Email);
+
         var profile = await _context.SafetyProfiles
             .FirstOrDefaultAsync(p => p.UserId == userId && !p.IsDeleted, ct);
 
@@ -98,6 +104,8 @@ public class SafetyService : ISafetyService
 
         profile.TrustedContact1Name = dto.TrustedContact1Name.Trim();
         profile.TrustedContact1Phone = dto.TrustedContact1Phone.Trim();
+        profile.TrustedContact1Email = email1;
+        profile.TrustedContact2Email = email2;
         profile.TrustedContact2Name = dto.TrustedContact2Name?.Trim();
         profile.TrustedContact2Phone = dto.TrustedContact2Phone?.Trim();
         profile.ShareLocationWithConsent = dto.ShareLocationWithConsent;
@@ -199,7 +207,7 @@ public class SafetyService : ISafetyService
         if (scopedUserId.HasValue)
             query = query.Where(c => c.UserId == scopedUserId.Value);
 
-        var overdueList = await query.ToListAsync(ct);
+        var overdueList = await query.AsNoTracking().ToListAsync(ct);
         if (overdueList.Count == 0)
             return 0;
 
@@ -214,25 +222,40 @@ public class SafetyService : ISafetyService
         int count = 0;
         foreach (var item in overdueList)
         {
-            item.Status = "OverdueAlerted";
-            item.UpdatedAt = now;
+            // The background watcher and the safety page can both find this timer; only one may raise the alert.
+            var claimed = await _context.SafetyCheckIns
+                .Where(c => c.Id == item.Id && c.Status == "Active")
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(c => c.Status, "OverdueAlerted")
+                    .SetProperty(c => c.UpdatedAt, now), ct);
+            if (claimed == 0)
+                continue;
 
             users.TryGetValue(item.UserId, out var user);
             profiles.TryGetValue(item.UserId, out var profile);
             var msg = $"Safety check-in timer expired for '{item.DestinationLabel}' without 'I am OK' confirmation.";
-            await CreateAlertCoreAsync(
-                item.UserId,
-                user?.FullName ?? "Resident",
-                profile,
-                "TimerExpired",
-                item.ConsentLatitude,
-                item.ConsentLongitude,
-                msg,
-                ct);
+            try
+            {
+                await CreateAlertCoreAsync(
+                    item.UserId,
+                    user?.FullName ?? "Resident",
+                    profile,
+                    "TimerExpired",
+                    item.ConsentLatitude,
+                    item.ConsentLongitude,
+                    msg,
+                    ct);
+            }
+            catch
+            {
+                // Hand the timer back so the next pass tries again instead of losing the alert.
+                await _context.SafetyCheckIns.Where(c => c.Id == item.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(c => c.Status, "Active"), CancellationToken.None);
+                throw;
+            }
             count++;
         }
 
-        await _context.SaveChangesAsync(ct);
         return count;
     }
 
@@ -284,6 +307,15 @@ public class SafetyService : ISafetyService
         return true;
     }
 
+    private static string? NormalizeContactEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return null;
+        var trimmed = email.Trim();
+        if (trimmed.Length > 150 || !System.Net.Mail.MailAddress.TryCreate(trimmed, out var parsed) || parsed.Address != trimmed)
+            throw new ValidationException("Please enter a valid email address for your trusted contact.");
+        return trimmed;
+    }
+
     private async Task<SosAlert> CreateAlertCoreAsync(
         Guid userId,
         string userName,
@@ -294,9 +326,10 @@ public class SafetyService : ISafetyService
         string message,
         CancellationToken ct)
     {
+        var hasLocation = lat.HasValue && lng.HasValue;
         var mapLink = lat.HasValue && lng.HasValue
             ? $"https://maps.google.com/?q={lat.Value.ToString("F6", CultureInfo.InvariantCulture)},{lng.Value.ToString("F6", CultureInfo.InvariantCulture)}"
-            : "Location shared upon consent: Dhaka, Bangladesh";
+            : "not shared";
 
         var shareText = $"URGENT SOS from {userName} (StaySpace Safety Mode): {message} Location: {mapLink}";
         var rawPhone = new string((profile?.TrustedContact1Phone ?? string.Empty).Where(char.IsDigit).ToArray());
@@ -306,7 +339,7 @@ public class SafetyService : ISafetyService
         var waUrl = !string.IsNullOrWhiteSpace(rawPhone)
             ? $"https://wa.me/{rawPhone}?text={Uri.EscapeDataString(shareText)}"
             : $"https://wa.me/?text={Uri.EscapeDataString(shareText)}";
-        var tgUrl = $"https://t.me/share/url?url={Uri.EscapeDataString(mapLink)}&text={Uri.EscapeDataString(shareText)}";
+        var tgUrl = $"https://t.me/share/url?url={Uri.EscapeDataString(hasLocation ? mapLink : shareText)}&text={Uri.EscapeDataString(hasLocation ? shareText : string.Empty)}";
 
         var alert = new SosAlert
         {
@@ -349,6 +382,30 @@ public class SafetyService : ISafetyService
             }
         }
 
+        if (_emailService != null && profile != null)
+        {
+            var contacts = new[]
+            {
+                (Name: profile.TrustedContact1Name, Email: profile.TrustedContact1Email),
+                (Name: profile.TrustedContact2Name ?? string.Empty, Email: profile.TrustedContact2Email)
+            };
+
+            foreach (var (name, email) in contacts)
+            {
+                if (string.IsNullOrWhiteSpace(email)) continue;
+
+                var sent = await _emailService.SendNotificationEmailAsync(
+                    email,
+                    name,
+                    $"[জরুরি / URGENT] Safety alert from {userName}",
+                    $"<p>{WebUtility.HtmlEncode(userName)} আপনাকে বিশ্বস্ত পরিচিত হিসেবে যোগ করেছেন। এখনই ফোন করে খোঁজ নিন। জরুরি হলে ৯৯৯ নম্বরে কল করুন।</p>"
+                    + $"<p>{WebUtility.HtmlEncode(userName)} listed you as a trusted contact. Please call them now, or call 999 in an emergency.</p>"
+                    + $"<p>{WebUtility.HtmlEncode(message)}</p><p>Location: {WebUtility.HtmlEncode(mapLink)}</p>",
+                    ct);
+                if (sent) alert.ContactsNotified++;
+            }
+        }
+
         _context.AuditLogs.Add(new AuditLog
         {
             ActorId = userId,
@@ -377,6 +434,7 @@ public class SafetyService : ISafetyService
             WhatsAppShareUrl = a.WhatsAppShareUrl,
             TelegramShareUrl = a.TelegramShareUrl,
             Status = a.Status,
+            ContactsNotified = a.ContactsNotified,
             CreatedAt = a.CreatedAt,
             ResolvedAt = a.ResolvedAt,
             AdminNote = a.AdminNote

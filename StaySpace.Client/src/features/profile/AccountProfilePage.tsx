@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
+import { PrivacySection } from './PrivacySection';
 
 export const AccountProfilePage: React.FC = () => {
   const { user, isAuthenticated, setAuth } = useAuthStore();
@@ -230,6 +231,10 @@ export const AccountProfilePage: React.FC = () => {
               </Link>
             </CardBody>
           </Card>
+
+          <div className="md:col-span-2">
+            <PrivacySection />
+          </div>
         </div>
       )}
     </div>

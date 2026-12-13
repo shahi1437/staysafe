@@ -76,6 +76,9 @@ cd ..\StaySpace.Admin; npx tsc -b --noEmit
 
 # Security & SRS automated suite
 dotnet run --project .\tests\StaySpace.Tests\StaySpace.Tests.csproj
+
+# Unit tests
+dotnet test .\tests\StaySpace.UnitTests
 ```
 
 ---
@@ -89,4 +92,11 @@ dotnet run --project .\tests\StaySpace.Tests\StaySpace.Tests.csproj
   ```
   Zip the contents of `publish_backend` and upload to `/wwwroot` after stopping the site in the MonsterASP dashboard.
 - **Secrets:** Never put secrets in `appsettings.json`. Production values (`ConnectionStrings:PostgreSqlConnection`, `Jwt:Key`, `SslCommerz:StorePassword`) live in the Git-ignored `src/StaySpace.API/appsettings.Production.json`, which `dotnet publish` copies into the output. Local development uses `dotnet user-secrets`.
+- **Email (required):** Sign-up codes are sent through Brevo. Add this to `appsettings.Production.json` before publishing, otherwise nobody can register:
+  ```json
+  "Email": { "BrevoApiKey": "...", "SenderEmail": "an address verified in Brevo", "SenderName": "StaySpace Bangladesh" }
+  ```
+- **Uploads:** Never delete `wwwroot/uploads` on the server; it holds the listing photos.
+- **Monitoring (optional):** Point UptimeRobot at `http://staysafe-bd.runasp.net/api/v1/health` every 5 minutes, which also keeps the safety timers running. Set `Sentry:Dsn` on the server, and `VITE_SENTRY_DSN` and `VITE_CLOUDFLARE_ANALYTICS_TOKEN` in Vercel.
+- **Push notifications (optional):** `WebPush:PublicKey` and `WebPush:PrivateKey` in `appsettings.Production.json`.
 - **Supabase PostgreSQL:** Run [supabase_cleanup_and_sync.sql](docs/supabase_cleanup_and_sync.sql) in the Supabase SQL Editor when updating an existing database with the new zero-commission plans and universal seed text.

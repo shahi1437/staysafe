@@ -18,6 +18,10 @@ public static class ClaimsPrincipalExtensions
         return userId;
     }
 
+    /// <summary>For pages anyone may open: the visitor's id, or null when they are not signed in.</summary>
+    public static Guid? GetUserIdOrNull(this ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
     public static bool CanAccessUserScope(this ClaimsPrincipal user, Guid targetUserId)
     {
         if (user.IsInRole("SuperAdmin")) return true;

@@ -989,6 +989,7 @@ public static class DatabaseSeeder
     public static async Task SeedAsync(StaySpaceDbContext context)
     {
         await EnsurePhase1SchemaAsync(context);
+        await CommunitySchema.EnsureAsync(context);
 
         // 0. Enable Row Level Security (RLS) on all public tables in PostgreSQL/Supabase
         if (context.Database.IsNpgsql())

@@ -7,13 +7,14 @@ import {
   Heart,
   Star,
   ShieldCheck,
+  Car,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
-import { resolveMediaUrl } from '../../../lib/apiClient';
+import { ListingPhoto } from '../../../components/ui/ListingPhoto';
 import { cn } from '../../../lib/cn';
 import type { PropertySearchResult } from '../../../types/property.types';
-
-const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&q=60';
+import type { CommuteResult } from '../../../types/community.types';
+import { useI18nStore } from '../../../store/i18nStore';
 
 export interface PropertyCardProps {
   property: PropertySearchResult;
@@ -23,7 +24,22 @@ export interface PropertyCardProps {
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   onToggleFavorite: (e: React.MouseEvent, propertyId: string) => void;
+  commute?: CommuteResult;
 }
+
+const CommuteNote: React.FC<{ commute?: CommuteResult }> = ({ commute }) => {
+  const isBn = useI18nStore((s) => s.lang) === 'bn';
+  if (!commute) return null;
+  return (
+    <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-teal-700">
+      <Car className="h-3.5 w-3.5 shrink-0" />
+      {commute.isApproximate ? (isBn ? 'আনুমানিক ' : 'About ') : ''}
+      {isBn
+        ? `${commute.distanceKm} কিমি, গাড়িতে ${commute.minutes} মিনিট (জ্যাম ছাড়া)`
+        : `${commute.distanceKm} km, ${commute.minutes} min by car without traffic`}
+    </p>
+  );
+};
 
 export const PropertyCard: React.FC<PropertyCardProps> = ({
   property,
@@ -33,6 +49,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
   onMouseEnter,
   onMouseLeave,
   onToggleFavorite,
+  commute,
 }) => {
   const navigate = useNavigate();
 
@@ -52,13 +69,10 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
         )}
       >
         <div className="relative h-28 w-28 sm:w-32 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-          <img
-            src={resolveMediaUrl(property.coverImageUrl) ?? PLACEHOLDER_IMG}
+          <ListingPhoto
+            src={property.coverImageUrl}
             alt={property.title}
             className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = PLACEHOLDER_IMG;
-            }}
           />
           <button
             type="button"
@@ -117,6 +131,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
               {property.area}, {property.city}
               {property.flatSizeSqFt ? ` · ${property.flatSizeSqFt} sq ft` : ''}
             </p>
+            <CommuteNote commute={commute} />
           </div>
 
           <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
@@ -155,13 +170,10 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
       )}
     >
       <div className="relative h-48 overflow-hidden bg-slate-100">
-        <img
-          src={resolveMediaUrl(property.coverImageUrl) ?? PLACEHOLDER_IMG}
+        <ListingPhoto
+          src={property.coverImageUrl}
           alt={property.title}
           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-          onError={(e) => {
-            (e.target as HTMLImageElement).src = PLACEHOLDER_IMG;
-          }}
         />
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 pr-10">
           {property.isBoosted && (
@@ -214,6 +226,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
             <span className="shrink-0 font-medium text-slate-600">{property.flatSizeSqFt} sq ft</span>
           ) : null}
         </div>
+        <CommuteNote commute={commute} />
         <div className="mt-4 flex items-center justify-between">
           <div>
             <span className="text-xl font-bold text-teal-700">৳{property.baseRent.toLocaleString()}</span>

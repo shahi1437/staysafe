@@ -6,6 +6,7 @@ import { Megaphone, Sparkles, Receipt, RefreshCw, Check, X, Loader2 } from 'luci
 import { Card, CardBody, CardHeader } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { ExportButton } from '../../components/ui/ExportButton'
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
 
 interface AdminAdvertisement {
@@ -136,6 +137,21 @@ export default function AdminAdsPage() {
         <p className="text-sm text-slate-500 mt-1">
           Moderate owner promotional campaigns, inspect boost payments, and settle pro-rata early-removal refunds.
         </p>
+        <div className="mt-3">
+          <ExportButton
+            name="ad-payments"
+            rows={payments}
+            columns={{
+              Receipt: (p) => p.receiptNumber,
+              Advertisement: (p) => p.advertisementTitle,
+              Type: (p) => p.paymentType,
+              Amount: (p) => p.amount,
+              Method: (p) => p.paymentMethod,
+              Transaction: (p) => p.transactionId,
+              Paid: (p) => p.paidAt,
+            }}
+          />
+        </div>
       </div>
 
       {/* KPI Row */}

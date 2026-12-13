@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import apiClient from '../../lib/apiClient';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
+import { saveElementAsPdf } from '../../lib/elementToPdf';
 
 interface AgreementData {
   id: string;
@@ -45,6 +46,8 @@ export const TenantAgreementPage: React.FC = () => {
   const [signOtp, setSignOtp] = React.useState('');
   const [devOtpPreview, setDevOtpPreview] = React.useState<string | null>(null);
   const [requestingOtp, setRequestingOtp] = React.useState(false);
+  const [savingPdf, setSavingPdf] = React.useState(false);
+  const documentRef = React.useRef<HTMLDivElement | null>(null);
 
   const loadAgreement = React.useCallback(async () => {
     if (!user?.id) {
@@ -141,6 +144,19 @@ export const TenantAgreementPage: React.FC = () => {
     }
   };
 
+  const handleSavePdf = async () => {
+    if (!documentRef.current || !agreement) return;
+    try {
+      setSavingPdf(true);
+      await saveElementAsPdf(documentRef.current, `${agreement.agreementNumber}.pdf`);
+    } catch {
+      // Printing still lets the browser save a PDF.
+      window.print();
+    } finally {
+      setSavingPdf(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
@@ -172,10 +188,11 @@ export const TenantAgreementPage: React.FC = () => {
           <p className="text-slate-500 mt-1">Review terms and manage digital consent with your property owner.</p>
         </div>
         <button
-          onClick={() => window.print()}
+          onClick={() => void handleSavePdf()}
+          disabled={savingPdf}
           className="flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
         >
-          <Download className="h-4 w-4" /> Print / Save PDF
+          <Download className="h-4 w-4" /> {savingPdf ? 'PDF...' : 'Download PDF'}
         </button>
       </div>
 
@@ -257,6 +274,7 @@ export const TenantAgreementPage: React.FC = () => {
       )}
 
       {/* Agreement Document */}
+      <div ref={documentRef}>
       <Card>
         <div className="border-b border-slate-100 px-8 py-6 flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50">
@@ -390,6 +408,7 @@ export const TenantAgreementPage: React.FC = () => {
           )}
         </CardBody>
       </Card>
+      </div>
     </div>
   );
 };

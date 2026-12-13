@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -11,15 +11,18 @@ import {
   Menu,
   X,
   Coins,
+  Calculator,
   Heart,
   Bell,
 } from 'lucide-react';
 import { BrandLogo } from '../ui/BrandLogo';
 import apiClient from '../../lib/apiClient';
+import { useLiveNotifications } from '../../lib/liveUpdates';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
 import { PreferencesBar } from '../ui/PreferencesBar';
 import { cn } from '../../lib/cn';
+import { toolLinks } from './toolLinks';
 
 export const Navbar: React.FC = () => {
   const { isAuthenticated, user, clearAuth } = useAuthStore();
@@ -30,7 +33,7 @@ export const Navbar: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  const loadUnread = useCallback(() => {
     if (!isAuthenticated) {
       setUnreadCount(0);
       return;
@@ -43,6 +46,8 @@ export const Navbar: React.FC = () => {
       })
       .catch(() => {});
   }, [isAuthenticated]);
+  useEffect(loadUnread, [loadUnread]);
+  useLiveNotifications(loadUnread);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -82,6 +87,8 @@ export const Navbar: React.FC = () => {
     { to: '/', label: t('nav.home', 'হোম'), icon: Home, end: true },
     { to: '/search', label: t('nav.search', 'বাসা খুঁজুন'), icon: Search, end: false },
     { to: '/pricing', label: t('nav.pricing', 'ফি ও প্যাকেজ'), icon: Coins, end: false },
+    // The pill has no room for a fourth link between md and xl; the footer covers that range.
+    { to: '/budget', label: t('nav.budget', 'খরচ হিসাব'), icon: Calculator, end: false, pillClass: 'md:hidden xl:flex' },
   ];
 
   return (
@@ -98,7 +105,7 @@ export const Navbar: React.FC = () => {
             aria-label="Primary navigation"
             className="hidden md:flex md:justify-self-center items-center gap-1 rounded-full border border-slate-200/80 bg-slate-100/80 p-1"
           >
-            {navLinks.map(({ to, label, icon: Icon, end }) => (
+            {navLinks.map(({ to, label, icon: Icon, end, pillClass }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -109,6 +116,7 @@ export const Navbar: React.FC = () => {
                     isActive
                       ? 'bg-white text-teal-700 shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
+                    pillClass,
                   )
                 }
               >
@@ -230,7 +238,7 @@ export const Navbar: React.FC = () => {
 
           {/* Mobile Controls */}
           <div className="flex md:hidden items-center gap-2">
-            <PreferencesBar compact />
+            <PreferencesBar compact hideThemeOnPhone />
             <button
               type="button"
               onClick={() => setMenuOpen((p) => !p)}
@@ -246,6 +254,9 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer */}
       {menuOpen && (
         <div className="md:hidden border-t border-slate-100 bg-white px-4 py-4 space-y-2 shadow-lg">
+          <div className="sm:hidden pb-2">
+            <PreferencesBar />
+          </div>
           {navLinks.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -265,6 +276,19 @@ export const Navbar: React.FC = () => {
               <span>{label}</span>
             </NavLink>
           ))}
+
+          <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-1">
+            {toolLinks(lang === 'bn').map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMenuOpen(false)}
+                className="rounded-xl px-3 py-2 text-sm text-slate-700 hover:bg-slate-100"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
 
           {isAuthenticated && user ? (
             <div className="pt-2 border-t border-slate-100 space-y-1">

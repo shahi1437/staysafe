@@ -111,12 +111,8 @@ public class BillingController : ControllerBase
     {
         var actorId = User.GetUserId();
         var isOwner = User.IsInRole("Owner");
-        var otpUsed = !string.IsNullOrWhiteSpace(req?.OtpCode);
-        if (otpUsed || (req?.RequireOtp ?? false))
-        {
-            await _authService.VerifyPurposeOtpAsync(actorId, "AgreementSign", req?.OtpCode ?? string.Empty, ct);
-            otpUsed = true;
-        }
+        // Always required: a signature without the emailed code would prove nothing about who signed.
+        await _authService.VerifyPurposeOtpAsync(actorId, "AgreementSign", req?.OtpCode ?? string.Empty, ct);
 
         var clientIp = Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
                        ?? HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -127,13 +123,13 @@ public class BillingController : ControllerBase
             isOwner,
             req?.UpdatedTerms,
             clientIp,
-            otpUsed,
+            true,
             ct);
 
         if (!result)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure("Agreement not found or access denied."));
 
-        return Ok(ApiResponse<bool>.Success(result, otpUsed ? "Tenancy agreement signed via Email OTP!" : "Tenancy agreement signed digitally."));
+        return Ok(ApiResponse<bool>.Success(result, "Tenancy agreement signed via Email OTP!"));
     }
 
     [HttpGet("agreements/verify/{code}")]

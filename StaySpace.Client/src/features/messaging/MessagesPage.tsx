@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import apiClient from '../../lib/apiClient';
 import { useI18nStore } from '../../store/i18nStore';
+import { useIsLive, useLiveNotifications } from '../../lib/liveUpdates';
 
 interface ChatConversation {
   id: string;
@@ -45,6 +46,7 @@ export const MessagesPage: React.FC = () => {
   const [draft, setDraft] = React.useState('');
   const [loading, setLoading] = React.useState(true);
   const [sending, setSending] = React.useState(false);
+  const isLive = useIsLive();
 
   const loadConversations = React.useCallback(async (silent = false) => {
     try {
@@ -77,15 +79,21 @@ export const MessagesPage: React.FC = () => {
     if (!activeId) return;
     loadMessages(activeId);
 
-    // Semi-real-time 4s background sync when browser tab is active
+    // With a live connection this is only a safety net; without one it keeps the chat moving.
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       loadMessages(activeId);
       loadConversations(true);
-    }, 4000);
+    }, isLive ? 30_000 : 4000);
 
     return () => clearInterval(interval);
+  }, [activeId, loadMessages, loadConversations, isLive]);
+
+  const refreshNow = React.useCallback(() => {
+    if (activeId) loadMessages(activeId);
+    loadConversations(true);
   }, [activeId, loadMessages, loadConversations]);
+  useLiveNotifications(refreshNow);
 
   const activeConv = conversations.find((c) => c.id === activeId) ?? null;
 

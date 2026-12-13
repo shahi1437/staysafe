@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Search,
   SlidersHorizontal,
@@ -10,6 +11,8 @@ import {
   BellPlus,
   Map as MapIcon,
   LayoutGrid,
+  Mic,
+  Gauge,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useSearchStore } from '../../store/searchStore';
@@ -22,6 +25,12 @@ import type { BDLocationSelection } from '../../data/bdLocationHierarchy';
 import { BDLocationCascade } from './components/BDLocationCascade';
 import { InteractivePropertyMap } from './components/InteractivePropertyMap';
 import { PropertyCard } from './components/PropertyCard';
+import { CommutePicker } from './components/CommutePicker';
+import { postData } from '../../lib/apiHelpers';
+import { extractSearchSlots } from '../../lib/nlu/queryParser';
+import { useVoiceInput } from '../../lib/nlu/useVoiceInput';
+import { useDataModeStore } from '../../store/dataModeStore';
+import type { CommutePlace, CommuteResult } from '../../types/community.types';
 import type { PropertySearchResult, PropertyType, RentalTarget, GenderTarget } from '../../types/property.types';
 import { cn } from '../../lib/cn';
 
@@ -65,7 +74,8 @@ export const SearchPage: React.FC = () => {
   const [locating, setLocating] = useState(false);
 
   // Map & Hierarchy UI states
-  const [viewMode, setViewMode] = useState<'split' | 'grid'>('split');
+  const { lowData, setLowData } = useDataModeStore();
+  const [viewMode, setViewMode] = useState<'split' | 'grid'>(lowData ? 'grid' : 'split');
   const [mobileShowMap, setMobileShowMap] = useState(false);
   const [bdLocation, setBdLocation] = useState<BDLocationSelection>({});
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number; zoom: number }>({
@@ -77,6 +87,11 @@ export const SearchPage: React.FC = () => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // The destination counts only while the search is still centred on it.
+  const [commuteTo, setCommuteTo] = useState<CommutePlace | null>(null);
+  const destination =
+    commuteTo && filter.latitude === commuteTo.latitude && filter.longitude === commuteTo.longitude ? commuteTo : null;
 
   useEffect(() => {
     const typeParam = searchParams.get('type') as PropertyType | null;
@@ -100,12 +115,12 @@ export const SearchPage: React.FC = () => {
 
   useEffect(() => {
     if (filter.latitude != null && filter.longitude != null) {
-      setIsUserGps(true);
+      setIsUserGps(!destination);
       setMapCenter({ lat: filter.latitude, lng: filter.longitude, zoom: 13 });
     } else {
       setIsUserGps(false);
     }
-  }, [filter.latitude, filter.longitude]);
+  }, [filter.latitude, filter.longitude, destination]);
 
   useEffect(() => {
     if (!isAuthenticated || (user?.role !== 'Seeker' && user?.role !== 'Tenant')) {
@@ -269,6 +284,44 @@ export const SearchPage: React.FC = () => {
     });
   };
 
+  const handleCommuteChange = (place: CommutePlace | null) => {
+    setCommuteTo(place);
+    setFilter(
+      place
+        ? { latitude: place.latitude, longitude: place.longitude, radiusKm: 10, query: undefined, sortBy: 'Nearest', pageNumber: 1 }
+        : { latitude: undefined, longitude: undefined, radiusKm: undefined, sortBy: undefined, pageNumber: 1 },
+    );
+  };
+
+  const voice = useVoiceInput(
+    lang,
+    (spoken) => {
+      const slots = extractSearchSlots(spoken);
+      if (slots.nearMeIntent) {
+        handleNearMe();
+        return;
+      }
+      // Nothing recognised: search for the words themselves.
+      const found = slots.signalCount > 0 ? slots.filter : { query: spoken };
+      setFilter({
+        query: undefined,
+        city: undefined,
+        minRent: undefined,
+        maxRent: undefined,
+        propertyType: undefined,
+        rentalTarget: undefined,
+        genderTarget: undefined,
+        latitude: undefined,
+        longitude: undefined,
+        radiusKm: undefined,
+        ...found,
+        pageNumber: 1,
+      });
+      toast.success(`${isBn ? 'খোঁজা হচ্ছে' : 'Searching'}: ${spoken}`);
+    },
+    (message) => toast.error(message),
+  );
+
   const handleClearAll = () => {
     setSearchInput('');
     setBdLocation({});
@@ -296,6 +349,21 @@ export const SearchPage: React.FC = () => {
   const fallbackItems = data?.relatedSuggestions ?? [];
   const showingFallback = !isLoading && exactItems.length === 0 && fallbackItems.length > 0;
   const visibleProperties = exactItems.length > 0 ? exactItems : fallbackItems;
+
+  const visibleIds = visibleProperties.map((p) => p.id);
+  const { data: commutes } = useQuery({
+    queryKey: ['commute', destination?.latitude, destination?.longitude, visibleIds],
+    queryFn: () =>
+      postData<CommuteResult[]>('/client/commute/estimates', {
+        latitude: destination!.latitude,
+        longitude: destination!.longitude,
+        propertyIds: visibleIds,
+      }),
+    enabled: Boolean(destination) && visibleIds.length > 0,
+    staleTime: 30 * 60_000,
+  });
+  const commuteFor = (propertyId: string) =>
+    destination ? commutes?.find((c) => c.propertyId === propertyId) : undefined;
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 py-5 pb-20 lg:pb-8">
@@ -348,7 +416,8 @@ export const SearchPage: React.FC = () => {
           >
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input
-              value={searchInput}
+              value={voice.isListening ? voice.interimText : searchInput}
+              readOnly={voice.isListening}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={
                 isBn
@@ -366,6 +435,21 @@ export const SearchPage: React.FC = () => {
                 }}
               >
                 <X className="h-4 w-4 text-slate-400 hover:text-slate-600" />
+              </button>
+            )}
+            {voice.isSupported && (
+              <button
+                type="button"
+                onClick={voice.isListening ? voice.stopListening : voice.startListening}
+                aria-pressed={voice.isListening}
+                aria-label={isBn ? 'মুখে বলে খুঁজুন' : 'Search by voice'}
+                title={isBn ? 'মুখে বলে খুঁজুন' : 'Search by voice'}
+                className={cn(
+                  'shrink-0 rounded-full p-1 cursor-pointer',
+                  voice.isListening ? 'bg-rose-600 text-white animate-pulse' : 'text-teal-700 hover:bg-teal-50',
+                )}
+              >
+                <Mic className="h-4 w-4" />
               </button>
             )}
           </form>
@@ -390,6 +474,26 @@ export const SearchPage: React.FC = () => {
             {(filter.propertyType ?? filter.rentalTarget ?? filter.genderTarget ?? filter.minRent ?? filter.maxRent ?? filter.minFlatSizeSqFt ?? filter.minRooms) && (
               <span className="flex h-4 w-4 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">!</span>
             )}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={lowData}
+            onClick={() => {
+              setLowData(!lowData);
+              setViewMode(lowData ? 'split' : 'grid');
+              setMobileShowMap(false);
+            }}
+            title={isBn ? 'ছোট ছবি দেখায় ও ম্যাপ বন্ধ রাখে, তাই ডেটা কম লাগে' : 'Smaller photos and no map, to use less data'}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold shadow-2xs transition-colors cursor-pointer',
+              lowData
+                ? 'border-teal-600 bg-teal-600 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:text-teal-700',
+            )}
+          >
+            <Gauge className="h-4 w-4" />
+            <span>{isBn ? 'কম ডেটা' : 'Low data'}</span>
           </button>
 
           {/* Desktop Split vs Grid Switcher */}
@@ -425,6 +529,8 @@ export const SearchPage: React.FC = () => {
           onChange={setBdLocation}
           onApplyLocation={handleApplyBDHierarchy}
         />
+
+        <CommutePicker isBn={isBn} destination={destination} onChange={handleCommuteChange} />
 
         {/* Row 3: Quick Property Type & Sort Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -593,6 +699,7 @@ export const SearchPage: React.FC = () => {
                     onMouseEnter={() => setHoveredId(p.id)}
                     onMouseLeave={() => setHoveredId(null)}
                     onToggleFavorite={handleToggleFavorite}
+                    commute={commuteFor(p.id)}
                   />
                 </div>
               ))
@@ -666,6 +773,12 @@ export const SearchPage: React.FC = () => {
                 <div key={i} className="h-72 rounded-2xl bg-slate-100 animate-pulse" />
               ))}
             </div>
+          ) : visibleProperties.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-600">
+              {data?.apiOffline
+                ? isBn ? 'এখন বাসার তালিকা আনা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।' : 'Listings cannot be loaded right now. Please try again.'
+                : isBn ? 'কোনো বাসা পাওয়া যায়নি। ফিল্টার বদলে দেখুন।' : 'No homes found. Try changing the filters.'}
+            </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {visibleProperties.map((p: PropertySearchResult) => (
@@ -675,6 +788,7 @@ export const SearchPage: React.FC = () => {
                   isFavorited={favoriteIds.includes(p.id)}
                   isHighlighted={false}
                   onToggleFavorite={handleToggleFavorite}
+                  commute={commuteFor(p.id)}
                 />
               ))}
             </div>
@@ -686,7 +800,10 @@ export const SearchPage: React.FC = () => {
       <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
         <button
           type="button"
-          onClick={() => setMobileShowMap((p) => !p)}
+          onClick={() => {
+            setViewMode('split');
+            setMobileShowMap((p) => !p);
+          }}
           className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-xs font-bold text-white shadow-xl border border-slate-700 hover:bg-teal-700 transition-colors cursor-pointer"
         >
           {mobileShowMap ? (

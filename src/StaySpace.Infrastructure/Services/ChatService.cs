@@ -238,6 +238,9 @@ public partial class ChatService : IChatService
         };
     }
 
+    public static string MaskPhonesInText(string text) =>
+        BangladeshPhoneRegex().Replace(text, match => MaskPhoneNumber(match.Value));
+
     public static string MaskPhoneNumber(string? phone)
     {
         if (string.IsNullOrWhiteSpace(phone))

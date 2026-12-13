@@ -5,6 +5,7 @@ import { Scale, CheckCircle2, Loader2 } from 'lucide-react'
 import { Card, CardBody } from '../../components/ui/Card'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { ExportButton } from '../../components/ui/ExportButton'
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
 
 interface AdminDepositItem {
@@ -66,6 +67,23 @@ export default function AdminDepositsPage() {
         <p className="text-sm text-slate-500 mt-1">
           Inspect deposit holdings, itemized deduction photo proofs, and mediate tenant-landlord disputes.
         </p>
+        <div className="mt-3">
+          <ExportButton
+            name="deposits"
+            rows={list}
+            columns={{
+              Property: (d) => d.propertyTitle,
+              Tenant: (d) => d.tenantName,
+              Owner: (d) => d.ownerName,
+              Deposit: (d) => d.initialAmount,
+              Deduction: (d) => d.proposedDeduction,
+              Refunded: (d) => d.refundedAmount,
+              Status: (d) => d.status,
+              'Deduction reason': (d) => d.deductionReason,
+              'Dispute reason': (d) => d.disputeReason,
+            }}
+          />
+        </div>
       </div>
 
       <Card>

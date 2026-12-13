@@ -5,6 +5,7 @@ import { format } from 'date-fns'
 import { Table } from '../../components/ui/Table'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { ExportButton } from '../../components/ui/ExportButton'
 import { Loader2 } from 'lucide-react'
 import apiClient from '../../lib/apiClient'
 import type { OwnerKycRecord } from '../../types/admin.types'
@@ -140,6 +141,22 @@ export default function OwnerKycPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Owner KYC Verification</h1>
           <p className="text-xs text-slate-500 mt-1">Review legal NID identity submissions and business trade documents from Supabase.</p>
+          <div className="mt-3">
+            <ExportButton
+              name="owners"
+              rows={data}
+              columns={{
+                Name: (k) => k.ownerName,
+                Email: (k) => k.email,
+                Phone: (k) => k.phone,
+                Business: (k) => k.businessName,
+                'NID (last 4)': (k) => k.nidNumber?.slice(-4),
+                Properties: (k) => k.propertyCount,
+                Status: (k) => k.verificationStatus,
+                Submitted: (k) => k.submittedAt,
+              }}
+            />
+          </div>
         </div>
 
         {/* Filter Tabs */}

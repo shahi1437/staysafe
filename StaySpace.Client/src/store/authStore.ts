@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { User } from '../types/auth.types';
+import { cleanUpAfterSignOut } from '../lib/signOutCleanup';
 
 interface AuthStore {
   user: User | null;
@@ -22,6 +23,7 @@ export const useAuthStore = create<AuthStore>()(
       },
       clearAuth: () => {
         localStorage.removeItem('access_token');
+        cleanUpAfterSignOut();
         set({ user: null, token: null, isAuthenticated: false });
       },
     }),

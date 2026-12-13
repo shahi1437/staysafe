@@ -403,6 +403,14 @@ public class AuthService : IAuthService
         };
 
         var sendRes = await _emailService.SendOtpEmailAsync(email, fullName, label, otpCode, ct);
+        if (!sendRes.SentViaProvider && sendRes.DevOtpPreview == null)
+        {
+            // Nobody received this code, so free the email for an immediate retry instead of starting the cooldown.
+            record.ConsumedAt = now;
+            await _context.SaveChangesAsync(ct);
+            throw new ValidationException("The verification email could not be sent right now. Please try again in a few minutes.");
+        }
+
         return new OtpDispatchResponse
         {
             Email = email,

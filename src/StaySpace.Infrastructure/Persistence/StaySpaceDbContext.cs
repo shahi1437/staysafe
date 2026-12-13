@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Bookings;
+using StaySpace.Domain.Entities.Community;
 using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Finances;
 using StaySpace.Domain.Entities.Identity;
@@ -60,6 +61,14 @@ public class StaySpaceDbContext : DbContext
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<SecurityDepositRecord> SecurityDepositRecords => Set<SecurityDepositRecord>();
+    public DbSet<RoommateProfile> RoommateProfiles => Set<RoommateProfile>();
+    public DbSet<RoommateRequest> RoommateRequests => Set<RoommateRequest>();
+    public DbSet<NeighborhoodQuestion> NeighborhoodQuestions => Set<NeighborhoodQuestion>();
+    public DbSet<NeighborhoodAnswer> NeighborhoodAnswers => Set<NeighborhoodAnswer>();
+    public DbSet<VisitSlot> VisitSlots => Set<VisitSlot>();
+    public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
+    public DbSet<GeoCacheEntry> GeoCacheEntries => Set<GeoCacheEntry>();
+    public DbSet<ImageFingerprint> ImageFingerprints => Set<ImageFingerprint>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
