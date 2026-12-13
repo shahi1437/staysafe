@@ -146,9 +146,13 @@ export const MessagesPage: React.FC = () => {
         <Card>
           <CardBody className="py-16 text-center space-y-2">
             <MessageSquare className="h-10 w-10 text-slate-300 mx-auto" />
-            <h2 className="font-bold text-slate-700">No Conversations Yet</h2>
+            <h2 className="font-bold text-slate-700">
+              {lang === 'bn' ? 'এখনো কোনো চ্যাট নেই' : 'No Conversations Yet'}
+            </h2>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Open any property listing and tap &ldquo;Message Owner&rdquo; to inquire safely with masked phone protection.
+              {lang === 'bn'
+                ? 'চ্যাট শুরু করতে যেকোনো বাসার পেজ খুলে “Message Owner” বাটনে চাপুন। আপনার ফোন নম্বর লুকানো থাকবে।'
+                : 'Open any property listing and tap “Message Owner” to inquire safely with masked phone protection.'}
             </p>
           </CardBody>
         </Card>

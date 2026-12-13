@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Bot,
   X,
@@ -61,6 +61,8 @@ export const StaySpaceAIBot: React.FC = () => {
   const { lang, t } = useI18nStore();
   const { isAuthenticated, user } = useAuthStore();
   const navigate = useNavigate();
+  // The chat page has its own Send button in this corner.
+  const onChatPage = useLocation().pathname.endsWith('/messages');
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
   const canBookmark =
@@ -384,9 +386,9 @@ export const StaySpaceAIBot: React.FC = () => {
 
   return (
     <>
-      {/* Sleek Floating Launcher */}
-      <div className="fixed bottom-5 right-5 z-50">
-        {!isOpen && (
+      {/* Sleek Floating Launcher: below the z-50 drawers and dialogs, so it never covers their buttons */}
+      <div className="fixed bottom-5 right-5 z-40">
+        {!isOpen && !onChatPage && (
           <button
             onClick={() => setIsOpen(true)}
             className="group relative inline-flex items-center gap-2.5 h-13 px-3.5 sm:px-4 rounded-full bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 text-white shadow-xl hover:shadow-2xl hover:scale-[1.03] transition-all duration-200 focus:outline-none cursor-pointer border border-teal-400/30"
