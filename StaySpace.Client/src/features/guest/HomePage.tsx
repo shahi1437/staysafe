@@ -1,5 +1,6 @@
 import React from 'react';
 import { toolLinks } from '../../components/layout/toolLinks';
+import { DownloadAppButton } from '../../components/pwa/DownloadAppButton';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -168,6 +169,8 @@ export const HomePage: React.FC = () => {
               </button>
             ))}
           </div>
+
+          <DownloadAppButton isBn={lang === 'bn'} />
         </div>
       </section>
 
