@@ -12,6 +12,7 @@ import {
   X,
   Coins,
   Calculator,
+  Users,
   Heart,
   Bell,
 } from 'lucide-react';
@@ -86,8 +87,12 @@ export const Navbar: React.FC = () => {
   const navLinks = [
     { to: '/', label: t('nav.home', 'হোম'), icon: Home, end: true },
     { to: '/search', label: t('nav.search', 'বাসা খুঁজুন'), icon: Search, end: false },
+    // Owners cannot use the roommate page.
+    ...(user?.role === 'Owner'
+      ? []
+      : [{ to: '/roommates', label: lang === 'bn' ? 'রুমমেট খুঁজুন' : 'Roommates', icon: Users, end: false, pillClass: 'md:hidden xl:flex' }]),
     { to: '/pricing', label: t('nav.pricing', 'ফি ও প্যাকেজ'), icon: Coins, end: false },
-    // The pill has no room for a fourth link between md and xl; the footer covers that range.
+    // The pill has no room for more than three links between md and xl; the footer covers that range.
     { to: '/budget', label: t('nav.budget', 'খরচ হিসাব'), icon: Calculator, end: false, pillClass: 'md:hidden xl:flex' },
   ];
 
@@ -112,7 +117,7 @@ export const Navbar: React.FC = () => {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-center gap-1.5 rounded-full min-w-[92px] lg:min-w-[106px] px-3 py-1.5 text-[13px] leading-5 font-semibold transition-all whitespace-nowrap',
+                    'flex items-center justify-center gap-1.5 rounded-full px-2 lg:px-2.5 py-1.5 text-[13px] leading-5 font-semibold transition-all whitespace-nowrap',
                     isActive
                       ? 'bg-white text-teal-700 shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/60',
@@ -197,6 +202,15 @@ export const Navbar: React.FC = () => {
                       </Link>
                       {(user.role === 'Seeker' || user.role === 'Tenant') && (
                         <Link
+                          to="/roommates"
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-teal-50 hover:text-teal-700 transition-colors"
+                          onClick={() => setDropOpen(false)}
+                        >
+                          <Users className="h-3.5 w-3.5" /> {lang === 'bn' ? 'রুমমেট খুঁজুন' : 'Find a Roommate'}
+                        </Link>
+                      )}
+                      {(user.role === 'Seeker' || user.role === 'Tenant') && (
+                        <Link
                           to="/favorites"
                           className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                           onClick={() => setDropOpen(false)}
@@ -278,7 +292,7 @@ export const Navbar: React.FC = () => {
           ))}
 
           <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-1">
-            {toolLinks(lang === 'bn').map((item) => (
+            {toolLinks(lang === 'bn').filter((item) => item.to !== '/roommates' || user?.role === 'Owner').map((item) => (
               <Link
                 key={item.to}
                 to={item.to}

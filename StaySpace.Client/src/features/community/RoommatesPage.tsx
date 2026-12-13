@@ -287,6 +287,9 @@ const ProfileForm: React.FC<{ isBn: boolean; saved: RoommateProfile | null; onCh
             save.mutate();
           }}
         >
+          <p className="text-sm text-slate-600">
+            {isBn ? 'তীর চিহ্নের ঘরগুলোতে চাপ দিয়ে তালিকা থেকে বেছে নিন।' : 'Tap a box with an arrow and choose from the list.'}
+          </p>
           <Select
             id="rm-gender"
             label={isBn ? 'আপনি (শুধু একই লিঙ্গের মানুষ দেখাবে)' : 'You are (only the same gender is shown)'}
