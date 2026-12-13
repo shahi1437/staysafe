@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import {
   LocateFixed,
   Plus,
@@ -19,6 +20,10 @@ import { useThemeStore } from '../../../store/themeStore';
 import { useI18nStore } from '../../../store/i18nStore';
 import type { PropertySearchResult } from '../../../types/property.types';
 import { cn } from '../../../lib/cn';
+
+// The map draws shapes such as the radius circle in this worker. Without its built
+// address the library looks for a file that is not part of the site.
+maplibregl.setWorkerUrl(mapWorkerUrl);
 
 export type MapVisualTheme = 'light' | 'dark' | 'teal';
 
@@ -112,10 +117,13 @@ function buildRasterStyle(theme: MapVisualTheme): maplibregl.StyleSpecification 
 
 const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400&q=60';
 
+function radiusInDegrees(lat: number, radiusKm: number): [number, number] {
+  return [radiusKm / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180))), radiusKm / 110.574];
+}
+
 function createGeoJsonCircle(lng: number, lat: number, radiusKm: number, points = 64) {
   const coords: [number, number][] = [];
-  const distanceX = radiusKm / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
-  const distanceY = radiusKm / 110.574;
+  const [distanceX, distanceY] = radiusInDegrees(lat, radiusKm);
 
   for (let i = 0; i < points; i++) {
     const theta = (i / points) * (2 * Math.PI);
@@ -188,7 +196,8 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   const appliedThemeRef = useRef<MapVisualTheme>(initialMapTheme);
   const markerMapRef = useRef<Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>>(new Map());
   const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
-  const skipMoveNoticeRef = useRef(false);
+  // "Search this area" keeps the zoom the person chose instead of fitting the circle.
+  const keepZoomAtRef = useRef('');
 
   const radiusDataRef = useRef({ lat: center.lat, lng: center.lng, radiusKm, showRadius });
   radiusDataRef.current = { lat: center.lat, lng: center.lng, radiusKm, showRadius };
@@ -199,8 +208,6 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
 
   const drawRadiusCircle = (map: maplibregl.Map) => {
     const { lat, lng, radiusKm: rKm, showRadius: active } = radiusDataRef.current;
-    if (!map.isStyleLoaded()) return;
-
     const existingSource = map.getSource('stayspace-radius') as maplibregl.GeoJSONSource | undefined;
     const data = active
       ? createGeoJsonCircle(lng, lat, rKm)
@@ -246,28 +253,25 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
         center: [center.lng, center.lat],
         zoom: center.zoom,
         attributionControl: { compact: true },
+        trackResize: false, // The observer below does this.
       });
 
       map.on('load', () => {
-        map.resize();
-        drawRadiusCircle(map);
+        map.resize({ automatic: true });
       });
 
-      map.on('style.load', () => {
-        drawRadiusCircle(map);
+      // Also runs after a theme change, which removes the circle from the map.
+      map.on('styledata', () => {
+        if (!map.getSource('stayspace-radius')) drawRadiusCircle(map);
       });
 
-      map.on('moveend', () => {
-        if (skipMoveNoticeRef.current) {
-          skipMoveNoticeRef.current = false;
-          return;
-        }
-        setMapMoved(true);
+      map.on('moveend', (event) => {
+        if (!('automatic' in event)) setMapMoved(true);
       });
 
       if (typeof ResizeObserver !== 'undefined') {
         resizeObserver = new ResizeObserver(() => {
-          map.resize();
+          map.resize({ automatic: true });
         });
         resizeObserver.observe(container);
       }
@@ -298,25 +302,27 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    skipMoveNoticeRef.current = true;
     setMapMoved(false);
-    map.flyTo({
-      center: [center.lng, center.lat],
-      zoom: center.zoom,
-      essential: true,
-      duration: 700,
-    });
-    if (map.isStyleLoaded()) {
-      drawRadiusCircle(map);
+    const move = { essential: true, duration: 700 };
+    const automatic = { automatic: true };
+    if (showRadius && keepZoomAtRef.current !== `${center.lat},${center.lng},${radiusKm}`) {
+      keepZoomAtRef.current = '';
+      const [dx, dy] = radiusInDegrees(center.lat, radiusKm);
+      map.fitBounds(
+        [[center.lng - dx, center.lat - dy], [center.lng + dx, center.lat + dy]],
+        { ...move, padding: 24 },
+        automatic,
+      );
+    } else {
+      const zoom = showRadius ? map.getZoom() : center.zoom;
+      map.flyTo({ ...move, center: [center.lng, center.lat], zoom }, automatic);
     }
-  }, [center.lat, center.lng, center.zoom]);
+  }, [center.lat, center.lng, center.zoom, radiusKm, showRadius]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
-    if (map.isStyleLoaded()) {
-      drawRadiusCircle(map);
-    }
+    // Before the first style is ready there is nothing to update; 'styledata' draws it then.
+    if (map?.getSource('stayspace-radius')) drawRadiusCircle(map);
   }, [radiusKm, showRadius, center.lat, center.lng]);
 
   useEffect(() => {
@@ -418,8 +424,10 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
     const zoom = map.getZoom();
     const estimatedKm = zoom >= 14 ? 3 : zoom >= 12.5 ? 6 : zoom >= 11 ? 15 : 30;
     setMapMoved(false);
-    skipMoveNoticeRef.current = true;
-    onSearchBounds(Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5)), estimatedKm);
+    const lat = Number(c.lat.toFixed(5));
+    const lng = Number(c.lng.toFixed(5));
+    keepZoomAtRef.current = `${lat},${lng},${estimatedKm}`;
+    onSearchBounds(lat, lng, estimatedKm);
   };
 
   if (webglError) {
