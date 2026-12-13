@@ -988,6 +988,7 @@ public static class DatabaseSeeder
 
     public static async Task SeedAsync(StaySpaceDbContext context)
     {
+        await LegacyTables.SetAsideAsync(context);
         await EnsurePhase1SchemaAsync(context);
         await CommunitySchema.EnsureAsync(context);
 
