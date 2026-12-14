@@ -1,8 +1,10 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
 using StaySpace.Domain.Entities.Audit;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
 
@@ -92,6 +94,8 @@ public class AdminService : IAdminService
                 BusinessName = k.BusinessName,
                 NidNumber = k.NidNumber,
                 NidDocumentUrl = k.NidFrontImageUrl,
+                NidBackDocumentUrl = k.NidBackImageUrl,
+                RejectionReason = k.RejectionReason,
                 PropertyCount = k.User.OwnedProperties.Count,
                 VerificationStatus = k.VerificationStatus,
                 SubmittedAt = k.CreatedAt
@@ -106,6 +110,8 @@ public class AdminService : IAdminService
             .FirstOrDefaultAsync(k => k.UserId == ownerId, ct);
 
         if (kyc == null) return false;
+        if (isApproved && kyc.NidFrontImageUrl == null)
+            throw new ValidationException("এই মালিক এখনো NID জমা দেননি। / This owner has not sent a NID yet.");
 
         kyc.VerificationStatus = isApproved ? "Verified" : "Rejected";
         kyc.RejectionReason = reason;
@@ -113,6 +119,16 @@ public class AdminService : IAdminService
         kyc.User.IsVerified = isApproved;
         kyc.UpdatedAt = DateTime.UtcNow;
 
+        _context.Notifications.Add(new Notification
+        {
+            UserId = ownerId,
+            Title = isApproved ? "মালিক যাচাই সম্পন্ন / Owner verified" : "মালিক যাচাই হয়নি / Owner verification rejected",
+            Message = isApproved
+                ? "আপনার পরিচয় যাচাই হয়েছে। / Your identity has been verified."
+                : $"{Text.Clip(reason, 300)} আবার NID জমা দিন। / Please send your NID again.".Trim(),
+            Category = "System",
+            TargetUrl = "/portal/owner/verification"
+        });
         _context.AuditLogs.Add(new AuditLog
         {
             ActorId = actorId,

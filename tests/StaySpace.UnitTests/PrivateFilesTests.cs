@@ -1,5 +1,9 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Exceptions;
+using StaySpace.Application.Features.Admin.DTOs;
+using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Infrastructure.Services;
 
 namespace StaySpace.UnitTests;
@@ -55,6 +59,22 @@ public sealed class PrivateFilesTests : IDisposable
             File.WriteAllText(Path.Combine(_root, "uploads", folder, "a.jpg"), "x");
         }
         Assert.Equal(expected, new PublicFileProvider(_root).GetFileInfo(path).Exists);
+    }
+
+    [Fact]
+    public void Owner_nid_links_are_signed_in_every_answer()
+    {
+        var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { _files.SignLinksInJson } } };
+        const string front = "/uploads/kyc/f.jpg", back = "/uploads/kyc/b.jpg";
+        foreach (var json in new[]
+                 {
+                     JsonSerializer.Serialize(new OwnerVerificationDto { NidFrontUrl = front, NidBackUrl = back }, options),
+                     JsonSerializer.Serialize(new OwnerKycSummaryDto { NidDocumentUrl = front, NidBackDocumentUrl = back }, options)
+                 })
+        {
+            Assert.Contains(front + "?exp=", json);
+            Assert.Contains(back + "?exp=", json);
+        }
     }
 
     [Fact]

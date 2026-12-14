@@ -10,6 +10,8 @@ public class OwnerKycSummaryDto
     public string BusinessName { get; set; } = string.Empty;
     public string NidNumber { get; set; } = string.Empty;
     public string? NidDocumentUrl { get; set; }
+    public string? NidBackDocumentUrl { get; set; }
+    public string? RejectionReason { get; set; }
     public int PropertyCount { get; set; }
     public string VerificationStatus { get; set; } = "Pending";
     public DateTime SubmittedAt { get; set; }

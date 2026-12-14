@@ -20,6 +20,7 @@ import {
   Scale,
   CalendarClock,
   Code2,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
@@ -83,6 +84,7 @@ export const OwnerLayout: React.FC = () => {
     { to: '/portal/owner/invoices', label: lang === 'bn' ? 'ভাড়া লেজার' : 'Rent Ledger', icon: ReceiptText },
     { to: '/portal/owner/deposits', label: lang === 'bn' ? 'ডিপোজিট ট্র্যাকার' : 'Deposits & Disputes', icon: Scale },
     { to: '/portal/owner/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench },
+    { to: '/portal/owner/verification', label: lang === 'bn' ? 'NID যাচাই' : 'NID Verification', icon: ShieldCheck },
     { to: '/portal/owner/widget', label: lang === 'bn' ? 'ওয়েবসাইট উইজেট' : 'Website Widget', icon: Code2 },
   ];
 

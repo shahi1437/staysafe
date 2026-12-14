@@ -56,14 +56,17 @@ public sealed partial class PrivateFiles
     /// <summary>Signs document links wherever these DTOs are returned, so no endpoint can forget to.</summary>
     public void SignLinksInJson(JsonTypeInfo type)
     {
-        var name = type.Type == typeof(TenantDocumentDto) ? nameof(TenantDocumentDto.FileUrl)
-            : type.Type == typeof(OwnerKycSummaryDto) ? nameof(OwnerKycSummaryDto.NidDocumentUrl)
-            : null;
-        if (name == null) return;
+        string[] names = type.Type == typeof(TenantDocumentDto) ? [nameof(TenantDocumentDto.FileUrl)]
+            : type.Type == typeof(OwnerKycSummaryDto) ? [nameof(OwnerKycSummaryDto.NidDocumentUrl), nameof(OwnerKycSummaryDto.NidBackDocumentUrl)]
+            : type.Type == typeof(OwnerVerificationDto) ? [nameof(OwnerVerificationDto.NidFrontUrl), nameof(OwnerVerificationDto.NidBackUrl)]
+            : [];
 
-        var property = type.Properties.Single(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-        var read = property.Get!;
-        property.Get = dto => Sign((string?)read(dto));
+        foreach (var name in names)
+        {
+            var property = type.Properties.Single(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            var read = property.Get!;
+            property.Get = dto => Sign((string?)read(dto));
+        }
     }
 
     private string Signature(string path, long expires) =>

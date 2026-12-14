@@ -98,6 +98,7 @@ builder.Services.AddScoped<IAdvertisementService, AdvertisementService>();
 builder.Services.AddScoped<IComplaintService, ComplaintService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<ITenantComplianceService, TenantComplianceService>();
+builder.Services.AddScoped<IOwnerVerificationService, OwnerVerificationService>();
 builder.Services.AddScoped<IPolicePortalService, PolicePortalService>();
 builder.Services.AddScoped<IEngagementService, EngagementService>();
 builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();

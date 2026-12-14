@@ -51,6 +51,7 @@ const AreaPage = React.lazy(() => import('../features/insights/AreaPage').then((
 const TenantRightsPage = React.lazy(() => import('../features/rights/TenantRightsPage').then((m) => ({ default: m.TenantRightsPage })));
 const VisitsPage = React.lazy(() => import('../features/visits/VisitsPage').then((m) => ({ default: m.VisitsPage })));
 const OwnerVisitsPage = React.lazy(() => import('../features/visits/OwnerVisitsPage').then((m) => ({ default: m.OwnerVisitsPage })));
+const OwnerVerificationPage = React.lazy(() => import('../features/owner/OwnerVerificationPage').then((m) => ({ default: m.OwnerVerificationPage })));
 const OwnerWidgetPage = React.lazy(() => import('../features/widget/OwnerWidgetPage').then((m) => ({ default: m.OwnerWidgetPage })));
 const OwnerEmbedPage = React.lazy(() => import('../features/widget/OwnerEmbedPage').then((m) => ({ default: m.OwnerEmbedPage })));
 
@@ -111,6 +112,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="ads" element={<OwnerAdsPage />} />
         <Route path="bookings" element={<OwnerBookingsPage />} />
         <Route path="tenants" element={<OwnerTenantsPage />} />
+        <Route path="verification" element={<OwnerVerificationPage />} />
         <Route path="allocations" element={<OwnerAllocationsPage />} />
         <Route path="invoices" element={<OwnerInvoicesPage />} />
         <Route path="deposits" element={<DepositsPage mode="owner" />} />

@@ -16,6 +16,8 @@ export interface OwnerKycRecord {
   businessName: string
   nidNumber: string
   nidDocumentUrl: string
+  nidBackDocumentUrl: string
+  rejectionReason: string
   propertyCount: number
   verificationStatus: 'Pending' | 'Verified' | 'Rejected'
   submittedAt: string

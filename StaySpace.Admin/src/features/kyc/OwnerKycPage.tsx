@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { format } from 'date-fns'
@@ -7,11 +7,15 @@ import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { ExportButton } from '../../components/ui/ExportButton'
 import { Loader2 } from 'lucide-react'
-import apiClient from '../../lib/apiClient'
+import apiClient, { resolveMediaUrl } from '../../lib/apiClient'
+import { useAdminUiStore } from '../../store/adminUiStore'
 import type { OwnerKycRecord } from '../../types/admin.types'
 
 type FilterTab = 'All' | 'Pending' | 'Verified' | 'Rejected'
 const tabs: FilterTab[] = ['All', 'Pending', 'Verified', 'Rejected']
+
+// Until the owner sends their papers there is nothing to check, so there is nothing to approve.
+const hasNid = (r: OwnerKycRecord) => Boolean(r.nidDocumentUrl)
 
 const statusBadge: Record<OwnerKycRecord['verificationStatus'], React.ReactNode> = {
   Pending: <Badge variant="warning">Pending</Badge>,
@@ -32,6 +36,8 @@ async function fetchKyc(): Promise<OwnerKycRecord[]> {
       businessName: k.businessName,
       nidNumber: k.nidNumber,
       nidDocumentUrl: k.nidDocumentUrl || '',
+      nidBackDocumentUrl: k.nidBackDocumentUrl || '',
+      rejectionReason: k.rejectionReason || '',
       propertyCount: k.propertyCount || 0,
       verificationStatus: k.verificationStatus,
       submittedAt: k.submittedAt,
@@ -42,8 +48,108 @@ async function fetchKyc(): Promise<OwnerKycRecord[]> {
   }
 }
 
+function ReviewDialog({ record, isBn, busy, onClose, onApprove, onReject }: {
+  record: OwnerKycRecord
+  isBn: boolean
+  busy: boolean
+  onClose: () => void
+  onApprove: () => void
+  onReject: (reason: string) => void
+}) {
+  const [reason, setReason] = useState('')
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const photos = [
+    { label: isBn ? 'সামনের ছবি' : 'Front', url: record.nidDocumentUrl },
+    { label: isBn ? 'পেছনের ছবি' : 'Back', url: record.nidBackDocumentUrl },
+  ].filter((p) => p.url)
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isBn ? 'মালিকের NID যাচাই' : 'Owner NID review'}
+        className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">{record.ownerName}</h2>
+            <p className="text-sm text-slate-600">
+              NID: <span className="font-mono font-semibold">{record.nidNumber}</span>
+            </p>
+          </div>
+          {statusBadge[record.verificationStatus]}
+        </div>
+
+        {photos.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {photos.map((p) => (
+              <a key={p.label} href={resolveMediaUrl(p.url)} target="_blank" rel="noreferrer" className="block">
+                <span className="text-xs font-semibold text-slate-500">{p.label}</span>
+                <img src={resolveMediaUrl(p.url)} alt={`NID ${p.label}`} className="mt-1 h-52 w-full rounded-xl border border-slate-200 bg-slate-50 object-contain" />
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {isBn
+              ? 'কোনো NID-এর ছবি জমা নেই। মালিক তাঁর পোর্টালের "NID যাচাই" পেজ থেকে জমা দিতে পারেন।'
+              : 'There are no NID photos. The owner can send them from the "NID Verification" page in their portal.'}
+          </p>
+        )}
+
+        {record.verificationStatus === 'Rejected' && record.rejectionReason && (
+          <p className="text-sm text-rose-700">{isBn ? 'বাতিলের কারণ: ' : 'Rejected because: '}{record.rejectionReason}</p>
+        )}
+
+        {record.verificationStatus === 'Pending' && (
+          <label className="block text-sm font-medium text-slate-700">
+            {isBn ? 'বাতিল করলে কারণ লিখুন (মালিক এটা দেখবেন)' : 'Reason if you reject (the owner will see it)'}
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              maxLength={300}
+              rows={2}
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </label>
+        )}
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="secondary" size="sm" onClick={onClose}>{isBn ? 'বন্ধ করুন' : 'Close'}</Button>
+          {record.verificationStatus === 'Pending' && (
+            <>
+              <Button variant="danger" size="sm" onClick={() => onReject(reason)} disabled={busy}>
+                {isBn ? 'বাতিল' : 'Reject'}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700"
+                onClick={onApprove}
+                disabled={busy || !hasNid(record)}
+                title={hasNid(record) ? undefined : isBn ? 'NID জমা না দিলে অনুমোদন দেওয়া যায় না' : 'A NID is needed before approval'}
+              >
+                {isBn ? 'অনুমোদন' : 'Approve'}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function OwnerKycPage() {
   const [activeTab, setActiveTab] = useState<FilterTab>('All')
+  const [open, setOpen] = useState<OwnerKycRecord | null>(null)
+  const isBn = useAdminUiStore((s) => s.lang) === 'bn'
   const qc = useQueryClient()
 
   const { data = [], isLoading } = useQuery({
@@ -56,18 +162,20 @@ export default function OwnerKycPage() {
       await apiClient.post('/admin/owner-kyc/verify', { ownerId })
     },
     onSuccess: () => {
+      setOpen(null)
       toast.success('Owner identity verified and saved to Supabase!')
       qc.invalidateQueries({ queryKey: ['owner-kyc'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
-    onError: () => toast.error('Failed to verify owner'),
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Failed to verify owner'),
   })
 
   const rejectMutation = useMutation({
-    mutationFn: async (ownerId: string) => {
-      await apiClient.post('/admin/owner-kyc/reject', { ownerId, reason: 'NID document unverifiable' })
+    mutationFn: async ({ ownerId, reason }: { ownerId: string; reason: string }) => {
+      await apiClient.post('/admin/owner-kyc/reject', { ownerId, reason: reason.trim() || 'NID document unverifiable' })
     },
     onSuccess: () => {
+      setOpen(null)
       toast.success('Owner KYC rejected in Supabase')
       qc.invalidateQueries({ queryKey: ['owner-kyc'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
@@ -107,26 +215,10 @@ export default function OwnerKycPage() {
       label: 'Action',
       render: (r: OwnerKycRecord) => (
         <div className="flex items-center gap-2">
-          {r.verificationStatus === 'Pending' ? (
-            <>
-              <Button
-                variant="primary"
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700"
-                onClick={() => verifyMutation.mutate(r.ownerId || r.id)}
-                disabled={verifyMutation.isPending}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => rejectMutation.mutate(r.ownerId || r.id)}
-                disabled={rejectMutation.isPending}
-              >
-                Reject
-              </Button>
-            </>
+          {r.nidDocumentUrl || r.verificationStatus === 'Pending' ? (
+            <Button variant={r.verificationStatus === 'Pending' && hasNid(r) ? 'primary' : 'secondary'} size="sm" onClick={() => setOpen(r)}>
+              {isBn ? 'দেখুন' : 'Review'}
+            </Button>
           ) : (
             <span className="text-xs text-slate-400 italic">Resolved</span>
           )}
@@ -186,6 +278,18 @@ export default function OwnerKycPage() {
         </div>
       ) : (
         <Table columns={columns} data={filtered} />
+      )}
+
+      {open && (
+        <ReviewDialog
+          key={open.id}
+          record={open}
+          isBn={isBn}
+          busy={verifyMutation.isPending || rejectMutation.isPending}
+          onClose={() => setOpen(null)}
+          onApprove={() => verifyMutation.mutate(open.ownerId || open.id)}
+          onReject={(reason) => rejectMutation.mutate({ ownerId: open.ownerId || open.id, reason })}
+        />
       )}
     </div>
   )

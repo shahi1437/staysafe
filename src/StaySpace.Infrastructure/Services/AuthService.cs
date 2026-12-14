@@ -174,7 +174,7 @@ public class AuthService : IAuthService
                 {
                     User = user,
                     BusinessName = $"{user.FullName}'s Properties",
-                    NidNumber = "NID-PENDING",
+                    NidNumber = OwnerVerificationService.NoNid,
                     VerificationStatus = "Pending"
                 };
             }

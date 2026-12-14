@@ -18,6 +18,8 @@ namespace StaySpace.Infrastructure.Services;
 /// </summary>
 public class DemoAccountService
 {
+    public const string EmailDomain = "@staysafe.invalid";
+
     private const string FlatTitle = "Demo Flat (for presentation)";
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
@@ -86,7 +88,7 @@ public class DemoAccountService
     private async Task<ApplicationUser> EnsureUserAsync(UserRole role, CancellationToken ct)
     {
         // ".invalid" can never be a real mailbox, so nobody can register this address or reset its password.
-        var email = $"demo.{role.ToString().ToLowerInvariant()}@staysafe.invalid";
+        var email = $"demo.{role.ToString().ToLowerInvariant()}{EmailDomain}";
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
         if (user == null)
         {
