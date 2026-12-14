@@ -50,6 +50,37 @@ public sealed class CommunityTests : IDisposable
     }
 
     [Fact]
+    public async Task Saving_roommate_habits_confirms_once_and_tells_good_matches_once()
+    {
+        var service = new RoommateService(_t.Db);
+        var (a, b, far, man, hidden) = (_t.AddUser("Asha Rahman"), _t.AddUser("Bina Akter"), _t.AddUser("Far Away"), _t.AddUser("Kamal Hossain"), _t.AddUser("Hidden One"));
+        Task<List<string>> Urls(Guid id) => _t.Db.Notifications.AsNoTracking().Where(n => n.UserId == id).OrderBy(n => n.TargetUrl).Select(n => n.TargetUrl!).ToListAsync();
+        RoommateProfileDto Near() => new() { Gender = "Female", SleepSchedule = 1, FoodHabit = 1, StudyHabit = 1, Cleanliness = 5 };
+        RoommateProfileDto Opposite() => new() { Gender = "Female", SleepSchedule = 3, FoodHabit = 2, StudyHabit = 3, Cleanliness = 1, Smokes = true };
+
+        await service.SaveMyProfileAsync(a.Id, Near());
+        await service.SaveMyProfileAsync(a.Id, Near());
+        Assert.Equal(new[] { "/roommates" }, await Urls(a.Id));
+
+        await service.SaveMyProfileAsync(far.Id, Opposite());
+        await service.SaveMyProfileAsync(man.Id, new() { Gender = "Male", SleepSchedule = 1, FoodHabit = 1, StudyHabit = 1, Cleanliness = 5 });
+        var unseen = Near();
+        unseen.IsVisible = false;
+        await service.SaveMyProfileAsync(hidden.Id, unseen);
+        Assert.Equal(new[] { "/roommates" }, await Urls(a.Id));
+
+        await service.SaveMyProfileAsync(b.Id, Near());
+        await service.SaveMyProfileAsync(b.Id, Opposite());
+        await service.SaveMyProfileAsync(b.Id, Near());
+        Assert.Equal(new[] { "/roommates", $"/roommates?match={b.Id}" }, await Urls(a.Id));
+        Assert.Contains("1 good match", (await _t.Db.Notifications.AsNoTracking().SingleAsync(n => n.UserId == b.Id && n.TargetUrl == "/roommates")).Message);
+
+        // Bina has seen Asha already, so an edit by Asha is not news to her.
+        await service.SaveMyProfileAsync(a.Id, Near());
+        Assert.DoesNotContain($"/roommates?match={a.Id}", await Urls(b.Id));
+    }
+
+    [Fact]
     public async Task Rent_index_hides_averages_for_small_samples_and_keeps_seats_apart()
     {
         var owner = _t.AddUser("Owner", UserRole.Owner);

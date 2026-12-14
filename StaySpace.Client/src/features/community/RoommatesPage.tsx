@@ -9,6 +9,7 @@ import { Select } from '../../components/ui/Select';
 import { EmptyNote, ErrorNote, Loading, PageIntro, SignInPrompt } from '../../components/ui/PageParts';
 import apiClient from '../../lib/apiClient';
 import { errorText, getData, postData, taka } from '../../lib/apiHelpers';
+import { useLiveNotifications, type LiveNotification } from '../../lib/liveUpdates';
 import { usePageMeta } from '../../hooks/usePageMeta';
 import { useAuthStore } from '../../store/authStore';
 import { useI18nStore } from '../../store/i18nStore';
@@ -100,6 +101,15 @@ const Roommates: React.FC<{ isBn: boolean }> = ({ isBn }) => {
     enabled: hasProfile,
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['roommates'] });
+  // A new match or request shows up on an open page without a refresh.
+  useLiveNotifications(
+    React.useCallback(
+      (item: LiveNotification) => {
+        if (item.url?.startsWith('/roommates')) void queryClient.invalidateQueries({ queryKey: ['roommates'] });
+      },
+      [queryClient],
+    ),
+  );
   const fail = (error: unknown) => toast.error(errorText(error, isBn));
 
   const send = useMutation({
@@ -190,7 +200,9 @@ const Roommates: React.FC<{ isBn: boolean }> = ({ isBn }) => {
             <ErrorNote error={matches.error} onRetry={() => void matches.refetch()} />
           ) : matches.data?.length === 0 ? (
             <EmptyNote>
-              {isBn ? 'এখনো কেউ নেই। নতুন কেউ যোগ দিলে এখানে দেখাবে।' : 'Nobody yet. New people will appear here.'}
+              {isBn
+                ? 'আপনার তথ্য সেভ আছে। মিল আছে এমন কেউ যোগ দিলে নোটিফিকেশন (🔔) দিয়ে আপনাকে জানানো হবে।'
+                : 'Your habits are saved. We will send you a notification (🔔) when someone who fits you joins.'}
             </EmptyNote>
           ) : (
             matches.data?.map((match) => (
@@ -263,7 +275,7 @@ const ProfileForm: React.FC<{ isBn: boolean; saved: RoommateProfile | null; onCh
   const save = useMutation({
     mutationFn: () => apiClient.put('/client/roommates/profile', form),
     onSuccess: () => {
-      toast.success(isBn ? 'সেভ হয়েছে।' : 'Saved.');
+      toast.success(isBn ? 'সেভ হয়েছে। রুমমেট মিললে আপনাকে জানানো হবে।' : 'Saved. We will tell you when a roommate matches.');
       onChanged();
     },
     onError: (error) => toast.error(errorText(error, isBn)),
@@ -287,6 +299,12 @@ const ProfileForm: React.FC<{ isBn: boolean; saved: RoommateProfile | null; onCh
             save.mutate();
           }}
         >
+          {saved && (
+            <p className="flex items-center gap-2 rounded-xl bg-teal-50 px-4 py-2.5 text-sm font-medium text-teal-700">
+              <Check className="h-4 w-4 shrink-0" />
+              {isBn ? 'আপনার তথ্য সেভ আছে। চাইলে বদলে আবার সেভ করুন।' : 'Your habits are saved. You can change them and save again.'}
+            </p>
+          )}
           <p className="text-sm text-slate-600">
             {isBn ? 'তীর চিহ্নের ঘরগুলোতে চাপ দিয়ে তালিকা থেকে বেছে নিন।' : 'Tap a box with an arrow and choose from the list.'}
           </p>

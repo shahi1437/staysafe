@@ -10,6 +10,11 @@ namespace StaySpace.Infrastructure.Services;
 
 public class RoommateService : IRoommateService
 {
+    /// <summary>From this score on, two people are told about each other.</summary>
+    public const int GoodMatchScore = 70;
+    private const int MaxPeopleToTell = 50;
+    private const string SavedTitle = "রুমমেট তথ্য সেভ হয়েছে / Roommate habits saved";
+
     private readonly StaySpaceDbContext _context;
 
     public RoommateService(StaySpaceDbContext context) => _context = context;
@@ -30,6 +35,7 @@ public class RoommateService : IRoommateService
             throw new ValidationException("Please enter a valid monthly budget.");
 
         var profile = await _context.RoommateProfiles.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+        var before = profile == null ? null : Copy(profile);
         if (profile == null)
         {
             profile = new RoommateProfile { UserId = userId };
@@ -49,8 +55,47 @@ public class RoommateService : IRoommateService
         profile.Bio = Text.Clip(ChatService.MaskPhonesInText(dto.Bio ?? string.Empty), 400);
         profile.IsVisible = dto.IsVisible;
         profile.UpdatedAt = DateTime.UtcNow;
+        await AddSaveAndMatchNoticesAsync(profile, before, ct);
         await _context.SaveChangesAsync(ct);
         return Map(profile);
+    }
+
+    /// <summary>Confirms the save to the member, and tells people who fit well that someone new matches them.</summary>
+    private async Task AddSaveAndMatchNoticesAsync(RoommateProfile profile, RoommateProfile? before, CancellationToken ct)
+    {
+        var others = await (from p in _context.RoommateProfiles.AsNoTracking()
+                            join u in _context.Users.AsNoTracking() on p.UserId equals u.Id
+                            where p.UserId != profile.UserId && p.Gender == profile.Gender && u.IsActive && !u.IsDeleted
+                            select p).Take(500).ToListAsync(ct);
+        var good = others.Where(o => Score(profile, o) >= GoodMatchScore).ToList();
+
+        // Saving again replaces the old confirmation, so the list does not fill up with copies.
+        _context.Notifications.RemoveRange(await _context.Notifications
+            .Where(n => n.UserId == profile.UserId && n.Title == SavedTitle).ToListAsync(ct));
+        var visible = good.Count(o => o.IsVisible);
+        Notify(profile.UserId, SavedTitle, visible > 0
+            ? $"{visible} জনের সাথে আপনার ভালো মিল আছে, দেখে নিন। / {visible} good match(es) found. Open to see them."
+            : "মিল আছে এমন কেউ যোগ দিলে আপনাকে জানানো হবে। / We will tell you when someone who fits you joins.");
+
+        if (!profile.IsVisible) return;
+
+        // Someone who already matched before this change has nothing new to hear.
+        bool MatchedBefore(RoommateProfile o) =>
+            before is { IsVisible: true } && before.Gender == o.Gender && Score(before, o) >= GoodMatchScore;
+        var url = $"/roommates?match={profile.UserId}";
+        var alreadyTold = await _context.Notifications.AsNoTracking()
+            .Where(n => n.TargetUrl == url).Select(n => n.UserId).ToListAsync(ct);
+        var name = Text.FirstName(await _context.Users.Where(u => u.Id == profile.UserId).Select(u => u.FullName).FirstOrDefaultAsync(ct));
+
+        foreach (var (person, score) in good
+                     .Where(o => !MatchedBefore(o) && !alreadyTold.Contains(o.UserId))
+                     .Select(o => (o, Score(profile, o)))
+                     .OrderByDescending(x => x.Item2)
+                     .Take(MaxPeopleToTell))
+        {
+            Notify(person.UserId, "রুমমেট মিলেছে / New roommate match",
+                $"{name}-এর সাথে আপনার মিল {score}/100। দেখে অনুরোধ পাঠান। / {name} matches you {score}/100. Open to send a request.", url);
+        }
     }
 
     public async Task<bool> DeleteMyProfileAsync(Guid userId, CancellationToken ct = default) =>
@@ -183,15 +228,27 @@ public class RoommateService : IRoommateService
         return (int)Math.Round(sleep * 25 + (smokingConflict ? 0 : 25) + tidy * 20 + food * 15 + study * 15);
     }
 
-    private void Notify(Guid userId, string title, string message) =>
+    private void Notify(Guid userId, string title, string message, string url = "/roommates") =>
         _context.Notifications.Add(new Notification
         {
             UserId = userId,
             Title = title,
             Message = message,
             Category = "System",
-            TargetUrl = "/roommates"
+            TargetUrl = url
         });
+
+    private static RoommateProfile Copy(RoommateProfile p) => new()
+    {
+        Gender = p.Gender,
+        SleepSchedule = p.SleepSchedule,
+        FoodHabit = p.FoodHabit,
+        Smokes = p.Smokes,
+        AcceptsSmoker = p.AcceptsSmoker,
+        StudyHabit = p.StudyHabit,
+        Cleanliness = p.Cleanliness,
+        IsVisible = p.IsVisible
+    };
 
     private static RoommateProfileDto Map(RoommateProfile p) => new()
     {
