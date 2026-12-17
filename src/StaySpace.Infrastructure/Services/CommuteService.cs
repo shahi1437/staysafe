@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +21,8 @@ namespace StaySpace.Infrastructure.Services;
 public class CommuteService : ICommuteService
 {
     private const int MaxListings = 50;
+    private const string MapKeyEntry = "setting:barikoi-key";
+    private static readonly TimeSpan MapKeyAge = TimeSpan.FromMinutes(5);
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(8) };
     private static readonly SemaphoreSlim NominatimGate = new(1, 1);
     private static DateTime _lastNominatimCall = DateTime.MinValue;
@@ -50,6 +54,7 @@ public class CommuteService : ICommuteService
         if (text.Length < 2)
             throw new ValidationException("Please type the name of a place.");
 
+        await LoadMapKeyAsync(ct);
         if (await _barikoi.FindAsync(text, ct) is { } exact) return exact;
 
         var key = $"place:{text.ToLowerInvariant()}";
@@ -82,6 +87,7 @@ public class CommuteService : ICommuteService
     {
         if (latitude is < 20 or > 27 || longitude is < 87.9 or > 93)
             throw new ValidationException("Please choose a place inside Bangladesh.");
+        await LoadMapKeyAsync(ct);
         if (await _barikoi.AtAsync(latitude, longitude, ct) is { } exact) return exact;
 
         // About a hundred metres: enough for the name of the area, and nobody's doorstep is written down.
@@ -110,6 +116,73 @@ public class CommuteService : ICommuteService
         catch (Exception ex) when (IsServiceFailure(ex, ct))
         {
             _logger?.LogWarning(ex, "The name of a map position is unavailable.");
+            return null;
+        }
+    }
+
+    public async Task<string> MapKeyStatusAsync(CancellationToken ct = default)
+    {
+        await LoadMapKeyAsync(ct);
+        return _barikoi.Key() is { } key ? await _barikoi.CheckAsync(key, ct) : "none";
+    }
+
+    public async Task<string> SaveMapKeyAsync(string? key, CancellationToken ct = default)
+    {
+        var clean = BarikoiClient.Clean(key);
+        if (clean?.Length > 300) throw new ValidationException("This does not look like a Barikoi key.");
+        var status = clean == null ? "none" : await _barikoi.CheckAsync(clean, ct);
+        if (status == "invalid") return status;
+
+        var entry = await _context.GeoCacheEntries.FirstOrDefaultAsync(e => e.CacheKey == MapKeyEntry, ct);
+        if (clean == null)
+        {
+            if (entry != null) _context.GeoCacheEntries.Remove(entry);
+        }
+        else if (entry == null) _context.GeoCacheEntries.Add(new GeoCacheEntry { CacheKey = MapKeyEntry, Value = Lock(clean) });
+        else entry.Value = Lock(clean);
+        await _context.SaveChangesAsync(ct);
+        _barikoi.SavedKey = clean;
+        _barikoi.SavedKeyReadAt = DateTime.UtcNow;
+        return status;
+    }
+
+    private async Task LoadMapKeyAsync(CancellationToken ct)
+    {
+        if (DateTime.UtcNow - _barikoi.SavedKeyReadAt < MapKeyAge) return;
+        _barikoi.SavedKeyReadAt = DateTime.UtcNow;
+        _barikoi.SavedKey = Unlock(await ReadCacheAsync(MapKeyEntry, ct));
+    }
+
+    // The key is unreadable in the database and in its backups without the server's own secret.
+    private byte[] LockSecret() => SHA256.HashData(Encoding.UTF8.GetBytes(
+        "map-key|" + (_config["Jwt:Key"] ?? Environment.GetEnvironmentVariable("JWT_KEY") ?? string.Empty)));
+
+    private string Lock(string text)
+    {
+        var nonce = RandomNumberGenerator.GetBytes(12);
+        var plain = Encoding.UTF8.GetBytes(text);
+        var hidden = new byte[plain.Length];
+        var tag = new byte[16];
+        using var aes = new AesGcm(LockSecret(), tag.Length);
+        aes.Encrypt(nonce, plain, hidden, tag);
+        return Convert.ToBase64String([.. nonce, .. tag, .. hidden]);
+    }
+
+    private string? Unlock(string? stored)
+    {
+        if (stored == null) return null;
+        try
+        {
+            var all = Convert.FromBase64String(stored);
+            if (all.Length < 28) return null;
+            var plain = new byte[all.Length - 28];
+            using var aes = new AesGcm(LockSecret(), 16);
+            aes.Decrypt(all.AsSpan(0, 12), all.AsSpan(28), all.AsSpan(12, 16), plain);
+            return Encoding.UTF8.GetString(plain);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            // The server's secret was changed: the key has to be entered again.
             return null;
         }
     }

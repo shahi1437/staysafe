@@ -12,6 +12,7 @@ const breadcrumbMap: Record<string, { en: string; bn: string }> = {
   '/admin/ads': { en: 'Ads & Refunds', bn: 'বিজ্ঞাপন ও রিফান্ড' },
   '/admin/subscriptions': { en: 'Subscriptions', bn: 'সাবস্ক্রিপশন' },
   '/admin/audit': { en: 'Audit Logs', bn: 'অডিট লগ' },
+  '/admin/map': { en: 'Map key', bn: 'ম্যাপের key' },
   '/admin/security': { en: 'Account Security', bn: 'অ্যাকাউন্টের নিরাপত্তা' },
 }
 
