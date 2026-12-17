@@ -15,10 +15,12 @@ namespace StaySpace.API.Controllers.Client;
 public class ChatController : ControllerBase
 {
     private readonly IChatService _chatService;
+    private readonly PrivateFiles _privateFiles;
 
-    public ChatController(IChatService chatService)
+    public ChatController(IChatService chatService, PrivateFiles privateFiles)
     {
         _chatService = chatService;
+        _privateFiles = privateFiles;
     }
 
     [HttpGet("conversations")]
@@ -49,6 +51,7 @@ public class ChatController : ControllerBase
     [SwaggerOperation(Summary = "Send a chat message with automatic server-side phone masking before booking confirmation")]
     public async Task<IActionResult> SendMessage([FromRoute] Guid id, [FromBody] SendChatMessageDto dto, CancellationToken ct)
     {
+        dto.AttachmentUrl = string.IsNullOrWhiteSpace(dto.AttachmentUrl) ? null : HomeRecordController.Uploaded(_privateFiles, dto.AttachmentUrl);
         var msg = await _chatService.SendMessageAsync(User.GetUserId(), id, dto, ct);
         return Ok(ApiResponse<ChatMessageDto>.Success(msg));
     }

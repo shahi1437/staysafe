@@ -86,7 +86,7 @@ public class PublicSiteController : ControllerBase
             .Append(changed is { } date ? $"<lastmod>{date:yyyy-MM-dd}</lastmod>" : string.Empty)
             .Append("</url>\n");
 
-        foreach (var path in new[] { "/", "/search", "/rent-index", "/areas", "/roommates", "/neighborhood", "/tenant-rights", "/budget", "/pricing", "/mess", "/wanted", "/coming-soon", "/fit", "/check-message", "/moving", "/near/diu", "/near/du", "/near/buet", "/near/nsu", "/near/ju", "/privacy", "/terms" }) Add(path);
+        foreach (var path in new[] { "/", "/search", "/rent-index", "/areas", "/roommates", "/neighborhood", "/tenant-rights", "/budget", "/pricing", "/mess", "/wanted", "/coming-soon", "/fit", "/check-message", "/moving", "/together", "/seat-swap", "/near/diu", "/near/du", "/near/buet", "/near/nsu", "/near/ju", "/privacy", "/terms" }) Add(path);
         foreach (var area in areas) Add($"/area/{Uri.EscapeDataString(area.Area)}");
         foreach (var listing in listings) Add($"/property/{listing.Id}", listing.Changed);
         xml.Append("</urlset>");

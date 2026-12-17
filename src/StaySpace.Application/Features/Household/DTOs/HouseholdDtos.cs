@@ -117,6 +117,8 @@ public class MessMonthDto
     public List<MessMemberMonthDto> Members { get; set; } = new();
     public List<MessMealDto> Meals { get; set; } = new();
     public List<MessEntryDto> Entries { get; set; } = new();
+    public List<MessDutyDto> Duties { get; set; } = new();
+    public int? MealCutoffHour { get; set; }
 }
 
 public class MessMemberMonthDto

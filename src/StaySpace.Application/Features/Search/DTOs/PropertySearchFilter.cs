@@ -16,6 +16,8 @@ public class PropertySearchFilter
     public int? MaxFlatSizeSqFt { get; set; }
     public int? MinRooms { get; set; }
     public string? Amenities { get; set; } // comma separated
+    /// <summary>Only homes whose owner wrote that bachelors are welcome.</summary>
+    public bool? BachelorsOk { get; set; }
     public string? City { get; set; }
     public string? Area { get; set; }
 

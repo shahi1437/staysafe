@@ -29,6 +29,8 @@ public class Property : BaseEntity
     public decimal WaterBill { get; set; }
     public string? TermsAndConditions { get; set; }
     public string? CoverImageUrl { get; set; }
+    /// <summary>A short film of the home on YouTube, Facebook or Google Drive.</summary>
+    public string? VideoUrl { get; set; }
 
     public bool IsApproved { get; set; } = false;
     public bool IsActive { get; set; } = true;

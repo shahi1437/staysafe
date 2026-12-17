@@ -79,6 +79,9 @@ public class PropertySearchEngineService : ISearchEngineService
         if (filter.RentalTarget.HasValue)
             query = query.Where(p => p.RentalTarget == filter.RentalTarget.Value);
 
+        if (filter.BachelorsOk == true)
+            query = query.Where(p => _context.HouseRules.Any(r => r.PropertyId == p.Id && r.Bachelors == "Yes"));
+
         if (filter.MinRent.HasValue)
             query = query.Where(p => p.BaseRent >= filter.MinRent.Value);
 

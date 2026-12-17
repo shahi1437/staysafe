@@ -6,6 +6,7 @@ public class CreatePropertyDto
 {
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
+    public string? VideoUrl { get; set; }
     public PropertyType PropertyType { get; set; }
     public GenderTarget GenderTarget { get; set; }
     public RentalTarget RentalTarget { get; set; }

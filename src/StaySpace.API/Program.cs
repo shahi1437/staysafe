@@ -90,6 +90,8 @@ builder.Services.AddScoped<ListingTrustService>();
 builder.Services.AddScoped<MessService>();
 builder.Services.AddScoped<HomeMarketService>();
 builder.Services.AddScoped<HomeLifeService>();
+builder.Services.AddScoped<SharedLivingService>();
+builder.Services.AddScoped<HomeRecordService>();
 builder.Services.AddScoped<ISearchEngineService, PropertySearchEngineService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
@@ -313,7 +315,7 @@ app.MapGet("/uploads/{folder:regex(^(documents|kyc)$)}/{name}", (string folder, 
     http.Response.Headers.CacheControl = "private, no-store";
     http.Response.Headers["Referrer-Policy"] = "no-referrer";
     http.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    var kind = Path.GetExtension(file).ToLowerInvariant() switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+    var kind = Path.GetExtension(file).ToLowerInvariant() switch { ".png" => "image/png", ".webp" => "image/webp", ".webm" => "audio/webm", ".ogg" => "audio/ogg", ".m4a" => "audio/mp4", _ => "image/jpeg" };
     return Results.File(file, kind);
 }).ExcludeFromDescription();
 

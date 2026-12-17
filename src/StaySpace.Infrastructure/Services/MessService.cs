@@ -106,6 +106,10 @@ public class MessService
                      ?? throw new NotFoundException("Member not found.");
         if (mess.ManagerUserId != userId && member.UserId != userId)
             throw new ValidationException("অন্যের মিল শুধু ম্যানেজার বদলাতে পারেন। / Only the manager can change another person's meals.");
+        var dhaka = DateTime.UtcNow.AddHours(6);
+        if (mess.ManagerUserId != userId && mess.MealCutoffHour is { } hour && string.CompareOrdinal(day, LivingDates.DhakaDay(DateTime.UtcNow)) <= 0
+            && (dhaka.Hour >= hour || string.CompareOrdinal(day, LivingDates.DhakaDay(DateTime.UtcNow)) < 0))
+            throw new ValidationException($"মিল বদলের সময় শেষ (রাত-দিন {hour}:00)। ম্যানেজারকে বলুন। / Meals are closed since {hour}:00. Ask the manager.");
 
         var meal = await _context.MessMeals.FirstOrDefaultAsync(m => m.MemberId == member.Id && m.Day == day, ct);
         if (meal == null)
@@ -179,6 +183,9 @@ public class MessService
         result.IsManager = isManager;
         result.JoinCode = isManager ? mess.JoinCode : null;
         result.MyMemberId = members.FirstOrDefault(m => m.UserId == userId)?.Id;
+        result.MealCutoffHour = mess.MealCutoffHour;
+        result.Duties = (await _context.MessDuties.AsNoTracking().Where(d => d.MessId == messId && d.Day.StartsWith(key)).OrderBy(d => d.Day).ToListAsync(ct))
+            .Select(d => new MessDutyDto(d.Day, d.MemberId)).ToList();
         result.Entries = entries.OrderByDescending(e => e.Day).ThenByDescending(e => e.CreatedAt).Select(e => new MessEntryDto
         {
             Id = e.Id, MemberId = e.MemberId, Day = e.Day, Kind = e.Kind, Amount = e.Amount, Note = e.Note,
@@ -224,6 +231,33 @@ public class MessService
                 };
             }).ToList()
         };
+    }
+
+    /// <summary>Who does the shopping on a day. An empty member clears the day.</summary>
+    public async Task SetDutyAsync(Guid userId, Guid messId, MessDutyInput dto, CancellationToken ct = default)
+    {
+        await RequireManagerAsync(userId, messId, ct);
+        var day = LivingDates.Day(dto.Day);
+        var duty = await _context.MessDuties.FirstOrDefaultAsync(d => d.MessId == messId && d.Day == day, ct);
+        if (dto.MemberId is not { } memberId)
+        {
+            if (duty != null) _context.MessDuties.Remove(duty);
+        }
+        else
+        {
+            if (!await _context.MessMembers.AnyAsync(m => m.Id == memberId && m.MessId == messId && m.IsActive, ct)) throw new NotFoundException("Member not found.");
+            if (duty == null) _context.MessDuties.Add(new MessDuty { MessId = messId, MemberId = memberId, Day = day });
+            else duty.MemberId = memberId;
+        }
+        await _context.SaveChangesAsync(ct);
+    }
+
+    public async Task SetCutoffAsync(Guid userId, Guid messId, int? hour, CancellationToken ct = default)
+    {
+        var mess = await RequireManagerAsync(userId, messId, ct);
+        if (hour is < 0 or > 23) throw new ValidationException("Unknown hour.");
+        mess.MealCutoffHour = hour;
+        await _context.SaveChangesAsync(ct);
     }
 
     private async Task<Mess> RequireMemberAsync(Guid userId, Guid messId, CancellationToken ct)
