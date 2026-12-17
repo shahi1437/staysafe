@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTr } from '../../lib/tr';
 import {
   CreditCard,
   ShieldCheck,
@@ -80,6 +81,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   amount,
   onVerifiedSuccess,
 }) => {
+  const tr = useTr();
   const [selectedMethod, setSelectedMethod] = useState<CheckoutChannel>('SSLCommerz');
   const [stage, setStage] = useState<'select' | 'gateway' | 'receipt'>('select');
   const [session, setSession] = useState<PaymentSessionInfo | null>(null);
@@ -114,14 +116,14 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
       });
       const data: PaymentSessionInfo = res.data?.data ?? res.data;
       if (data.isExternalRedirect && data.gatewayUrl) {
-        toast.success('Redirecting to SSLCommerz Sandbox checkout...');
+        toast.success(tr("Redirecting to SSLCommerz Sandbox checkout..."));
         window.location.assign(data.gatewayUrl);
         return;
       }
       setSession(data);
       setStage('gateway');
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.response?.data?.errors?.[0] || 'Could not start checkout session.');
+      toast.error(err?.response?.data?.message || err?.response?.data?.errors?.[0] || tr("Could not start checkout session."));
     } finally {
       setLoading(false);
     }
@@ -141,7 +143,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
       const result: PaymentVerificationResult = res.data?.data ?? res.data;
       setReceipt(result);
       setStage('receipt');
-      toast.success(result.message || 'Verified transaction completed!');
+      toast.success(result.message || tr("Verified transaction completed!"));
       onVerifiedSuccess(result);
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.response?.data?.errors?.[0] || `Payment ${outcome.toLowerCase()}.`;
@@ -157,21 +159,21 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   const theme = selectedMethod === 'Card' ? GATEWAY_THEMES.Card : GATEWAY_THEMES.DigitalPayment;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="StaySpace Digital Checkout" size="md">
+    <Modal isOpen={isOpen} onClose={onClose} title={tr("StaySpace Digital Checkout")} size="md">
       {stage === 'select' && (
         <div className="p-6 space-y-5">
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-4">
-            <p className="text-xs text-slate-400 uppercase font-semibold tracking-wider">Payment Summary</p>
+            <p className="text-xs text-slate-400 uppercase font-semibold tracking-wider">{tr("Payment Summary")}</p>
             <p className="font-bold text-slate-800 mt-1">{title}</p>
             <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between">
-              <span className="text-sm text-slate-600">Exact Payable</span>
+              <span className="text-sm text-slate-600">{tr("Exact Payable")}</span>
               <span className="text-2xl font-black text-teal-700">৳{amount.toLocaleString()}</span>
             </div>
           </div>
 
           <div>
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-2.5">
-              Choose Payment Channel
+              {tr("Choose Payment Channel")}
             </label>
 
             <button
@@ -189,13 +191,13 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-slate-900">SSLCommerz Sandbox</span>
+                    <span className="text-xs font-extrabold text-slate-900">{tr("SSLCommerz Sandbox")}</span>
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 uppercase">
-                      Live Redirect
+                      {tr("Live Redirect")}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    bKash, Nagad, Rocket, Visa & Mastercard hosted checkout
+                    {tr("bKash, Nagad, Rocket, Visa & Mastercard hosted checkout")}
                   </p>
                 </div>
               </div>
@@ -220,7 +222,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                   }`}
                 >
                   {method === 'Card' ? <CreditCard className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
-                  <span>{method === 'Card' ? 'Demo Card' : 'Demo Wallet'}</span>
+                  <span>{method === 'Card' ? tr("Demo Card") : tr("Demo Wallet")}</span>
                 </button>
               ))}
             </div>
@@ -231,17 +233,17 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <Lock className="h-3.5 w-3.5 text-indigo-600 shrink-0 mt-0.5" />
             <span>
               {selectedMethod === 'SSLCommerz'
-                ? 'Redirects to SSLCommerz v4 Sandbox checkout. Payment is verified server-side via SSLCommerz validationserverAPI before settling your ledger.'
-                : 'Demo channel for presentations: no real money moves, but the bill is marked as paid.'}
+                ? tr("Redirects to SSLCommerz v4 Sandbox checkout. Payment is verified server-side via SSLCommerz validationserverAPI before settling your ledger.")
+                : tr("Demo channel for presentations: no real money moves, but the bill is marked as paid.")}
             </span>
           </div>
 
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={onClose} disabled={loading}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button variant="primary" className="flex-1" loading={loading} onClick={handleInitiate}>
-              {selectedMethod === 'SSLCommerz' ? 'Pay via SSLCommerz' : 'Proceed to Gateway'}
+              {selectedMethod === 'SSLCommerz' ? tr("Pay via SSLCommerz") : tr("Proceed to Gateway")}
             </Button>
           </div>
         </div>
@@ -257,25 +259,25 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                 <h3 className="text-lg font-black">{theme.label}</h3>
               </div>
               <div className="text-right">
-                <p className="text-[11px] opacity-80">Total</p>
+                <p className="text-[11px] opacity-80">{tr("Total")}</p>
                 <p className="text-xl font-black">৳{session.amount.toLocaleString()}</p>
               </div>
             </div>
             <div className="mt-3 pt-3 border-t border-white/20 flex items-center justify-between text-[11px] opacity-90">
-              <span>Merchant: {session.merchantName}</span>
-              <span className="font-mono">Order: {session.orderId}</span>
+              <span>{tr("Merchant:")}{' '} {session.merchantName}</span>
+              <span className="font-mono">{tr("Order:")}{' '} {session.orderId}</span>
             </div>
           </div>
 
           <div className="p-6 space-y-4">
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-800">
-              Demo payment: no real money moves. Any number and PIN will work.
+              {tr("Demo payment: no real money moves. Any number and PIN will work.")}
             </p>
             <p className="text-xs text-slate-500">{session.itemDescription}</p>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {selectedMethod === 'Card' ? 'Card / Bank Account Number' : 'Digital Wallet / Account Number'}
+                {selectedMethod === 'Card' ? tr("Card / Bank Account Number") : tr("Digital Wallet / Account Number")}
               </label>
               <input
                 type="text"
@@ -287,7 +289,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Verification OTP / PIN
+                {tr("Verification OTP / PIN")}
               </label>
               <input
                 type="password"
@@ -315,7 +317,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                   onClick={() => handleConfirmOutcome('FAILED')}
                   className="flex items-center justify-center gap-1 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 py-2 text-[11px] font-semibold text-amber-800 transition-colors"
                 >
-                  <AlertTriangle className="h-3.5 w-3.5" /> Simulate Fail
+                  <AlertTriangle className="h-3.5 w-3.5" /> {' '}{tr("Simulate Fail")}
                 </button>
                 <button
                   type="button"
@@ -323,7 +325,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                   onClick={() => handleConfirmOutcome('CANCELLED')}
                   className="flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 py-2 text-[11px] font-semibold text-rose-700 transition-colors"
                 >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel Payment
+                  <XCircle className="h-3.5 w-3.5" /> {' '}{tr("Cancel Payment")}
                 </button>
               </div>
             </div>
@@ -337,30 +339,30 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
             <CheckCircle2 className="h-8 w-8" />
           </div>
           <div>
-            <h3 className="text-lg font-black text-slate-800">Demo Payment Recorded</h3>
-            <p className="text-xs font-semibold text-amber-700 mt-1">No real money was charged.</p>
+            <h3 className="text-lg font-black text-slate-800">{tr("Demo Payment Recorded")}</h3>
+            <p className="text-xs font-semibold text-amber-700 mt-1">{tr("No real money was charged.")}</p>
             <p className="text-xs text-slate-500 mt-1">{receipt.message}</p>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-4 text-left text-xs space-y-2">
             <div className="flex justify-between">
-              <span className="text-slate-400">Receipt No</span>
+              <span className="text-slate-400">{tr("Receipt No")}</span>
               <span className="font-mono font-bold text-slate-800">{receipt.receiptNumber}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Gateway TrxID</span>
+              <span className="text-slate-400">{tr("Gateway TrxID")}</span>
               <span className="font-mono font-semibold text-teal-700">{receipt.gatewayTransactionId}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Order ID</span>
+              <span className="text-slate-400">{tr("Order ID")}</span>
               <span className="font-mono text-slate-600">{receipt.orderId}</span>
             </div>
             <div className="flex justify-between pt-2 border-t border-slate-200">
-              <span className="font-semibold text-slate-700">Verified Amount</span>
-              <span className="font-extrabold text-emerald-700">৳{receipt.amount.toLocaleString()} BDT</span>
+              <span className="font-semibold text-slate-700">{tr("Verified Amount")}</span>
+              <span className="font-extrabold text-emerald-700">৳{receipt.amount.toLocaleString()} {' '}{tr("BDT")}</span>
             </div>
           </div>
           <Button className="w-full" onClick={onClose}>
-            Done
+            {tr("Done")}
           </Button>
         </div>
       )}

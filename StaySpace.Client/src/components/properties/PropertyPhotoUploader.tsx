@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Upload, X, Star, Loader2, Image as ImageIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import apiClient, { resolveMediaUrl } from '../../lib/apiClient';
@@ -18,6 +19,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
   onChange,
   maxFiles = 8,
 }) => {
+  const tr = useTr();
   const [uploading, setUploading] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -80,7 +82,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
     const next = [...images];
     const [picked] = next.splice(idx, 1);
     onChange([picked, ...next]);
-    toast.success('Updated cover image.');
+    toast.success(tr("Updated cover image."));
   };
 
   const handleRemove = (idx: number) => {
@@ -91,10 +93,10 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <label className="text-sm font-medium text-slate-700">
-          Property Photos (Max 3 MB per photo, JPG/PNG/WEBP)
+          {tr("Property Photos (Max 3 MB per photo, JPG/PNG/WEBP)")}
         </label>
         <span className="text-xs text-slate-400">
-          {images.length}/{maxFiles} uploaded
+          {images.length}/{maxFiles} {' '}{tr("uploaded")}
         </span>
       </div>
 
@@ -113,14 +115,14 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
         {uploading ? (
           <div className="flex flex-col items-center gap-2 py-2">
             <Loader2 className="h-7 w-7 text-teal-600 animate-spin" />
-            <p className="text-sm font-semibold text-slate-700">Uploading property photos...</p>
+            <p className="text-sm font-semibold text-slate-700">{tr("Uploading property photos...")}</p>
           </div>
         ) : (
           <>
             <Upload className="h-7 w-7 text-teal-600 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-700">Click to select property photos</p>
+            <p className="text-sm font-semibold text-slate-700">{tr("Click to select property photos")}</p>
             <p className="text-xs text-slate-400 mt-1">
-              Strictly validated up to 3 MB per file. First photo becomes the listing cover.
+              {tr("Strictly validated up to 3 MB per file. First photo becomes the listing cover.")}
             </p>
           </>
         )}
@@ -140,7 +142,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
               />
               {idx === 0 && (
                 <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-teal-600 px-2 py-0.5 text-[10px] font-bold text-white shadow">
-                  <Star className="h-2.5 w-2.5" /> Cover
+                  <Star className="h-2.5 w-2.5" /> {' '}{tr("Cover")}
                 </span>
               )}
               <div className="absolute top-2 right-2 flex gap-1 opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity">
@@ -148,7 +150,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetCover(idx)}
-                    title="Set as Cover"
+                    title={tr("Set as Cover")}
                     className="rounded-lg bg-slate-900/75 p-1.5 text-white hover:bg-teal-600"
                   >
                     <Star className="h-3 w-3" />
@@ -157,7 +159,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
                 <button
                   type="button"
                   onClick={() => handleRemove(idx)}
-                  title="Remove Photo"
+                  title={tr("Remove Photo")}
                   className="rounded-lg bg-rose-600/90 p-1.5 text-white hover:bg-rose-700"
                 >
                   <X className="h-3 w-3" />
@@ -169,7 +171,7 @@ export const PropertyPhotoUploader: React.FC<PropertyPhotoUploaderProps> = ({
       ) : (
         <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-500">
           <ImageIcon className="h-4 w-4 text-slate-400 shrink-0" />
-          <span>No photos uploaded yet — if omitted, a default placeholder cover will be used.</span>
+          <span>{tr("No photos uploaded yet — if omitted, a default placeholder cover will be used.")}</span>
         </div>
       )}
     </div>

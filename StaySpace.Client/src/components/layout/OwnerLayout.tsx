@@ -1,3 +1,4 @@
+import { BottomNav } from './BottomNav';
 import React, { useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
@@ -83,6 +84,7 @@ export const OwnerLayout: React.FC = () => {
     { to: '/portal/owner/allocations', label: lang === 'bn' ? 'রুম ও সিট বরাদ্দ' : 'Room Allocations', icon: BedDouble },
     { to: '/portal/owner/invoices', label: lang === 'bn' ? 'ভাড়া লেজার' : 'Rent Ledger', icon: ReceiptText },
     { to: '/portal/owner/deposits', label: lang === 'bn' ? 'ডিপোজিট ট্র্যাকার' : 'Deposits & Disputes', icon: Scale },
+    { to: '/portal/owner/money', label: lang === 'bn' ? 'আয়-ব্যয়' : 'Income & Costs', icon: Scale },
     { to: '/portal/owner/home', label: lang === 'bn' ? 'নোটিশ, খাতা ও নিয়ম' : 'Notices, Book & Rules', icon: Megaphone },
     { to: '/wanted', label: lang === 'bn' ? 'কারা বাসা চান' : 'Who Needs a Home', icon: Users },
     { to: '/portal/owner/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench },
@@ -202,6 +204,7 @@ export const OwnerLayout: React.FC = () => {
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
+        <BottomNav />
       </div>
     </div>
   );

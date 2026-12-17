@@ -71,6 +71,7 @@ export interface Property {
   isApproved: boolean;
   isActive?: boolean;
   lastConfirmedAt?: string;
+  videoUrl?: string;
   isBoosted?: boolean;
   averageRating?: number;
   reviewCount?: number;
@@ -88,6 +89,7 @@ export interface PropertySearchFilter {
   maxFlatSizeSqFt?: number;
   minRooms?: number;
   amenities?: string[];
+  bachelorsOk?: boolean;
   city?: string;
   area?: string;
   latitude?: number;

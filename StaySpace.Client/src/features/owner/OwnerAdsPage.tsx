@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Megaphone,
@@ -76,6 +77,7 @@ const adStatusVariant = (status: string): 'success' | 'warning' | 'danger' | 'ne
 };
 
 export const OwnerAdsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const [tab, setTab] = React.useState<'ads' | 'payments' | 'refunds'>('ads');
@@ -153,7 +155,7 @@ export const OwnerAdsPage: React.FC = () => {
       setPayments(payRes.data?.data ?? payRes.data ?? []);
       setRefunds(refRes.data?.data ?? refRes.data ?? []);
     } catch {
-      toast.error('Failed to load advertisement workspace.');
+      toast.error(tr("Failed to load advertisement workspace."));
     } finally {
       setLoading(false);
     }
@@ -231,7 +233,7 @@ export const OwnerAdsPage: React.FC = () => {
   const handleSaveAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formState.propertyId) {
-      toast.error('Please add a property before creating an advertisement.');
+      toast.error(tr("Please add a property before creating an advertisement."));
       return;
     }
     try {
@@ -246,15 +248,15 @@ export const OwnerAdsPage: React.FC = () => {
       };
       if (editingAd) {
         await apiClient.put(`/client/advertisements/${editingAd.id}`, payload);
-        toast.success('Advertisement updated.');
+        toast.success(tr("Advertisement updated."));
       } else {
         await apiClient.post('/client/advertisements', payload);
-        toast.success('Advertisement created and submitted for Admin moderation!');
+        toast.success(tr("Advertisement created and submitted for Admin moderation!"));
       }
       setFormOpen(false);
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to save advertisement.');
+      toast.error(err?.response?.data?.message || tr("Failed to save advertisement."));
     } finally {
       setSavingAd(false);
     }
@@ -271,7 +273,7 @@ export const OwnerAdsPage: React.FC = () => {
       setExtendTarget(null);
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to extend advertisement.');
+      toast.error(err?.response?.data?.message || tr("Failed to extend advertisement."));
     } finally {
       setExtending(false);
     }
@@ -287,7 +289,7 @@ export const OwnerAdsPage: React.FC = () => {
       });
       const boostId = res.data?.data ?? res.data;
       if (!boostId) {
-        toast.error('Failed to initiate boost order.');
+        toast.error(tr("Failed to initiate boost order."));
         return;
       }
       const targetTitle = boostTarget.title;
@@ -299,7 +301,7 @@ export const OwnerAdsPage: React.FC = () => {
         amount: selectedTier.cost,
       });
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not create boost order.');
+      toast.error(err?.response?.data?.message || tr("Could not create boost order."));
     } finally {
       setCreatingBoost(false);
     }
@@ -316,7 +318,7 @@ export const OwnerAdsPage: React.FC = () => {
       toast.success(
         refund && refund.refundAmount > 0
           ? `Ad removed. Pro-rata refund of ৳${refund.refundAmount.toLocaleString()} queued for Admin processing.`
-          : 'Advertisement removed.',
+          : tr("Advertisement removed."),
       );
       setRemoveTarget(null);
       await fetchAll();
@@ -324,7 +326,7 @@ export const OwnerAdsPage: React.FC = () => {
         setTab('refunds');
       }
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to remove advertisement.');
+      toast.error(err?.response?.data?.message || tr("Failed to remove advertisement."));
     } finally {
       setRemoving(false);
     }
@@ -336,12 +338,12 @@ export const OwnerAdsPage: React.FC = () => {
   const handleQuickTierClick = (tier: (typeof BOOST_TIERS)[number]) => {
     setSelectedTier(tier);
     if (properties.length === 0) {
-      toast('Step 1: Add at least one property free before boosting.', { icon: '🏠' });
+      toast(tr("Step 1: Add at least one property free before boosting."), { icon: '🏠' });
       navigate('/portal/owner/properties/new');
       return;
     }
     if (eligibleAds.length === 0) {
-      toast('Step 2: Create a free advertisement first, then pay for your selected boost pack.', { icon: '📢' });
+      toast(tr("Step 2: Create a free advertisement first, then pay for your selected boost pack."), { icon: '📢' });
       openCreateModal();
       return;
     }
@@ -352,7 +354,7 @@ export const OwnerAdsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Advertisements &amp; Boost Marketplace</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Advertisements & Boost Marketplace")}</h1>
           <p className="text-sm text-slate-500 mt-1">
             Publish promotional property ads free (৳0), optionally purchase Boost packs via Digital Payment, extend duration, or claim early-removal refunds.
           </p>
@@ -360,7 +362,7 @@ export const OwnerAdsPage: React.FC = () => {
         {properties.length === 0 ? (
           <Link to="/portal/owner/properties/new">
             <Button>
-              <Building2 className="h-4 w-4" /> Add Property First (Free)
+              <Building2 className="h-4 w-4" /> {' '}{tr("Add Property First (Free)")}
             </Button>
           </Link>
         ) : (
@@ -383,7 +385,7 @@ export const OwnerAdsPage: React.FC = () => {
           },
           {
             num: '02',
-            title: 'Admin Approval',
+            title: tr("Admin Approval"),
             done: approvedPropertyCount > 0,
             status:
               properties.length === 0
@@ -416,7 +418,7 @@ export const OwnerAdsPage: React.FC = () => {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">Step {step.num}</span>
+              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">{tr("Step")}{' '} {step.num}</span>
               {step.done ? (
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               ) : (
@@ -472,8 +474,8 @@ export const OwnerAdsPage: React.FC = () => {
               <div className="space-y-1.5">
                 <p className="font-bold text-base text-slate-800">
                   {properties.length === 0
-                    ? 'Add your first property to start boosting'
-                    : 'No advertisements created yet'}
+                    ? tr("Add your first property to start boosting")
+                    : tr("No advertisements created yet")}
                 </p>
                 <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
                   {properties.length === 0
@@ -486,16 +488,16 @@ export const OwnerAdsPage: React.FC = () => {
                   <>
                     <Link to="/portal/owner/properties/new">
                       <Button>
-                        <Building2 className="h-4 w-4" /> Add Your First Property (Free)
+                        <Building2 className="h-4 w-4" /> {' '}{tr("Add Your First Property (Free)")}
                       </Button>
                     </Link>
                     <Link to="/portal/owner/properties">
-                      <Button variant="outline">View My Properties</Button>
+                      <Button variant="outline">{tr("View My Properties")}</Button>
                     </Link>
                   </>
                 ) : (
                   <Button onClick={openCreateModal}>
-                    <Plus className="h-4 w-4" /> Create First Advertisement (Free)
+                    <Plus className="h-4 w-4" /> {' '}{tr("Create First Advertisement (Free)")}
                   </Button>
                 )}
               </div>
@@ -519,16 +521,16 @@ export const OwnerAdsPage: React.FC = () => {
                     <Badge variant={adStatusVariant(ad.status)}>{ad.status}</Badge>
                     {ad.isBoosted && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white shadow">
-                        <Sparkles className="h-3 w-3" /> Boosted ({ad.boostPriority})
+                        <Sparkles className="h-3 w-3" /> {' '}{tr("Boosted (")}{ad.boostPriority})
                       </span>
                     )}
                     {ad.isApprovedByAdmin ? (
                       <Badge variant="success">
-                        <CheckCircle2 className="h-3 w-3" /> Admin Approved
+                        <CheckCircle2 className="h-3 w-3" /> {' '}{tr("Admin Approved")}
                       </Badge>
                     ) : (
                       <Badge variant="warning">
-                        <Clock className="h-3 w-3" /> Awaiting Moderation
+                        <Clock className="h-3 w-3" /> {' '}{tr("Awaiting Moderation")}
                       </Badge>
                     )}
                   </div>
@@ -538,28 +540,28 @@ export const OwnerAdsPage: React.FC = () => {
                   <div>
                     <h3 className="text-base font-bold text-slate-800">{ad.title}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {ad.propertyTitle} &middot; {ad.propertyArea}, {ad.propertyCity}
+                      {ad.propertyTitle} {' '}{tr("·")}{' '} {ad.propertyArea}, {ad.propertyCity}
                     </p>
                     <p className="text-xs text-slate-600 mt-2 line-clamp-2">{ad.description}</p>
                   </div>
 
                   <div className="grid grid-cols-4 gap-2 rounded-xl bg-slate-50 border border-slate-100 p-3 text-center text-xs">
                     <div>
-                      <p className="text-slate-400">Rent</p>
+                      <p className="text-slate-400">{tr("Rent")}</p>
                       <p className="font-bold text-teal-700 mt-0.5">৳{ad.monthlyRent.toLocaleString()}</p>
                     </div>
                     <div>
-                      <p className="text-slate-400">Gas / Water</p>
+                      <p className="text-slate-400">{tr("Gas / Water")}</p>
                       <p className="font-semibold text-slate-700 mt-0.5">
                         ৳{ad.gasBill} / ৳{ad.waterBill}
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-400">Deposit</p>
+                      <p className="text-slate-400">{tr("Deposit")}</p>
                       <p className="font-semibold text-slate-700 mt-0.5">৳{ad.securityDeposit.toLocaleString()}</p>
                     </div>
                     <div>
-                      <p className="text-slate-400">Time Left</p>
+                      <p className="text-slate-400">{tr("Time Left")}</p>
                       <p className="font-bold text-slate-800 mt-0.5">
                         {ad.remainingDays}d / {ad.durationDays}d
                       </p>
@@ -569,7 +571,7 @@ export const OwnerAdsPage: React.FC = () => {
                   {ad.status !== 'Removed' && (
                     <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
                       <Button variant="outline" size="sm" onClick={() => openEditModal(ad)}>
-                        <Pencil className="h-3.5 w-3.5" /> Edit
+                        <Pencil className="h-3.5 w-3.5" /> {' '}{tr("Edit")}
                       </Button>
                       {ad.status !== 'Rejected' && (
                         <>
@@ -581,7 +583,7 @@ export const OwnerAdsPage: React.FC = () => {
                               setExtendTarget(ad);
                             }}
                           >
-                            <CalendarPlus className="h-3.5 w-3.5" /> Extend
+                            <CalendarPlus className="h-3.5 w-3.5" /> {' '}{tr("Extend")}
                           </Button>
                           <Button
                             variant="primary"
@@ -592,7 +594,7 @@ export const OwnerAdsPage: React.FC = () => {
                               setBoostTarget(ad);
                             }}
                           >
-                            <Sparkles className="h-3.5 w-3.5" /> {ad.isBoosted ? 'Extend Boost' : 'Boost Ad'}
+                            <Sparkles className="h-3.5 w-3.5" /> {ad.isBoosted ? tr("Extend Boost") : tr("Boost Ad")}
                           </Button>
                         </>
                       )}
@@ -602,7 +604,7 @@ export const OwnerAdsPage: React.FC = () => {
                         className="text-rose-600 hover:bg-rose-50 ml-auto"
                         onClick={() => setRemoveTarget(ad)}
                       >
-                        <Trash2 className="h-3.5 w-3.5" /> Remove & Refund
+                        <Trash2 className="h-3.5 w-3.5" /> {' '}{tr("Remove & Refund")}
                       </Button>
                     </div>
                   )}
@@ -615,18 +617,18 @@ export const OwnerAdsPage: React.FC = () => {
         <Card>
           <CardBody>
             {payments.length === 0 ? (
-              <p className="text-sm text-slate-500 py-8 text-center">No advertisement or boost payments recorded yet.</p>
+              <p className="text-sm text-slate-500 py-8 text-center">{tr("No advertisement or boost payments recorded yet.")}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="border-b border-slate-200 text-xs uppercase text-slate-400">
                     <tr>
-                      <th className="py-3 pr-4">Advertisement</th>
-                      <th className="py-3 pr-4">Type</th>
-                      <th className="py-3 pr-4">Method</th>
-                      <th className="py-3 pr-4">Amount</th>
-                      <th className="py-3 pr-4">Transaction ID</th>
-                      <th className="py-3">Paid At</th>
+                      <th className="py-3 pr-4">{tr("Advertisement")}</th>
+                      <th className="py-3 pr-4">{tr("Type")}</th>
+                      <th className="py-3 pr-4">{tr("Method")}</th>
+                      <th className="py-3 pr-4">{tr("Amount")}</th>
+                      <th className="py-3 pr-4">{tr("Transaction ID")}</th>
+                      <th className="py-3">{tr("Paid At")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -652,7 +654,7 @@ export const OwnerAdsPage: React.FC = () => {
         <Card>
           <CardBody>
             {refunds.length === 0 ? (
-              <p className="text-sm text-slate-500 py-8 text-center">No early-removal refund claims submitted yet.</p>
+              <p className="text-sm text-slate-500 py-8 text-center">{tr("No early-removal refund claims submitted yet.")}</p>
             ) : (
               <div className="space-y-3">
                 {refunds.map((r) => (
@@ -676,14 +678,14 @@ export const OwnerAdsPage: React.FC = () => {
                         </Badge>
                       </div>
                       <p className="text-xs text-slate-500">
-                        Paid: ৳{r.totalPaidAmount.toLocaleString()} &middot; Unused {r.remainingDays}/{r.totalDays} days &middot; Reason: {r.reason}
+                        Paid: ৳{r.totalPaidAmount.toLocaleString()} {' '}{tr("· Unused")}{' '} {r.remainingDays}/{r.totalDays} {' '}{tr("days · Reason:")}{' '} {r.reason}
                       </p>
                       {r.adminNote && (
-                        <p className="text-xs text-slate-600 italic">Admin Note: {r.adminNote}</p>
+                        <p className="text-xs text-slate-600 italic">{tr("Admin Note:")}{' '} {r.adminNote}</p>
                       )}
                     </div>
                     <div className="text-left sm:text-right shrink-0">
-                      <p className="text-xs text-slate-400">Pro-Rata Refund</p>
+                      <p className="text-xs text-slate-400">{tr("Pro-Rata Refund")}</p>
                       <p className="text-lg font-extrabold text-teal-700">৳{r.refundAmount.toLocaleString()}</p>
                     </div>
                   </div>
@@ -700,12 +702,12 @@ export const OwnerAdsPage: React.FC = () => {
           <CardBody className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-slate-800">Vacancy Boost Packages &amp; Direct Purchase</h2>
+                <h2 className="text-base font-bold text-slate-800">{tr("Vacancy Boost Packages & Direct Purchase")}</h2>
                 <p className="text-xs text-slate-500">
-                  All packs pay via Digital Payment Gateway (bKash / Nagad / Card sandbox) and activate top search placement.
+                  {tr("All packs pay via Digital Payment Gateway (bKash / Nagad / Card sandbox) and activate top search placement.")}
                 </p>
               </div>
-              <Badge variant="teal">Zero Auto-Renewal</Badge>
+              <Badge variant="teal">{tr("Zero Auto-Renewal")}</Badge>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {BOOST_TIERS.map((tier) => (
@@ -715,7 +717,7 @@ export const OwnerAdsPage: React.FC = () => {
                 >
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold uppercase text-amber-700">{tier.days} Days</span>
+                      <span className="text-[11px] font-bold uppercase text-amber-700">{tier.days} {' '}{tr("Days")}</span>
                       <span className="text-[11px] font-semibold text-slate-500">{tier.priority}</span>
                     </div>
                     <p className="text-sm font-bold text-slate-800 mt-1">{tier.planName}</p>
@@ -731,9 +733,9 @@ export const OwnerAdsPage: React.FC = () => {
                   >
                     <span>
                       {properties.length === 0
-                        ? 'Add Property First'
+                        ? tr("Add Property First")
                         : eligibleAds.length === 0
-                          ? 'Create Ad to Buy'
+                          ? tr("Create Ad to Buy")
                           : `Buy ৳${tier.cost} Boost`}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -748,20 +750,20 @@ export const OwnerAdsPage: React.FC = () => {
           <CardBody className="space-y-3">
             <div className="flex items-center gap-2 text-slate-800">
               <BookOpenCheck className="h-4 w-4 text-teal-600 shrink-0" />
-              <h2 className="text-base font-bold">Rules &amp; Refund Policy</h2>
+              <h2 className="text-base font-bold">{tr("Rules & Refund Policy")}</h2>
             </div>
             <ul className="space-y-2 text-xs text-slate-600 leading-relaxed">
               <li>
-                <strong className="text-slate-800">1. Eligibility &amp; Moderation:</strong> New properties and advertisements begin as <code className="text-teal-700">PendingModeration</code> and require Admin approval to appear in public Search.
+                <strong className="text-slate-800">{tr("1. Eligibility & Moderation:")}</strong> {' '}{tr("New properties and advertisements begin as")}{' '} <code className="text-teal-700">{tr("PendingModeration")}</code> {' '}{tr("and require Admin approval to appear in public Search.")}
               </li>
               <li>
-                <strong className="text-slate-800">2. Blocked Statuses:</strong> Ads marked <code className="text-rose-600">Rejected</code> or <code className="text-rose-600">Removed</code> cannot purchase new boosts.
+                <strong className="text-slate-800">{tr("2. Blocked Statuses:")}</strong> {' '}{tr("Ads marked")}{' '} <code className="text-rose-600">{tr("Rejected")}</code> {' '}{tr("or")}{' '} <code className="text-rose-600">{tr("Removed")}</code> {' '}{tr("cannot purchase new boosts.")}
               </li>
               <li>
-                <strong className="text-slate-800">3. Early-Rental Pro-Rata Refund:</strong> Unit rented before boost expiry? Use <strong>Remove &amp; Refund</strong> on the ad to queue an automatic refund for unused days (<code className="text-slate-700">Paid × Remaining / Total</code>).
+                <strong className="text-slate-800">{tr("3. Early-Rental Pro-Rata Refund:")}</strong> {' '}{tr("Unit rented before boost expiry? Use")}{' '} <strong>{tr("Remove & Refund")}</strong> {' '}{tr("on the ad to queue an automatic refund for unused days (")}<code className="text-slate-700">{tr("Paid × Remaining / Total")}</code>).
               </li>
               <li>
-                <strong className="text-slate-800">4. Zero Rent Commission:</strong> Monthly cash or direct bank rent tracking carries 0% platform deduction.
+                <strong className="text-slate-800">{tr("4. Zero Rent Commission:")}</strong> {' '}{tr("Monthly cash or direct bank rent tracking carries 0% platform deduction.")}
               </li>
             </ul>
           </CardBody>
@@ -772,13 +774,13 @@ export const OwnerAdsPage: React.FC = () => {
       <Modal
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
-        title={editingAd ? 'Edit Advertisement' : 'Create Property Advertisement'}
+        title={editingAd ? tr("Edit Advertisement") : tr("Create Property Advertisement")}
         size="lg"
       >
         <form onSubmit={handleSaveAd} className="space-y-4">
           {!editingAd && (
             <Select
-              label="Select Your Property"
+              label={tr("Select Your Property")}
               value={formState.propertyId}
               options={properties.map((p) => ({
                 value: p.id,
@@ -789,7 +791,7 @@ export const OwnerAdsPage: React.FC = () => {
           )}
 
           <Input
-            label="Advertisement Headline"
+            label={tr("Advertisement Headline")}
             value={formState.title}
             onChange={(e) => setFormState({ ...formState, title: e.target.value })}
             required
@@ -826,7 +828,7 @@ export const OwnerAdsPage: React.FC = () => {
           {!editingAd && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <Input
-                label="Campaign Duration (Days)"
+                label={tr("Campaign Duration (Days)")}
                 type="number"
                 min={7}
                 max={365}
@@ -840,7 +842,7 @@ export const OwnerAdsPage: React.FC = () => {
           )}
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-slate-700">Advertisement Description</label>
+            <label className="text-sm font-medium text-slate-700">{tr("Advertisement Description")}</label>
             <textarea
               rows={3}
               className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -851,7 +853,7 @@ export const OwnerAdsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-slate-700">Terms & House Rules</label>
+            <label className="text-sm font-medium text-slate-700">{tr("Terms & House Rules")}</label>
             <textarea
               rows={2}
               className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -862,10 +864,10 @@ export const OwnerAdsPage: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button type="submit" disabled={savingAd}>
-              {savingAd ? 'Saving...' : editingAd ? 'Update Advertisement' : 'Submit Advertisement'}
+              {savingAd ? tr("Saving...") : editingAd ? tr("Update Advertisement") : tr("Submit Advertisement")}
             </Button>
           </div>
         </form>
@@ -875,11 +877,11 @@ export const OwnerAdsPage: React.FC = () => {
       <Modal
         isOpen={!!extendTarget}
         onClose={() => setExtendTarget(null)}
-        title="Extend Advertisement Duration"
+        title={tr("Extend Advertisement Duration")}
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
-            Extend active campaign duration for <strong>{extendTarget?.title}</strong>.
+            {tr("Extend active campaign duration for")}{' '} <strong>{extendTarget?.title}</strong>.
           </p>
           <div className="flex gap-2">
             {[7, 15, 30, 60].map((days) => (
@@ -893,12 +895,12 @@ export const OwnerAdsPage: React.FC = () => {
                     : 'border-slate-200 text-slate-600 hover:border-teal-300'
                 }`}
               >
-                +{days} Days
+                +{days} {' '}{tr("Days")}
               </button>
             ))}
           </div>
           <Input
-            label="Custom Additional Days"
+            label={tr("Custom Additional Days")}
             type="number"
             min={1}
             max={180}
@@ -906,9 +908,9 @@ export const OwnerAdsPage: React.FC = () => {
             onChange={(e) => setAdditionalDays(Number(e.target.value))}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setExtendTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setExtendTarget(null)}>{tr("Cancel")}</Button>
             <Button onClick={handleExtend} disabled={extending}>
-              {extending ? 'Extending...' : `Confirm +${additionalDays} Days`}
+              {extending ? tr("Extending...") : `Confirm +${additionalDays} Days`}
             </Button>
           </div>
         </div>
@@ -918,13 +920,13 @@ export const OwnerAdsPage: React.FC = () => {
       <Modal
         isOpen={!!boostTarget}
         onClose={() => setBoostTarget(null)}
-        title="Boost Advertisement Visibility"
+        title={tr("Boost Advertisement Visibility")}
         size="lg"
       >
         <div className="space-y-4">
           {eligibleAds.length > 1 && boostTarget ? (
             <Select
-              label="Select Advertisement to Boost"
+              label={tr("Select Advertisement to Boost")}
               value={boostTarget.id}
               options={eligibleAds.map((a) => ({
                 value: a.id,
@@ -937,12 +939,12 @@ export const OwnerAdsPage: React.FC = () => {
             />
           ) : (
             <p className="text-sm text-slate-600">
-              Promote <strong>{boostTarget?.title}</strong> to rank above non-boosted properties in search results.
+              {tr("Promote")}{' '} <strong>{boostTarget?.title}</strong> {' '}{tr("to rank above non-boosted properties in search results.")}
             </p>
           )}
           {boostTarget && !boostTarget.isApprovedByAdmin && (
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
-              <strong>Moderation Notice:</strong> This advertisement is awaiting Admin approval. Your paid boost priority will appear in public search immediately after Admin approves it.
+              <strong>{tr("Moderation Notice:")}</strong> {' '}{tr("This advertisement is awaiting Admin approval. Your paid boost priority will appear in public search immediately after Admin approves it.")}
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -960,7 +962,7 @@ export const OwnerAdsPage: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-amber-700">{tier.days} Days</span>
+                    <span className="text-xs font-bold uppercase text-amber-700">{tier.days} {' '}{tr("Days")}</span>
                     <span className="text-[11px] font-semibold text-slate-500">{tier.priority}</span>
                   </div>
                   <p className="font-bold text-slate-800 mt-1">{tier.planName}</p>
@@ -971,14 +973,14 @@ export const OwnerAdsPage: React.FC = () => {
             })}
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={() => setBoostTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setBoostTarget(null)}>{tr("Cancel")}</Button>
             <Button
               className="bg-amber-600 hover:bg-amber-700"
               onClick={handleProceedBoostPayment}
               disabled={creatingBoost}
             >
               <Sparkles className="h-4 w-4" />
-              {creatingBoost ? 'Creating Order...' : `Pay ৳${selectedTier.cost} via Gateway`}
+              {creatingBoost ? tr("Creating Order...") : `Pay ৳${selectedTier.cost} via Gateway`}
             </Button>
           </div>
         </div>
@@ -988,28 +990,28 @@ export const OwnerAdsPage: React.FC = () => {
       <Modal
         isOpen={!!removeTarget}
         onClose={() => setRemoveTarget(null)}
-        title="Remove Advertisement & Claim Pro-Rata Refund"
+        title={tr("Remove Advertisement & Claim Pro-Rata Refund")}
       >
         <div className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
             <div>
-              <p className="font-bold">Automatic Pro-Rata Refund Calculation</p>
+              <p className="font-bold">{tr("Automatic Pro-Rata Refund Calculation")}</p>
               <p className="mt-1">
-                If paid boost or campaign days remain unused ({removeTarget?.remainingDays ?? 0} days left), StaySpace calculates{' '}
-                <code>TotalPaid &times; RemainingDays / TotalDays</code> and queues your refund for Admin disbursement.
+                {tr("If paid boost or campaign days remain unused (")}{removeTarget?.remainingDays ?? 0} {' '}{tr("days left), StaySpace calculates")}{' '}
+                <code>{tr("TotalPaid × RemainingDays / TotalDays")}</code> {' '}{tr("and queues your refund for Admin disbursement.")}
               </p>
             </div>
           </div>
           <Input
-            label="Reason for Early Removal"
+            label={tr("Reason for Early Removal")}
             value={removeReason}
             onChange={(e) => setRemoveReason(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setRemoveTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setRemoveTarget(null)}>{tr("Cancel")}</Button>
             <Button variant="danger" onClick={handleRemoveAd} disabled={removing}>
-              {removing ? 'Processing...' : 'Confirm Remove Ad'}
+              {removing ? tr("Processing...") : tr("Confirm Remove Ad")}
             </Button>
           </div>
         </div>

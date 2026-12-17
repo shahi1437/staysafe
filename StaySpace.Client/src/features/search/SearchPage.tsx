@@ -26,6 +26,7 @@ import { BDLocationCascade } from './components/BDLocationCascade';
 import { BANGLADESH_VIEW, InteractivePropertyMap } from './components/InteractivePropertyMap';
 import { PropertyCard } from './components/PropertyCard';
 import { searchProperties } from './services/searchApi';
+import { isInside, type AreaPoints } from './components/MapExtras';
 import { CommutePicker } from './components/CommutePicker';
 import { postData } from '../../lib/apiHelpers';
 import { extractSearchSlots } from '../../lib/nlu/queryParser';
@@ -76,6 +77,7 @@ export const SearchPage: React.FC = () => {
 
   // Map & Hierarchy UI states
   const { lowData, setLowData } = useDataModeStore();
+  const [drawn, setDrawn] = useState<AreaPoints | null>(null);
   const [viewMode, setViewMode] = useState<'split' | 'grid'>(lowData ? 'grid' : 'split');
   const [mobileShowMap, setMobileShowMap] = useState(false);
   const [bdLocation, setBdLocation] = useState<BDLocationSelection>({});
@@ -370,7 +372,13 @@ export const SearchPage: React.FC = () => {
     return [...mapData.items, ...visibleProperties.filter((p) => !shown.has(p.id))];
   }, [mapData, visibleProperties, exactItems.length]);
 
-  const visibleIds = visibleProperties.map((p) => p.id);
+  // A line drawn on the map narrows both the map and the list to what is inside it.
+  const listProperties = useMemo(
+    () => (drawn ? mapProperties.filter((p) => p.latitude != null && p.longitude != null && isInside(p.longitude, p.latitude, drawn)) : visibleProperties),
+    [drawn, mapProperties, visibleProperties],
+  );
+
+  const visibleIds = listProperties.map((p) => p.id);
   const { data: commutes } = useQuery({
     queryKey: ['commute', destination?.latitude, destination?.longitude, visibleIds],
     queryFn: () =>
@@ -499,6 +507,14 @@ export const SearchPage: React.FC = () => {
             )}
           </button>
 
+          <button
+            type="button"
+            aria-pressed={Boolean(filter.bachelorsOk)}
+            onClick={() => setFilter({ bachelorsOk: filter.bachelorsOk ? undefined : true })}
+            className={`inline-flex items-center rounded-xl border px-3.5 py-2.5 text-xs font-bold shadow-xs cursor-pointer ${filter.bachelorsOk ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-teal-400'}`}
+          >
+            {lang === 'bn' ? 'ব্যাচেলর চলবে' : 'Bachelors ok'}
+          </button>
           <button
             type="button"
             aria-pressed={lowData}
@@ -689,7 +705,7 @@ export const SearchPage: React.FC = () => {
                   {isBn ? 'পুনরায় চেষ্টা করুন' : 'Retry Connection'}
                 </button>
               </div>
-            ) : visibleProperties.length === 0 ? (
+            ) : listProperties.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-14 text-center rounded-2xl border border-dashed border-slate-200 bg-white px-6">
                 <Search className="h-9 w-9 text-slate-300 mb-3" />
                 <p className="text-slate-700 font-semibold text-sm">
@@ -707,7 +723,7 @@ export const SearchPage: React.FC = () => {
                 </button>
               </div>
             ) : (
-              visibleProperties.map((p: PropertySearchResult) => (
+              listProperties.map((p: PropertySearchResult) => (
                 <div
                   key={p.id}
                   ref={(el) => {
@@ -762,7 +778,9 @@ export const SearchPage: React.FC = () => {
             )}
           >
             <InteractivePropertyMap
-              properties={mapProperties}
+              properties={drawn ? listProperties : mapProperties}
+              area={drawn}
+              onArea={setDrawn}
               center={mapCenter}
               radiusKm={filter.radiusKm ?? 10}
               showRadius={Boolean(filter.latitude)}
@@ -809,7 +827,7 @@ export const SearchPage: React.FC = () => {
                 <div key={i} className="h-72 rounded-2xl bg-slate-100 animate-pulse" />
               ))}
             </div>
-          ) : visibleProperties.length === 0 ? (
+          ) : listProperties.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center text-sm text-slate-600">
               {data?.apiOffline
                 ? isBn ? 'এখন বাসার তালিকা আনা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।' : 'Listings cannot be loaded right now. Please try again.'
@@ -817,7 +835,7 @@ export const SearchPage: React.FC = () => {
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {visibleProperties.map((p: PropertySearchResult) => (
+              {listProperties.map((p: PropertySearchResult) => (
                 <PropertyCard
                   key={p.id}
                   property={p}

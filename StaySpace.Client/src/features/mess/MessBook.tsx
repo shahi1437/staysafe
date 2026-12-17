@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { ErrorNote, Loading } from '../../components/ui/PageParts';
 import { cn } from '../../lib/cn';
 import { errorText, getData, postData } from '../../lib/apiHelpers';
+import { MessDuties, MessPdfButton } from './MessDuties';
 import { dhakaToday, removeEntry, removeMember, removeMess, setMeal, shiftDay, shiftMonth, type EntryKind, type MessMonth } from './messApi';
 
 const KINDS: { id: EntryKind; bn: string; en: string; hint: { bn: string; en: string } }[] = [
@@ -109,12 +110,17 @@ export const MessBook: React.FC<{ id: string; isBn: boolean; onBack: () => void 
 
       <MealDay key={month} data={data} isBn={isBn} num={num} onSet={(memberId, day, meals) => act.mutate(() => setMeal(id, { memberId, day, meals }))} busy={act.isPending} />
 
+      <MessDuties data={data} isBn={isBn} />
+
       <section className={card}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-bold text-slate-800">{isBn ? 'কে কত পাবে বা দেবে' : 'Who gets or owes'}</h2>
+          <span className="flex gap-2">
+          <MessPdfButton data={data} monthName={monthName} isBn={isBn} />
           <Button size="sm" variant="outline" onClick={() => void copySummary()}>
-            <Copy className="h-4 w-4" /> {isBn ? 'হিসাব কপি করুন' : 'Copy summary'}
+            <Copy className="h-4 w-4" /> {isBn ? 'কপি করুন' : 'Copy'}
           </Button>
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[34rem] text-sm">

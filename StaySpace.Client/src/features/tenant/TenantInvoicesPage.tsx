@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -42,6 +43,7 @@ const MONTH_NAMES = [
 ];
 
 export const TenantInvoicesPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const isBn = useI18nStore((st) => st.lang) === 'bn';
   const [reportingInvoiceId, setReportingInvoiceId] = React.useState<string | null>(null);
@@ -101,8 +103,8 @@ export const TenantInvoicesPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Rent & Invoices</h1>
-        <p className="text-slate-500 mt-1">Monthly rent invoice ledger with SSLCommerz &amp; verified digital checkout.</p>
+        <h1 className="text-2xl font-bold text-slate-800">{tr("Rent & Invoices")}</h1>
+        <p className="text-slate-500 mt-1">{tr("Monthly rent invoice ledger with SSLCommerz & verified digital checkout.")}</p>
       </div>
 
       <RentAlertBanner
@@ -122,7 +124,7 @@ export const TenantInvoicesPage: React.FC = () => {
               <Clock className="h-5 w-5 text-amber-600" />
             </div>
             <div>
-              <p className="text-xs text-slate-400">Total Outstanding Due</p>
+              <p className="text-xs text-slate-400">{tr("Total Outstanding Due")}</p>
               <p className="font-bold text-slate-800 text-lg">৳{totalDue.toLocaleString()}</p>
             </div>
           </CardBody>
@@ -133,7 +135,7 @@ export const TenantInvoicesPage: React.FC = () => {
               <CheckCircle2 className="h-5 w-5 text-emerald-600" />
             </div>
             <div>
-              <p className="text-xs text-slate-400">Total Paid to Date</p>
+              <p className="text-xs text-slate-400">{tr("Total Paid to Date")}</p>
               <p className="font-bold text-slate-800 text-lg">৳{totalPaid.toLocaleString()}</p>
             </div>
           </CardBody>
@@ -144,8 +146,8 @@ export const TenantInvoicesPage: React.FC = () => {
               <CreditCard className="h-5 w-5 text-teal-600" />
             </div>
             <div>
-              <p className="text-xs text-slate-400">Payment Channel</p>
-              <p className="font-bold text-teal-700 text-sm">Digital Payment &amp; Cash</p>
+              <p className="text-xs text-slate-400">{tr("Payment Channel")}</p>
+              <p className="font-bold text-teal-700 text-sm">{tr("Digital Payment & Cash")}</p>
             </div>
           </CardBody>
         </Card>
@@ -155,14 +157,14 @@ export const TenantInvoicesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching invoices...</p>
+          <p className="text-slate-500 font-medium">{tr("Fetching invoices...")}</p>
         </div>
       ) : invoices.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Receipt className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Invoices Found</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Invoices Found")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 text-sm">
-            You do not have any pending or past rent invoices on record.
+            {tr("You do not have any pending or past rent invoices on record.")}
           </p>
         </div>
       ) : (
@@ -189,7 +191,7 @@ export const TenantInvoicesPage: React.FC = () => {
                       )}
                     </div>
                     <p className="text-xs text-slate-400">
-                      Due: {inv.dueDate}
+                      {tr("Due:")}{' '} {inv.dueDate}
                       {inv.paidAt && ` · Paid on: ${inv.paidAt}`}
                     </p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
@@ -197,7 +199,7 @@ export const TenantInvoicesPage: React.FC = () => {
                       <span>Utility: ৳{inv.utilityAmount.toLocaleString()}</span>
                       {inv.previousDue > 0 && (
                         <span>
-                          {inv.status === 'Paid' ? 'Prev Due' : 'Earlier unpaid bills (pay separately)'}: ৳{inv.previousDue.toLocaleString()}
+                          {inv.status === 'Paid' ? tr("Prev Due") : tr("Earlier unpaid bills (pay separately)")}: ৳{inv.previousDue.toLocaleString()}
                         </span>
                       )}
                     </div>
@@ -205,7 +207,7 @@ export const TenantInvoicesPage: React.FC = () => {
 
                   <div className="flex items-center gap-4">
                     <div className="text-right">
-                      <p className="text-xs text-slate-400">Total Payable</p>
+                      <p className="text-xs text-slate-400">{tr("Total Payable")}</p>
                       <p className="text-xl font-extrabold text-teal-700">৳{inv.totalAmount.toLocaleString()}</p>
                       {inv.status !== 'Paid' && inv.remaining < inv.totalAmount && (
                         <p className="text-xs font-semibold text-amber-700">
@@ -221,7 +223,7 @@ export const TenantInvoicesPage: React.FC = () => {
                         onClick={() => setPayingInvoice(inv)}
                         className="bg-teal-600 hover:bg-teal-700"
                       >
-                        <CreditCard className="h-4 w-4" /> Pay Now
+                        <CreditCard className="h-4 w-4" /> {' '}{tr("Pay Now")}
                       </Button>
                       <Button variant="outline" size="sm" onClick={() => setReportingInvoiceId(inv.id)}>
                         <Smartphone className="h-4 w-4" /> {isBn ? 'বিকাশ/নগদে দিয়েছি' : 'Paid by bKash/Nagad'}
@@ -235,21 +237,21 @@ export const TenantInvoicesPage: React.FC = () => {
                           openReceipt(
                             inv.month,
                             [
-                              { label: 'Invoice ID', value: inv.id },
-                              { label: 'Tenant', value: user?.fullName || 'Resident' },
-                              { label: 'Billing Period', value: inv.month },
-                              { label: 'Base Rent', value: `BDT ${inv.rentAmount.toLocaleString()}` },
-                              { label: 'Utilities', value: `BDT ${inv.utilityAmount.toLocaleString()}` },
-                              { label: 'Previous Due', value: `BDT ${inv.previousDue.toLocaleString()}` },
-                              { label: 'Payment Method', value: inv.paymentMethod || 'Verified Gateway' },
-                              { label: 'Paid Date', value: inv.paidAt || inv.dueDate },
+                              { label: tr("Invoice ID"), value: inv.id },
+                              { label: tr("Tenant"), value: user?.fullName || 'Resident' },
+                              { label: tr("Billing Period"), value: inv.month },
+                              { label: tr("Base Rent"), value: `BDT ${inv.rentAmount.toLocaleString()}` },
+                              { label: tr("Utilities"), value: `BDT ${inv.utilityAmount.toLocaleString()}` },
+                              { label: tr("Previous Due"), value: `BDT ${inv.previousDue.toLocaleString()}` },
+                              { label: tr("Payment Method"), value: inv.paymentMethod || 'Verified Gateway' },
+                              { label: tr("Paid Date"), value: inv.paidAt || inv.dueDate },
                             ],
                             `BDT ${inv.totalAmount.toLocaleString()}`,
                           );
                           toast.success(`Receipt ready for ${inv.month}.`);
                         }}
                       >
-                        <Download className="h-4 w-4" /> Receipt
+                        <Download className="h-4 w-4" /> {' '}{tr("Receipt")}
                       </Button>
                     )}
                   </div>

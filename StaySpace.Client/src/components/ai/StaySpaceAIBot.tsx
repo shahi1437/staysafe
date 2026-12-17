@@ -387,7 +387,7 @@ export const StaySpaceAIBot: React.FC = () => {
   return (
     <>
       {/* Sleek Floating Launcher: below the z-50 drawers and dialogs, so it never covers their buttons */}
-      <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40">
+      <div className="fixed bottom-20 right-3 sm:right-5 lg:bottom-5 z-40">
         {!isOpen && !onChatPage && (
           <button
             onClick={() => setIsOpen(true)}

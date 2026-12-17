@@ -1,6 +1,9 @@
 /** Tools for people looking for a home, shown in the footer, the mobile menu and on the home page. */
 export const toolLinks = (isBn: boolean) => [
   { to: '/wanted', label: isBn ? 'বাসা চাই' : 'Home wanted', hint: isBn ? 'চাহিদা লিখুন, মালিক আপনাকে খুঁজবেন' : 'Say what you need, owners answer' },
+  { to: '/together', label: isBn ? 'দল বেঁধে বাসা' : 'Rent together', hint: isBn ? 'অচেনাদের নিয়ে দল গড়ে ফ্ল্যাট' : 'Form a group for a whole flat' },
+  { to: '/seat-swap', label: isBn ? 'সিট বদল' : 'Seat swap', hint: isBn ? 'পছন্দের এলাকার সিটের সঙ্গে' : 'Trade with somebody in your area' },
+  { to: '/visit-buddy', label: isBn ? 'বাসা দেখার সঙ্গী' : 'Visit buddy', hint: isBn ? 'দূরে থাকলে কেউ দেখে দেবেন' : 'Somebody looks at it for you' },
   { to: '/coming-soon', label: isBn ? 'শিগগির খালি হবে' : 'Free soon', hint: isBn ? 'খালি হওয়ার আগেই নাম লেখান' : 'Get in line before a home is empty' },
   { to: '/fit', label: isBn ? 'কোন এলাকায় খরচ কম' : 'Cheapest area for you', hint: isBn ? 'ভাড়া আর যাতায়াত মিলিয়ে' : 'Rent and travel together' },
   { to: '/check-message', label: isBn ? 'মেসেজটি কি প্রতারণা?' : 'Is this a scam?', hint: isBn ? 'পেস্ট করে সন্দেহজনক কথা দেখুন' : 'Paste a message and see' },

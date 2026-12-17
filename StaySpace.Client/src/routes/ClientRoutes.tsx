@@ -60,6 +60,11 @@ const CheckMessagePage = React.lazy(() => import('../features/living/CheckMessag
 const MovingPage = React.lazy(() => import('../features/living/MovingPage').then((m) => ({ default: m.MovingPage })));
 const FamilyPage = React.lazy(() => import('../features/living/FamilyPage').then((m) => ({ default: m.FamilyPage })));
 const HomeBoardPage = React.lazy(() => import('../features/living/HomeBoardPage').then((m) => ({ default: m.HomeBoardPage })));
+const TogetherPage = React.lazy(() => import('../features/living/TogetherPage').then((m) => ({ default: m.TogetherPage })));
+const SeatSwapPage = React.lazy(() => import('../features/living/SeatSwapPage').then((m) => ({ default: m.SeatSwapPage })));
+const VisitBuddyPage = React.lazy(() => import('../features/living/VisitBuddyPage').then((m) => ({ default: m.VisitBuddyPage })));
+const TenantCardPage = React.lazy(() => import('../features/living/TenantCard').then((m) => ({ default: m.TenantCardPage })));
+const OwnerMoneyPage = React.lazy(() => import('../features/owner/OwnerMoneyPage').then((m) => ({ default: m.OwnerMoneyPage })));
 const OwnerWidgetPage = React.lazy(() => import('../features/widget/OwnerWidgetPage').then((m) => ({ default: m.OwnerWidgetPage })));
 const OwnerEmbedPage = React.lazy(() => import('../features/widget/OwnerEmbedPage').then((m) => ({ default: m.OwnerEmbedPage })));
 
@@ -91,6 +96,10 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/fit" element={<FitPage />} />
         <Route path="/check-message" element={<CheckMessagePage />} />
         <Route path="/moving" element={<MovingPage />} />
+        <Route path="/together" element={<TogetherPage />} />
+        <Route path="/seat-swap" element={<SeatSwapPage />} />
+        <Route path="/visit-buddy" element={<VisitBuddyPage />} />
+        <Route path="/card/:token" element={<TenantCardPage />} />
         <Route path="/family/:token" element={<FamilyPage />} />
         <Route path="/near/:campus" element={<NearCampusPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
@@ -139,6 +148,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="visits" element={<OwnerVisitsPage />} />
         <Route path="widget" element={<OwnerWidgetPage />} />
         <Route path="complaints" element={<OwnerComplaintsPage />} />
+        <Route path="money" element={<OwnerMoneyPage />} />
         <Route path="home" element={<HomeBoardPage />} />
       </Route>
 

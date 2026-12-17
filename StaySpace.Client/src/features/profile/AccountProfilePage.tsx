@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Link } from 'react-router-dom';
 import { User, Save, Upload, Loader2, Shield, Heart, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -11,6 +12,7 @@ import { useAuthStore } from '../../store/authStore';
 import { PrivacySection } from './PrivacySection';
 
 export const AccountProfilePage: React.FC = () => {
+  const tr = useTr();
   const { user, isAuthenticated, setAuth } = useAuthStore();
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
@@ -54,7 +56,7 @@ export const AccountProfilePage: React.FC = () => {
     if (!files || files.length === 0) return;
     const f = files[0];
     if (f.size > 3 * 1024 * 1024) {
-      toast.error('Profile photo must be <= 3 MB.');
+      toast.error(tr("Profile photo must be <= 3 MB."));
       return;
     }
     try {
@@ -65,10 +67,10 @@ export const AccountProfilePage: React.FC = () => {
       const url = res.data?.data?.url ?? res.data?.url;
       if (url) {
         setAvatarUrl(url);
-        toast.success('Avatar uploaded — click Save Changes to apply.');
+        toast.success(tr("Avatar uploaded — click Save Changes to apply."));
       }
     } catch {
-      toast.error('Avatar upload failed.');
+      toast.error(tr("Avatar upload failed."));
     } finally {
       setUploadingAvatar(false);
     }
@@ -87,9 +89,9 @@ export const AccountProfilePage: React.FC = () => {
       if (payload?.user && payload?.token) {
         setAuth(payload.user, payload.token);
       }
-      toast.success('Account profile updated!');
+      toast.success(tr("Account profile updated!"));
     } catch {
-      toast.error('Failed to update profile.');
+      toast.error(tr("Failed to update profile."));
     } finally {
       setSaving(false);
     }
@@ -99,10 +101,10 @@ export const AccountProfilePage: React.FC = () => {
     return (
       <div className="mx-auto max-w-2xl px-4 py-20 text-center space-y-4">
         <User className="h-12 w-12 text-teal-600 mx-auto" />
-        <h1 className="text-2xl font-bold text-slate-800">My Account Profile</h1>
-        <p className="text-sm text-slate-500">Please sign in to view or edit your StaySpace profile.</p>
+        <h1 className="text-2xl font-bold text-slate-800">{tr("My Account Profile")}</h1>
+        <p className="text-sm text-slate-500">{tr("Please sign in to view or edit your StaySpace profile.")}</p>
         <Link to="/login?redirect=/profile">
-          <Button>Sign In</Button>
+          <Button>{tr("Sign In")}</Button>
         </Link>
       </div>
     );
@@ -111,9 +113,9 @@ export const AccountProfilePage: React.FC = () => {
   return (
     <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">My Account Settings</h1>
+        <h1 className="text-2xl font-bold text-slate-800">{tr("My Account Settings")}</h1>
         <p className="text-sm text-slate-500 mt-1">
-          View and update your profile information across all StaySpace portals.
+          {tr("View and update your profile information across all StaySpace portals.")}
         </p>
       </div>
 
@@ -125,7 +127,7 @@ export const AccountProfilePage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <Card className="md:col-span-2">
             <CardHeader>
-              <h2 className="text-base font-bold text-slate-800">Personal Details</h2>
+              <h2 className="text-base font-bold text-slate-800">{tr("Personal Details")}</h2>
             </CardHeader>
             <CardBody>
               <form onSubmit={handleSave} className="space-y-4">
@@ -153,23 +155,23 @@ export const AccountProfilePage: React.FC = () => {
                       onClick={() => fileRef.current?.click()}
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      {uploadingAvatar ? 'Uploading...' : 'Upload Avatar (<= 3 MB)'}
+                      {uploadingAvatar ? tr("Uploading...") : tr("Upload Avatar (<= 3 MB)")}
                     </Button>
-                    <p className="text-[11px] text-slate-400">JPG, PNG, or WEBP up to 3 MB</p>
+                    <p className="text-[11px] text-slate-400">{tr("JPG, PNG, or WEBP up to 3 MB")}</p>
                   </div>
                 </div>
 
                 <Input
-                  label="Full Name"
+                  label={tr("Full Name")}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input label="Email Address" value={user.email} disabled />
+                  <Input label={tr("Email Address")} value={user.email} disabled />
                   <Input
-                    label="Mobile Number"
+                    label={tr("Mobile Number")}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required
@@ -179,7 +181,7 @@ export const AccountProfilePage: React.FC = () => {
                 <div className="flex justify-end pt-2">
                   <Button type="submit" disabled={saving}>
                     <Save className="h-4 w-4" />
-                    {saving ? 'Saving...' : 'Save Changes'}
+                    {saving ? tr("Saving...") : tr("Save Changes")}
                   </Button>
                 </div>
               </form>
@@ -188,11 +190,11 @@ export const AccountProfilePage: React.FC = () => {
 
           <Card className="h-fit">
             <CardHeader>
-              <h2 className="text-base font-bold text-slate-800">Role &amp; Quick Links</h2>
+              <h2 className="text-base font-bold text-slate-800">{tr("Role & Quick Links")}</h2>
             </CardHeader>
             <CardBody className="space-y-3 text-xs">
               <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3">
-                <span className="text-slate-500">Account Role</span>
+                <span className="text-slate-500">{tr("Account Role")}</span>
                 <Badge variant="teal">{user.role}</Badge>
               </div>
               <Link
@@ -205,7 +207,7 @@ export const AccountProfilePage: React.FC = () => {
                 }
                 className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
               >
-                <Shield className="h-4 w-4 text-teal-600" /> Open My Role Portal
+                <Shield className="h-4 w-4 text-teal-600" /> {' '}{tr("Open My Role Portal")}
               </Link>
               {(user.role === 'Tenant' || user.role === 'Seeker') && (
                 <>
@@ -213,13 +215,13 @@ export const AccountProfilePage: React.FC = () => {
                     to="/portal/tenant/profile"
                     className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
                   >
-                    <User className="h-4 w-4 text-teal-600" /> NID &amp; Compliance Docs
+                    <User className="h-4 w-4 text-teal-600" /> {' '}{tr("NID & Compliance Docs")}
                   </Link>
                   <Link
                     to="/favorites"
                     className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
                   >
-                    <Heart className="h-4 w-4 text-rose-500" /> Saved Favorites
+                    <Heart className="h-4 w-4 text-rose-500" /> {' '}{tr("Saved Favorites")}
                   </Link>
                 </>
               )}
@@ -227,7 +229,7 @@ export const AccountProfilePage: React.FC = () => {
                 to="/notifications"
                 className="flex items-center gap-2 rounded-xl border border-slate-200 p-3 font-semibold text-slate-700 hover:border-teal-300 hover:text-teal-700"
               >
-                <Bell className="h-4 w-4 text-amber-500" /> Notification Center
+                <Bell className="h-4 w-4 text-amber-500" /> {' '}{tr("Notification Center")}
               </Link>
             </CardBody>
           </Card>

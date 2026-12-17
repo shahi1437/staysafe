@@ -7,6 +7,8 @@ import { EmptyNote, ErrorNote, Loading, PageIntro } from '../../components/ui/Pa
 import apiClient from '../../lib/apiClient';
 import { errorText, formatDateTime, getData, postData, taka } from '../../lib/apiHelpers';
 import { useI18nStore } from '../../store/i18nStore';
+import { HandoverPhotos, MeterSection, RealityForm } from './HomeRecords';
+import { MyTenantCard } from './TenantCard';
 import { RULES, RulesList, type HouseRules } from './HomeFacts';
 import { Field, dayText, dhakaDay, fieldClass, panelClass } from './shared';
 
@@ -178,7 +180,15 @@ const HomeBoard: React.FC<{ home: MyHome; isBn: boolean }> = ({ home, isBn }) =>
         )}
       </section>
 
-      {!home.isOwner && <FamilyLink isBn={isBn} />}
+      <MeterSection homeId={home.id} isOwner={home.isOwner} isBn={isBn} />
+      <HandoverPhotos homeId={home.id} isOwner={home.isOwner} isBn={isBn} />
+      {!home.isOwner && (
+        <>
+          <RealityForm homeId={home.id} isBn={isBn} />
+          <MyTenantCard isBn={isBn} />
+          <FamilyLink isBn={isBn} />
+        </>
+      )}
     </div>
   );
 };

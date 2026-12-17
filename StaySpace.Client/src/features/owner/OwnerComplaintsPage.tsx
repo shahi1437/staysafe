@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Wrench, CheckCircle2, Clock, AlertCircle, Phone, Loader2 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -23,6 +24,7 @@ interface ComplaintTicket {
 const statusBadge = { Pending: 'warning', InProgress: 'info', Resolved: 'success' } as const;
 
 export const OwnerComplaintsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [tickets, setTickets] = React.useState<ComplaintTicket[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -66,30 +68,30 @@ export const OwnerComplaintsPage: React.FC = () => {
       toast.success(`Complaint status marked as ${newStatus}.`);
       loadComplaints();
     } catch (err) {
-      toast.error('Failed to update complaint status.');
+      toast.error(tr("Failed to update complaint status."));
     }
   };
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">Maintenance Tickets</h1>
+        <h1 className="text-2xl font-bold text-slate-800">{tr("Maintenance Tickets")}</h1>
         <p className="text-slate-500 mt-1">
-          Review, assign, and resolve tenant maintenance complaints across your properties.
+          {tr("Review, assign, and resolve tenant maintenance complaints across your properties.")}
         </p>
       </div>
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching maintenance tickets...</p>
+          <p className="text-slate-500 font-medium">{tr("Fetching maintenance tickets...")}</p>
         </div>
       ) : tickets.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Wrench className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Open Complaints</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Open Complaints")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 text-sm">
-            All maintenance tickets across your managed properties are resolved!
+            {tr("All maintenance tickets across your managed properties are resolved!")}
           </p>
         </div>
       ) : (
@@ -103,7 +105,7 @@ export const OwnerComplaintsPage: React.FC = () => {
                       <span className="text-xs font-semibold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-md font-mono">
                         {t.category}
                       </span>
-                      <span className="text-xs text-slate-400">Reported on {t.createdAt}</span>
+                      <span className="text-xs text-slate-400">{tr("Reported on")}{' '} {t.createdAt}</span>
                       <Badge variant={statusBadge[t.status]}>{t.status}</Badge>
                     </div>
 
@@ -111,11 +113,11 @@ export const OwnerComplaintsPage: React.FC = () => {
                     <p className="text-sm text-slate-600 leading-relaxed">{t.description}</p>
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
-                      <span>Property: <strong className="text-slate-700">{t.property}</strong></span>
-                      <span>Unit: <strong className="text-slate-700">{t.room}</strong></span>
+                      <span>{tr("Property:")}{' '} <strong className="text-slate-700">{t.property}</strong></span>
+                      <span>{tr("Unit:")}{' '} <strong className="text-slate-700">{t.room}</strong></span>
                       <span className="flex items-center gap-1">
                         <Phone className="h-3 w-3 text-slate-400" />
-                        Tenant: {t.tenantName} ({t.tenantPhone})
+                        {tr("Tenant:")}{' '} {t.tenantName} ({t.tenantPhone})
                       </span>
                     </div>
                   </div>
@@ -127,7 +129,7 @@ export const OwnerComplaintsPage: React.FC = () => {
                         size="sm"
                         onClick={() => updateStatus(t.id, 'InProgress')}
                       >
-                        Start Investigation
+                        {tr("Start Investigation")}
                       </Button>
                     )}
                     {t.status !== 'Resolved' && (
@@ -137,12 +139,12 @@ export const OwnerComplaintsPage: React.FC = () => {
                         className="bg-emerald-600 hover:bg-emerald-700"
                         onClick={() => updateStatus(t.id, 'Resolved')}
                       >
-                        <CheckCircle2 className="h-4 w-4" /> Mark Resolved
+                        <CheckCircle2 className="h-4 w-4" /> {' '}{tr("Mark Resolved")}
                       </Button>
                     )}
                     {t.status === 'Resolved' && (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Resolved
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {' '}{tr("Resolved")}
                       </span>
                     )}
                   </div>

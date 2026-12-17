@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -11,6 +12,9 @@ import { ListingPhoto } from '../../components/ui/ListingPhoto';
 import { readOfflineListing } from '../../lib/offlineListings';
 import { isOfflineError } from '../../lib/apiHelpers';
 import { usePageMeta } from '../../hooks/usePageMeta';
+import { useI18nStore } from '../../store/i18nStore';
+import { FirstMonthCost, HomeActions } from './HomeActions';
+import { RealitySummary } from '../living/HomeRecords';
 import { HomeFacts } from '../living/HomeFacts';
 import { FreshnessNote, ReportListing } from './ReportListing';
 import { ListingInsightNote, VisitBooking, useListingInsight } from './ListingExtras';
@@ -42,6 +46,8 @@ const SeatStatusColor: Record<string, string> = {
 const PLACEHOLDER_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=70';
 
 export const PropertyDetailPage: React.FC = () => {
+  const tr = useTr();
+  const lang = useI18nStore((st) => st.lang);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuthStore();
@@ -107,12 +113,12 @@ export const PropertyDetailPage: React.FC = () => {
 
   const handleToggleFavorite = async () => {
     if (!isAuthenticated) {
-      toast.error('Please sign in as a Seeker or Tenant to save favorite listings.');
+      toast.error(tr("Please sign in as a Seeker or Tenant to save favorite listings."));
       navigate('/login');
       return;
     }
     if (!canBook) {
-      toast.error('Only Seeker or Tenant accounts can bookmark listings.');
+      toast.error(tr("Only Seeker or Tenant accounts can bookmark listings."));
       return;
     }
     if (!property) return;
@@ -120,9 +126,9 @@ export const PropertyDetailPage: React.FC = () => {
       const res = await apiClient.post(`/client/engagement/favorites/${property.id}/toggle`);
       const nextFav = Boolean(res.data?.data?.isFavorited);
       setIsFavorited(nextFav);
-      toast.success(nextFav ? 'Saved to Favorites' : 'Removed from Favorites');
+      toast.success(nextFav ? tr("Saved to Favorites") : tr("Removed from Favorites"));
     } catch {
-      toast.error('Failed to update Favorites.');
+      toast.error(tr("Failed to update Favorites."));
     }
   };
 
@@ -135,9 +141,9 @@ export const PropertyDetailPage: React.FC = () => {
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast.success('Property link copied!');
+      toast.success(tr("Property link copied!"));
     } catch {
-      toast('Copy this page URL from your browser address bar.');
+      toast(tr("Copy this page URL from your browser address bar."));
     }
   };
 
@@ -151,11 +157,11 @@ export const PropertyDetailPage: React.FC = () => {
         rating: reviewRating,
         comment: reviewComment,
       });
-      toast.success('Verified tenant review posted!');
+      toast.success(tr("Verified tenant review posted!"));
       setReviewComment('');
       await loadEngagementData();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Only checked-in tenants can submit a rating.');
+      toast.error(err?.response?.data?.message || tr("Only checked-in tenants can submit a rating."));
     } finally {
       setSubmittingReview(false);
     }
@@ -164,7 +170,7 @@ export const PropertyDetailPage: React.FC = () => {
   const handleBookNow = (seat?: Seat) => {
     if (!isAuthenticated) { navigate('/login'); return; }
     if (!canBook) {
-      toast.error('Property Owners and Administrator accounts cannot book listings. Switch to a Seeker or Tenant account.');
+      toast.error(tr("Property Owners and Administrator accounts cannot book listings. Switch to a Seeker or Tenant account."));
       return;
     }
     if (seat) setSelectedSeat(seat);
@@ -177,7 +183,7 @@ export const PropertyDetailPage: React.FC = () => {
       return;
     }
     if (!canBook) {
-      toast.error('Only Seeker or Tenant accounts can submit booking requests.');
+      toast.error(tr("Only Seeker or Tenant accounts can submit booking requests."));
       return;
     }
     if (!property) return;
@@ -190,7 +196,7 @@ export const PropertyDetailPage: React.FC = () => {
         moveInDate: new Date(moveInDate).toISOString(),
         notes: notes || 'Residential booking application via StaySpace.',
       });
-      toast.success('Booking application submitted!');
+      toast.success(tr("Booking application submitted!"));
       setBookingOpen(false);
       navigate('/portal/tenant/bookings');
     } catch (err: any) {
@@ -214,8 +220,8 @@ export const PropertyDetailPage: React.FC = () => {
   if (!property) {
     return (
       <div className="flex flex-col items-center justify-center py-32 text-center">
-        <p className="text-slate-600">Property not found.</p>
-        <Button variant="ghost" onClick={() => navigate(-1)} className="mt-4">Go Back</Button>
+        <p className="text-slate-600">{tr("Property not found.")}</p>
+        <Button variant="ghost" onClick={() => navigate(-1)} className="mt-4">{tr("Go Back")}</Button>
       </div>
     );
   }
@@ -232,7 +238,7 @@ export const PropertyDetailPage: React.FC = () => {
         onClick={() => navigate(-1)}
         className="mb-6 flex items-center gap-2 text-sm text-slate-500 hover:text-teal-600 transition-colors"
       >
-        <ArrowLeft className="h-4 w-4" /> Back to results
+        <ArrowLeft className="h-4 w-4" /> {' '}{tr("Back to results")}
       </button>
 
       {/* Image Gallery */}
@@ -265,7 +271,7 @@ export const PropertyDetailPage: React.FC = () => {
                 <div className="flex flex-wrap gap-2 mb-2">
                   {property.isBoosted && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
-                      <Sparkles className="h-3 w-3" /> Boosted Listing
+                      <Sparkles className="h-3 w-3" /> {' '}{tr("Boosted Listing")}
                     </span>
                   )}
                   <Badge variant="teal">{property.propertyType}</Badge>
@@ -275,21 +281,21 @@ export const PropertyDetailPage: React.FC = () => {
                   <Badge variant={property.genderTarget === 'Female' ? 'danger' : property.genderTarget === 'Male' ? 'info' : 'neutral'}>
                     {property.genderTarget}
                   </Badge>
-                  {property.isVerified && <Badge variant="success"><CheckCircle2 className="h-3 w-3" /> Verified</Badge>}
+                  {property.isVerified && <Badge variant="success"><CheckCircle2 className="h-3 w-3" /> {' '}{tr("Verified")}</Badge>}
                   {property.isPoliceVerified && (
                     <span
                       title={
                         property.policeVerifiedAt
                           ? `Verified ${new Date(property.policeVerifiedAt).toLocaleDateString()}${property.policeVerificationExpiresAt ? ` · Valid until ${new Date(property.policeVerificationExpiresAt).toLocaleDateString()}` : ''}`
-                          : 'Police Verified Residence'
+                          : tr("Police Verified Residence")
                       }
                       className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold text-indigo-700"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      Police Verified
+                      {tr("Police Verified")}
                       {property.policeVerificationExpiresAt && (
                         <span className="font-normal text-indigo-600">
-                          (until {new Date(property.policeVerificationExpiresAt).toLocaleDateString()})
+                          {tr("(until")}{' '} {new Date(property.policeVerificationExpiresAt).toLocaleDateString()})
                         </span>
                       )}
                     </span>
@@ -309,7 +315,7 @@ export const PropertyDetailPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleToggleFavorite}
-                    title={isFavorited ? 'Remove from Favorites' : 'Save to Favorites'}
+                    title={isFavorited ? tr("Remove from Favorites") : tr("Save to Favorites")}
                     className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-colors ${
                       isFavorited
                         ? 'border-rose-300 bg-rose-50 text-rose-600'
@@ -322,7 +328,7 @@ export const PropertyDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleShare}
-                  title="Share"
+                  title={tr("Share")}
                   className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-teal-600 hover:border-teal-200 transition-colors"
                 >
                   <Share2 className="h-4 w-4" />
@@ -334,31 +340,31 @@ export const PropertyDetailPage: React.FC = () => {
           {/* About */}
           <div className="space-y-4">
             <div>
-              <h2 className="text-lg font-semibold text-slate-800 mb-3">About this Property</h2>
+              <h2 className="text-lg font-semibold text-slate-800 mb-3">{tr("About this Property")}</h2>
               <p className="text-sm text-slate-600 leading-relaxed">{property.description}</p>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 text-xs">
               <div>
-                <p className="text-slate-400">Flat / Unit Size</p>
+                <p className="text-slate-400">{tr("Flat / Unit Size")}</p>
                 <p className="font-semibold text-slate-800 mt-0.5">
-                  {property.flatSizeSqFt ? `${property.flatSizeSqFt} sq ft` : 'Standard'}
+                  {property.flatSizeSqFt ? `${property.flatSizeSqFt} sq ft` : tr("Standard")}
                 </p>
               </div>
               <div>
-                <p className="text-slate-400">Rooms</p>
+                <p className="text-slate-400">{tr("Rooms")}</p>
                 <p className="font-semibold text-slate-800 mt-0.5">
-                  {property.roomCount || property.rooms?.length || 1} Rooms
+                  {property.roomCount || property.rooms?.length || 1} {' '}{tr("Rooms")}
                 </p>
               </div>
               <div>
-                <p className="text-slate-400">Gas Bill / mo</p>
+                <p className="text-slate-400">{tr("Gas Bill / mo")}</p>
                 <p className="font-semibold text-slate-800 mt-0.5">
                   ৳{(property.gasBill ?? 0).toLocaleString()}
                 </p>
               </div>
               <div>
-                <p className="text-slate-400">Water Bill / mo</p>
+                <p className="text-slate-400">{tr("Water Bill / mo")}</p>
                 <p className="font-semibold text-slate-800 mt-0.5">
                   ৳{(property.waterBill ?? 0).toLocaleString()}
                 </p>
@@ -367,7 +373,7 @@ export const PropertyDetailPage: React.FC = () => {
 
             {property.termsAndConditions && (
               <div className="rounded-xl border border-amber-100 bg-amber-50/60 p-4 text-xs text-amber-900">
-                <p className="font-semibold mb-1">House Rules & Terms</p>
+                <p className="font-semibold mb-1">{tr("House Rules & Terms")}</p>
                 <p className="leading-relaxed whitespace-pre-line">{property.termsAndConditions}</p>
               </div>
             )}
@@ -376,7 +382,7 @@ export const PropertyDetailPage: React.FC = () => {
           {/* Amenities */}
           {property.amenities?.length > 0 && (
             <div>
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Amenities</h2>
+              <h2 className="text-lg font-semibold text-slate-800 mb-4">{tr("Amenities")}</h2>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {property.amenities.map((amenity: any, idx: number) => {
                   const name = typeof amenity === 'string' ? amenity : amenity?.name;
@@ -394,11 +400,12 @@ export const PropertyDetailPage: React.FC = () => {
           )}
 
           <HomeFacts propertyId={property.id} />
+          <RealitySummary homeId={property.id} isBn={lang === 'bn'} />
 
           {/* Rooms & Seats */}
           {property.rooms?.length > 0 && (
             <div>
-              <h2 className="text-lg font-semibold text-slate-800 mb-4">Room & Seat Availability</h2>
+              <h2 className="text-lg font-semibold text-slate-800 mb-4">{tr("Room & Seat Availability")}</h2>
               <div className="space-y-4">
                 {property.rooms.map((room: any) => (
                   <div key={room.id} className="rounded-2xl border border-slate-100 overflow-hidden">
@@ -406,12 +413,12 @@ export const PropertyDetailPage: React.FC = () => {
                       <div className="flex items-center gap-3">
                         <DoorOpen className="h-4 w-4 text-teal-600" />
                         <div>
-                          <p className="font-semibold text-slate-800 text-sm">Room {room.roomNumber}</p>
-                          <p className="text-xs text-slate-500">Floor {room.floorNumber} · {room.rentalTarget}</p>
+                          <p className="font-semibold text-slate-800 text-sm">{tr("Room")}{' '} {room.roomNumber}</p>
+                          <p className="text-xs text-slate-500">{tr("Floor")}{' '} {room.floorNumber} · {room.rentalTarget}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-slate-500">
-                        {room.attachedBath && <span className="flex items-center gap-1"><Bath className="h-3 w-3" /> Attached Bath</span>}
+                        {room.attachedBath && <span className="flex items-center gap-1"><Bath className="h-3 w-3" /> {' '}{tr("Attached Bath")}</span>}
                         <span className="font-semibold text-teal-700 text-sm">৳{room.baseRent.toLocaleString()}/mo</span>
                       </div>
                     </div>
@@ -441,7 +448,7 @@ export const PropertyDetailPage: React.FC = () => {
                           onClick={() => handleBookNow()}
                           disabled={false}
                         >
-                          Book this Room
+                          {tr("Book this Room")}
                         </Button>
                       </div>
                     )}
@@ -457,13 +464,13 @@ export const PropertyDetailPage: React.FC = () => {
           <div id="reviews" className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6 scroll-mt-20">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-slate-800">Verified Tenant Ratings &amp; Reviews</h2>
+                <h2 className="text-lg font-semibold text-slate-800">{tr("Verified Tenant Ratings & Reviews")}</h2>
                 <p className="text-xs text-slate-500">
-                  Average Score:{' '}
+                  {tr("Average Score:")}{' '}
                   <strong className="text-amber-600">
                     {(reviewsSummary?.averageRating ?? property.averageRating ?? 0).toFixed(1)} / 5.0
                   </strong>{' '}
-                  ({reviewsSummary?.reviewCount ?? property.reviewCount ?? 0} verified review(s))
+                  ({reviewsSummary?.reviewCount ?? property.reviewCount ?? 0} {' '}{tr("verified review(s))")}
                 </p>
               </div>
               <div className="flex items-center gap-1 text-amber-500">
@@ -477,7 +484,7 @@ export const PropertyDetailPage: React.FC = () => {
             {reviewsSummary?.canReview ? (
               <form onSubmit={handleSubmitReview} className="space-y-3 rounded-xl bg-teal-50/70 border border-teal-100 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-teal-900">Your Verified Rating (0–5 Stars):</span>
+                  <span className="text-xs font-bold text-teal-900">{tr("Your Verified Rating (0–5 Stars):")}</span>
                   <div className="flex gap-1.5">
                     {[0, 1, 2, 3, 4, 5].map((starVal) => (
                       <button
@@ -500,21 +507,21 @@ export const PropertyDetailPage: React.FC = () => {
                   rows={2}
                   value={reviewComment}
                   onChange={(e) => setReviewComment(e.target.value)}
-                  placeholder="Share your living experience, landlord responsiveness, and utilities..."
+                  placeholder={tr("Share your living experience, landlord responsiveness, and utilities...")}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                   required
                 />
                 <div className="flex justify-end">
                   <Button type="submit" size="sm" disabled={submittingReview}>
-                    <Send className="h-3.5 w-3.5" /> {submittingReview ? 'Posting...' : 'Post Verified Review'}
+                    <Send className="h-3.5 w-3.5" /> {submittingReview ? tr("Posting...") : tr("Post Verified Review")}
                   </Button>
                 </div>
               </form>
             ) : (
               <p className="text-xs text-slate-400 bg-slate-50 rounded-xl px-3 py-2">
                 {isAuthenticated
-                  ? 'Rating submission is restricted exclusively to verified checked-in/former tenants of this property.'
-                  : 'Sign in as a verified tenant of this property to post a 0–5 star review.'}
+                  ? tr("Rating submission is restricted exclusively to verified checked-in/former tenants of this property.")
+                  : tr("Sign in as a verified tenant of this property to post a 0–5 star review.")}
               </p>
             )}
 
@@ -525,7 +532,7 @@ export const PropertyDetailPage: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm text-slate-800">{rev.reviewerName}</span>
-                        {rev.isVerifiedTenant && <Badge variant="success">Verified Tenant</Badge>}
+                        {rev.isVerifiedTenant && <Badge variant="success">{tr("Verified Tenant")}</Badge>}
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
                         <span>{rev.rating} / 5</span>
@@ -537,7 +544,7 @@ export const PropertyDetailPage: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-slate-400">No tenant reviews yet.</p>
+                <p className="text-xs text-slate-400">{tr("No tenant reviews yet.")}</p>
               )}
             </div>
           </div>
@@ -547,28 +554,28 @@ export const PropertyDetailPage: React.FC = () => {
         <div className="lg:col-span-1">
           <div className="sticky top-24 rounded-2xl border border-slate-100 bg-white shadow-lg overflow-hidden">
             <div className="bg-teal-600 px-6 py-5 text-center">
-              <p className="text-sm text-teal-100">Starting from</p>
+              <p className="text-sm text-teal-100">{tr("Starting from")}</p>
               <p className="text-3xl font-extrabold text-white">৳{property.baseRent.toLocaleString()}</p>
-              <p className="text-sm text-teal-200">/month</p>
+              <p className="text-sm text-teal-100">{lang === 'bn' ? 'প্রতি মাসে' : '/month'}</p>
             </div>
             <div className="px-6 py-5 space-y-4">
               <ListingInsightNote insight={insight} rent={property.baseRent} />
               <FreshnessNote confirmedAt={property.lastConfirmedAt} />
               <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500">Type</span>
+                <span className="text-slate-500">{tr("Type")}</span>
                 <span className="font-medium text-slate-700">{property.propertyType}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500">For</span>
+                <span className="text-slate-500">{tr("For")}</span>
                 <span className="font-medium text-slate-700">{property.genderTarget}</span>
               </div>
               <div className="flex items-center justify-between text-sm">
-                <span className="text-slate-500">Available Seats</span>
+                <span className="text-slate-500">{tr("Available Seats")}</span>
                 <span className="font-semibold text-emerald-600">{property.availableSeatCount}</span>
               </div>
               {property.ownerName && (
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-500">Host / Owner</span>
+                  <span className="text-slate-500">{tr("Host / Owner")}</span>
                   <span className="font-medium text-slate-700">{property.ownerName}</span>
                 </div>
               )}
@@ -576,13 +583,15 @@ export const PropertyDetailPage: React.FC = () => {
                 to={`/budget?rent=${property.baseRent}&gas=${property.gasBill ?? 0}&water=${property.waterBill ?? 0}`}
                 className="flex items-center justify-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline"
               >
-                <Calculator className="h-4 w-4" /> Calculate total monthly cost
+                <Calculator className="h-4 w-4" /> {' '}{tr("Calculate total monthly cost")}
               </Link>
+              <FirstMonthCost rent={property.baseRent} gas={property.gasBill} water={property.waterBill} />
+              <HomeActions propertyId={property.id} videoUrl={property.videoUrl} />
               <hr className="border-slate-100" />
               {canBook ? (
                 <div className="space-y-2.5">
                   <Button className="w-full" size="lg" onClick={() => handleBookNow()}>
-                    Book / Enquire Now
+                    {tr("Book / Enquire Now")}
                   </Button>
                   <Button
                     type="button"
@@ -590,7 +599,7 @@ export const PropertyDetailPage: React.FC = () => {
                     className="w-full"
                     onClick={async () => {
                       if (!isAuthenticated) {
-                        toast('Please sign in to chat with the landlord safely.');
+                        toast(tr("Please sign in to chat with the landlord safely."));
                         navigate('/login');
                         return;
                       }
@@ -602,16 +611,16 @@ export const PropertyDetailPage: React.FC = () => {
                         const conv = res.data?.data ?? res.data;
                         navigate(conv?.id ? `/portal/tenant/messages?conv=${conv.id}` : '/portal/tenant/messages');
                       } catch (err: any) {
-                        toast.error(err?.response?.data?.message || 'Could not open chat.');
+                        toast.error(err?.response?.data?.message || tr("Could not open chat."));
                       }
                     }}
                   >
-                    <MessageSquare className="h-4 w-4 text-teal-600" /> Message Owner (Privacy Chat)
+                    <MessageSquare className="h-4 w-4 text-teal-600" /> {' '}{tr("Message Owner (Privacy Chat)")}
                   </Button>
                 </div>
               ) : (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 font-medium text-center">
-                  Signed in as <strong>{user?.role}</strong>. Booking is strictly reserved for Seeker or Tenant accounts.
+                  {tr("Signed in as")}{' '} <strong>{user?.role}</strong>{tr(". Booking is strictly reserved for Seeker or Tenant accounts.")}
                 </div>
               )}
               <div className="grid grid-cols-3 gap-2">
@@ -621,13 +630,13 @@ export const PropertyDetailPage: React.FC = () => {
                       href={`tel:${property.ownerPhone}`}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                     >
-                      <Phone className="h-3.5 w-3.5" /> Call
+                      <Phone className="h-3.5 w-3.5" /> {' '}{tr("Call")}
                     </a>
                     <a
                       href={`sms:${property.ownerPhone}`}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                     >
-                      <MessageSquare className="h-3.5 w-3.5" /> SMS
+                      <MessageSquare className="h-3.5 w-3.5" /> {' '}{tr("SMS")}
                     </a>
                   </>
                 ) : (
@@ -635,19 +644,19 @@ export const PropertyDetailPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        toast('Sign in to call host directly.');
+                        toast(tr("Sign in to call host directly."));
                         navigate('/login');
                       }}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                     >
-                      <Phone className="h-3.5 w-3.5" /> Call
+                      <Phone className="h-3.5 w-3.5" /> {' '}{tr("Call")}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleBookNow()}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                     >
-                      <MessageSquare className="h-3.5 w-3.5" /> Enquiry
+                      <MessageSquare className="h-3.5 w-3.5" /> {' '}{tr("Enquiry")}
                     </button>
                   </>
                 )}
@@ -656,7 +665,7 @@ export const PropertyDetailPage: React.FC = () => {
                     href={`mailto:${property.ownerEmail}?subject=${encodeURIComponent(`Enquiry: ${property.title}`)}`}
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                   >
-                    <Mail className="h-3.5 w-3.5" /> Email
+                    <Mail className="h-3.5 w-3.5" /> {' '}{tr("Email")}
                   </a>
                 ) : (
                   <button
@@ -664,7 +673,7 @@ export const PropertyDetailPage: React.FC = () => {
                     onClick={() => handleBookNow()}
                     className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:border-teal-300 hover:text-teal-700 transition-colors"
                   >
-                    <Mail className="h-3.5 w-3.5" /> Email
+                    <Mail className="h-3.5 w-3.5" /> {' '}{tr("Email")}
                   </button>
                 )}
               </div>
@@ -675,16 +684,16 @@ export const PropertyDetailPage: React.FC = () => {
       </div>
 
       {/* Booking Modal */}
-      <Modal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} title="Confirm Booking Request" size="md">
+      <Modal isOpen={bookingOpen} onClose={() => setBookingOpen(false)} title={tr("Confirm Booking Request")} size="md">
         <div className="px-6 py-6 space-y-5">
           <div className="rounded-xl bg-teal-50 border border-teal-100 p-4">
             <p className="font-semibold text-slate-800">{property.title}</p>
             {selectedSeat && (
-              <p className="text-sm text-teal-700 mt-1">Seat: {selectedSeat.seatLabel} · ৳{selectedSeat.seatRent.toLocaleString()}/month</p>
+              <p className="text-sm text-teal-700 mt-1">{tr("Seat:")}{' '} {selectedSeat.seatLabel} · ৳{selectedSeat.seatRent.toLocaleString()}/month</p>
             )}
           </div>
           <div>
-            <label className="text-sm font-medium text-slate-700 block mb-1.5">Preferred Move-in Date</label>
+            <label className="text-sm font-medium text-slate-700 block mb-1.5">{tr("Preferred Move-in Date")}</label>
             <input
               type="date"
               value={moveInDate}
@@ -693,17 +702,17 @@ export const PropertyDetailPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-sm font-medium text-slate-700 block mb-1.5">Message to Owner (Optional)</label>
+            <label className="text-sm font-medium text-slate-700 block mb-1.5">{tr("Message to Owner (Optional)")}</label>
             <textarea
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
-              placeholder="Introduce yourself, household or occupation details, and preferred move-in dates..."
+              placeholder={tr("Introduce yourself, household or occupation details, and preferred move-in dates...")}
             />
           </div>
           <div className="rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-700">
-            A booking fee / advance deposit will be confirmed after the owner approves your request.
+            {tr("A booking fee / advance deposit will be confirmed after the owner approves your request.")}
           </div>
           <Button
             className="w-full"
@@ -711,7 +720,7 @@ export const PropertyDetailPage: React.FC = () => {
             disabled={submittingBooking}
             onClick={handleConfirmBooking}
           >
-            {submittingBooking ? 'Submitting...' : 'Submit Booking Request'}
+            {submittingBooking ? tr("Submitting...") : tr("Submit Booking Request")}
           </Button>
         </div>
       </Modal>

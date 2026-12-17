@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import {
   CreditCard,
   CheckCircle2,
@@ -41,6 +42,7 @@ const MONTH_NAMES = [
 ];
 
 export const OwnerInvoicesPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [invoices, setInvoices] = React.useState<OwnerInvoiceItem[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -104,7 +106,7 @@ export const OwnerInvoicesPage: React.FC = () => {
       setCashReceiver('');
       loadInvoices();
     } catch (err) {
-      toast.error('Failed to record cash payment.');
+      toast.error(tr("Failed to record cash payment."));
     } finally {
       setIsProcessing(false);
     }
@@ -122,12 +124,12 @@ export const OwnerInvoicesPage: React.FC = () => {
       setUtilityAmount('');
       toast.success(
         res.data?.message ||
-          'Monthly billing cycle generated invoices for active tenants.',
+          tr("Monthly billing cycle generated invoices for active tenants."),
       );
       loadInvoices();
     } catch (err: any) {
       toast.error(
-        err?.response?.data?.message || 'Failed to run monthly billing cycle.',
+        err?.response?.data?.message || tr("Failed to run monthly billing cycle."),
       );
     }
   };
@@ -135,10 +137,10 @@ export const OwnerInvoicesPage: React.FC = () => {
   const handleSendRentAlerts = async (simulateWindow: boolean) => {
     try {
       const res = await apiClient.post(`/client/billing/run-rent-alerts?simulateWindow=${simulateWindow}`);
-      toast.success(res.data?.message || 'Rent reminders dispatched cleanly.');
+      toast.success(res.data?.message || tr("Rent reminders dispatched cleanly."));
       loadInvoices();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not dispatch rent alerts.');
+      toast.error(err?.response?.data?.message || tr("Could not dispatch rent alerts."));
     }
   };
 
@@ -157,9 +159,9 @@ export const OwnerInvoicesPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Rent Invoices & Cash Ledger</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Rent Invoices & Cash Ledger")}</h1>
           <p className="text-slate-500 mt-1">
-            Track rental collections, reconcile digital payments, and record on-premise cash handovers.
+            {tr("Track rental collections, reconcile digital payments, and record on-premise cash handovers.")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -169,15 +171,15 @@ export const OwnerInvoicesPage: React.FC = () => {
             value={utilityAmount}
             onChange={(e) => setUtilityAmount(e.target.value)}
             placeholder="Utility per tenant ৳"
-            aria-label="Utility bill per tenant for this month, in taka (optional)"
-            title="Optional: added to this month's unpaid bills of all your tenants"
+            aria-label={tr("Utility bill per tenant for this month, in taka (optional)")}
+            title={tr("Optional: added to this month's unpaid bills of all your tenants")}
             className="w-44 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
           />
           <Button variant="outline" size="sm" onClick={handleRunBillingCycle}>
-            <Clock className="h-4 w-4" /> Run Monthly Cycle
+            <Clock className="h-4 w-4" /> {' '}{tr("Run Monthly Cycle")}
           </Button>
           <Button variant="primary" size="sm" onClick={() => handleSendRentAlerts(true)}>
-            <BellRing className="h-4 w-4" /> Send 1–5th Rent Alerts
+            <BellRing className="h-4 w-4" /> {' '}{tr("Send 1–5th Rent Alerts")}
           </Button>
         </div>
       </div>
@@ -192,7 +194,7 @@ export const OwnerInvoicesPage: React.FC = () => {
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Total Collected</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">{tr("Total Collected")}</p>
               <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{totalCollected.toLocaleString()}</p>
             </div>
           </CardBody>
@@ -203,7 +205,7 @@ export const OwnerInvoicesPage: React.FC = () => {
               <Clock className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Pending Receivables</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">{tr("Pending Receivables")}</p>
               <p className="text-2xl font-bold text-slate-800 mt-0.5">৳{totalPending.toLocaleString()}</p>
             </div>
           </CardBody>
@@ -214,7 +216,7 @@ export const OwnerInvoicesPage: React.FC = () => {
               <Receipt className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-slate-400 uppercase tracking-wide">Total Invoices</p>
+              <p className="text-xs text-slate-400 uppercase tracking-wide">{tr("Total Invoices")}</p>
               <p className="text-2xl font-bold text-slate-800 mt-0.5">{invoices.length}</p>
             </div>
           </CardBody>
@@ -228,7 +230,7 @@ export const OwnerInvoicesPage: React.FC = () => {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Filter by tenant name, property or billing month..."
+          placeholder={tr("Filter by tenant name, property or billing month...")}
           className="w-full text-sm outline-none bg-transparent"
         />
       </div>
@@ -237,14 +239,14 @@ export const OwnerInvoicesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching invoices...</p>
+          <p className="text-slate-500 font-medium">{tr("Fetching invoices...")}</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Receipt className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Invoices Found</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Invoices Found")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 text-sm">
-            No invoices match your search. Run the monthly cycle to issue invoices for occupied beds.
+            {tr("No invoices match your search. Run the monthly cycle to issue invoices for occupied beds.")}
           </p>
         </div>
       ) : (
@@ -267,13 +269,13 @@ export const OwnerInvoicesPage: React.FC = () => {
                       {inv.property}{inv.roomSeat && ` · ${inv.roomSeat}`} · <span className="font-semibold text-slate-700">{inv.month}</span>
                     </p>
                     <p className="text-xs text-slate-400">
-                      Tenant Phone: {inv.tenantPhone} {inv.paidAt ? `· Paid on: ${inv.paidAt}` : ''}
+                      {tr("Tenant Phone:")}{' '} {inv.tenantPhone} {inv.paidAt ? `· Paid on: ${inv.paidAt}` : ''}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-4">
                     <div className="text-right">
-                      <p className="text-xs text-slate-400">Amount</p>
+                      <p className="text-xs text-slate-400">{tr("Amount")}</p>
                       <p className="text-xl font-extrabold text-teal-700">৳{inv.amount.toLocaleString()}</p>
                       {inv.status !== 'Paid' && inv.remaining < inv.amount && (
                         <p className="text-xs font-semibold text-amber-700">Still due ৳{inv.remaining.toLocaleString()}</p>
@@ -287,7 +289,7 @@ export const OwnerInvoicesPage: React.FC = () => {
                         className="bg-emerald-600 hover:bg-emerald-700"
                         onClick={() => setCashModalInvoice(inv)}
                       >
-                        <DollarSign className="h-4 w-4" /> Record Cash
+                        <DollarSign className="h-4 w-4" /> {' '}{tr("Record Cash")}
                       </Button>
                     ) : (
                       <Button
@@ -297,18 +299,18 @@ export const OwnerInvoicesPage: React.FC = () => {
                           openReceipt(
                             inv.month,
                             [
-                              { label: 'Invoice ID', value: inv.id },
-                              { label: 'Tenant', value: inv.tenantName },
-                              { label: 'Property', value: inv.property },
-                              { label: 'Billing Period', value: inv.month },
-                              { label: 'Payment Method', value: inv.paymentMethod || 'Cash' },
-                              { label: 'Paid Date', value: inv.paidAt || '' },
+                              { label: tr("Invoice ID"), value: inv.id },
+                              { label: tr("Tenant"), value: inv.tenantName },
+                              { label: tr("Property"), value: inv.property },
+                              { label: tr("Billing Period"), value: inv.month },
+                              { label: tr("Payment Method"), value: inv.paymentMethod || 'Cash' },
+                              { label: tr("Paid Date"), value: inv.paidAt || '' },
                             ],
                             `BDT ${inv.amount.toLocaleString()}`,
                           )
                         }
                       >
-                        <Download className="h-4 w-4" /> Receipt
+                        <Download className="h-4 w-4" /> {' '}{tr("Receipt")}
                       </Button>
                     )}
                   </div>
@@ -321,37 +323,37 @@ export const OwnerInvoicesPage: React.FC = () => {
 
       {/* Cash Payment Modal */}
       {cashModalInvoice && (
-        <Modal isOpen={!!cashModalInvoice} onClose={() => setCashModalInvoice(null)} title="Record Cash Handover" size="md">
+        <Modal isOpen={!!cashModalInvoice} onClose={() => setCashModalInvoice(null)} title={tr("Record Cash Handover")} size="md">
           <div className="p-6 space-y-4">
             <div className="rounded-xl bg-slate-50 p-4 border border-slate-100 text-sm space-y-2">
               <div className="flex justify-between">
-                <span className="text-slate-500">Tenant</span>
+                <span className="text-slate-500">{tr("Tenant")}</span>
                 <span className="font-bold text-slate-800">{cashModalInvoice.tenantName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Unit</span>
+                <span className="text-slate-500">{tr("Unit")}</span>
                 <span className="font-semibold text-slate-700">{cashModalInvoice.roomSeat || cashModalInvoice.property}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Billing Period</span>
+                <span className="text-slate-500">{tr("Billing Period")}</span>
                 <span className="font-semibold text-slate-700">{cashModalInvoice.month}</span>
               </div>
               <hr className="border-slate-200" />
               <div className="flex justify-between text-base">
-                <span className="font-bold text-slate-800">Cash Received</span>
+                <span className="font-bold text-slate-800">{tr("Cash Received")}</span>
                 <span className="font-extrabold text-emerald-700 text-lg">৳{cashModalInvoice.remaining.toLocaleString()}</span>
               </div>
             </div>
 
             <div>
               <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">
-                Received By (Manager / Owner Name)
+                {tr("Received By (Manager / Owner Name)")}
               </label>
               <input
                 type="text"
                 value={cashReceiver}
                 onChange={(e) => setCashReceiver(e.target.value)}
-                placeholder={user?.fullName || 'Property Manager'}
+                placeholder={user?.fullName || tr("Property Manager")}
                 className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
               />
             </div>
@@ -363,7 +365,7 @@ export const OwnerInvoicesPage: React.FC = () => {
                 onClick={() => setCashModalInvoice(null)}
                 disabled={isProcessing}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 variant="primary"
@@ -372,7 +374,7 @@ export const OwnerInvoicesPage: React.FC = () => {
                 disabled={isProcessing}
               >
                 {isProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Confirm Cash Receipt
+                {tr("Confirm Cash Receipt")}
               </Button>
             </div>
           </div>

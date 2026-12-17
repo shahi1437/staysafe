@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import {
   ShieldCheck,
   Upload,
@@ -62,32 +63,33 @@ interface ResidencyHistoryItem {
 
 const MAX_DOC_BYTES = 3 * 1024 * 1024;
 
-const statusBadge = (status: string) => {
+const statusBadge = (status: string, tr: (text: string) => string) => {
   if (status === 'Verified') {
     return (
       <Badge variant="success">
-        <CheckCircle2 className="h-3 w-3 mr-1" /> Verified NID
+        <CheckCircle2 className="h-3 w-3 mr-1" /> {' '}{tr("Verified NID")}
       </Badge>
     );
   }
   if (status === 'Pending') {
     return (
       <Badge variant="warning">
-        <Clock className="h-3 w-3 mr-1" /> Pending Verification
+        <Clock className="h-3 w-3 mr-1" /> {' '}{tr("Pending Verification")}
       </Badge>
     );
   }
   if (status === 'Rejected') {
     return (
       <Badge variant="danger">
-        <AlertCircle className="h-3 w-3 mr-1" /> Rejected
+        <AlertCircle className="h-3 w-3 mr-1" /> {' '}{tr("Rejected")}
       </Badge>
     );
   }
-  return <Badge variant="neutral">Unverified</Badge>;
+  return <Badge variant="neutral">{tr("Unverified")}</Badge>;
 };
 
 export const TenantProfilePage: React.FC = () => {
+  const tr = useTr();
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
@@ -135,7 +137,7 @@ export const TenantProfilePage: React.FC = () => {
         });
       }
     } catch {
-      toast.error('Failed to load tenant profile & documents.');
+      toast.error(tr("Failed to load tenant profile & documents."));
     } finally {
       setLoading(false);
     }
@@ -148,7 +150,7 @@ export const TenantProfilePage: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nidNumber || form.nidNumber.trim().length < 10) {
-      toast.error('Enter a valid 10, 13, or 17 digit Bangladesh NID number.');
+      toast.error(tr("Enter a valid 10, 13, or 17 digit Bangladesh NID number."));
       return;
     }
     try {
@@ -162,10 +164,10 @@ export const TenantProfilePage: React.FC = () => {
         occupationOrInstitution: form.occupationOrInstitution.trim(),
         dateOfBirth: form.dateOfBirth ? new Date(form.dateOfBirth).toISOString() : null,
       });
-      toast.success('Profile & NID details saved and queued for verification!');
+      toast.success(tr("Profile & NID details saved and queued for verification!"));
       await loadCompliance();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to save tenant profile.');
+      toast.error(err?.response?.data?.message || tr("Failed to save tenant profile."));
     } finally {
       setSaving(false);
     }
@@ -177,11 +179,11 @@ export const TenantProfilePage: React.FC = () => {
     if (!files || files.length === 0) return;
     const file = files[0];
     if (file.size === 0 || file.size > MAX_DOC_BYTES) {
-      toast.error('Document image must be 3 MB or smaller.');
+      toast.error(tr("Document image must be 3 MB or smaller."));
       return;
     }
     if (!/\.(jpe?g|png|webp)$/i.test(file.name)) {
-      toast.error('Only JPG, PNG, or WEBP images are supported.');
+      toast.error(tr("Only JPG, PNG, or WEBP images are supported."));
       return;
     }
 
@@ -204,7 +206,7 @@ export const TenantProfilePage: React.FC = () => {
       setDocNumber('');
       await loadCompliance();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Document upload failed.');
+      toast.error(err?.response?.data?.message || tr("Document upload failed."));
     } finally {
       setUploading(false);
       if (docInputRef.current) docInputRef.current.value = '';
@@ -214,10 +216,10 @@ export const TenantProfilePage: React.FC = () => {
   const handleDeleteDoc = async (docId: string) => {
     try {
       await apiClient.delete(`/client/tenant-compliance/documents/${docId}`);
-      toast.success('Document removed.');
+      toast.success(tr("Document removed."));
       await loadCompliance();
     } catch {
-      toast.error('Could not remove document.');
+      toast.error(tr("Could not remove document."));
     }
   };
 
@@ -233,17 +235,17 @@ export const TenantProfilePage: React.FC = () => {
     <div className="space-y-6 max-w-5xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">My Profile & NID Verification</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("My Profile & NID Verification")}</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Maintain verified National ID (NID), permanent address, and emergency contact details required for Bangladesh tenant compliance.
+            {tr("Maintain verified National ID (NID), permanent address, and emergency contact details required for Bangladesh tenant compliance.")}
           </p>
         </div>
-        <div>{statusBadge(profile?.verificationStatus ?? 'Unverified')}</div>
+        <div>{statusBadge(profile?.verificationStatus ?? 'Unverified', tr)}</div>
       </div>
 
       {profile?.adminNote && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          <strong>Verification Note:</strong> {profile.adminNote}
+          <strong>{tr("Verification Note:")}</strong> {profile.adminNote}
         </div>
       )}
 
@@ -252,37 +254,37 @@ export const TenantProfilePage: React.FC = () => {
         <CardHeader>
           <div className="flex items-center gap-2">
             <UserCheck className="h-5 w-5 text-teal-600" />
-            <h2 className="text-base font-bold text-slate-800">National ID & Emergency Information</h2>
+            <h2 className="text-base font-bold text-slate-800">{tr("National ID & Emergency Information")}</h2>
           </div>
         </CardHeader>
         <CardBody>
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs">
               <div>
-                <span className="text-slate-400">Account Name</span>
+                <span className="text-slate-400">{tr("Account Name")}</span>
                 <p className="font-semibold text-slate-800 mt-0.5">{profile?.fullName}</p>
               </div>
               <div>
-                <span className="text-slate-400">Email</span>
+                <span className="text-slate-400">{tr("Email")}</span>
                 <p className="font-semibold text-slate-800 mt-0.5">{profile?.email}</p>
               </div>
               <div>
-                <span className="text-slate-400">Mobile Phone</span>
+                <span className="text-slate-400">{tr("Mobile Phone")}</span>
                 <p className="font-semibold text-slate-800 mt-0.5">{profile?.phone}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="National ID (NID / Smart Card) Number"
+                label={tr("National ID (NID / Smart Card) Number")}
                 placeholder="e.g. 19992691234001122"
                 value={form.nidNumber}
                 onChange={(e) => setForm({ ...form, nidNumber: e.target.value })}
                 required
               />
               <Input
-                label="Father / Mother / Guardian Name"
-                placeholder="e.g. Md. Abdur Rahman"
+                label={tr("Father / Mother / Guardian Name")}
+                placeholder={tr("e.g. Md. Abdur Rahman")}
                 value={form.fatherOrMotherName}
                 onChange={(e) => setForm({ ...form, fatherOrMotherName: e.target.value })}
                 required
@@ -291,13 +293,13 @@ export const TenantProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Occupation / Organization or Institution"
-                placeholder="e.g. Software Engineer / Bank Officer / Graduate Student"
+                label={tr("Occupation / Organization or Institution")}
+                placeholder={tr("e.g. Software Engineer / Bank Officer / Graduate Student")}
                 value={form.occupationOrInstitution}
                 onChange={(e) => setForm({ ...form, occupationOrInstitution: e.target.value })}
               />
               <Input
-                label="Date of Birth (Optional)"
+                label={tr("Date of Birth (Optional)")}
                 type="date"
                 value={form.dateOfBirth}
                 onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
@@ -305,8 +307,8 @@ export const TenantProfilePage: React.FC = () => {
             </div>
 
             <Input
-              label="Permanent Home Address (Village / Holding, Post, District)"
-              placeholder="e.g. House 12, Charpara, Mymensingh Sadar, Mymensingh"
+              label={tr("Permanent Home Address (Village / Holding, Post, District)")}
+              placeholder={tr("e.g. House 12, Charpara, Mymensingh Sadar, Mymensingh")}
               value={form.permanentAddress}
               onChange={(e) => setForm({ ...form, permanentAddress: e.target.value })}
               required
@@ -314,15 +316,15 @@ export const TenantProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Emergency Contact Name"
-                placeholder="Parent or relative name"
+                label={tr("Emergency Contact Name")}
+                placeholder={tr("Parent or relative name")}
                 value={form.emergencyContactName}
                 onChange={(e) => setForm({ ...form, emergencyContactName: e.target.value })}
                 required
               />
               <Input
-                label="Emergency Contact Phone"
-                placeholder="e.g. 017XXXXXXXX"
+                label={tr("Emergency Contact Phone")}
+                placeholder={tr("e.g. 017XXXXXXXX")}
                 value={form.emergencyContactPhone}
                 onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })}
                 required
@@ -332,7 +334,7 @@ export const TenantProfilePage: React.FC = () => {
             <div className="flex justify-end pt-2">
               <Button type="submit" disabled={saving}>
                 <ShieldCheck className="h-4 w-4" />
-                {saving ? 'Saving Profile...' : 'Save & Submit NID Details'}
+                {saving ? tr("Saving Profile...") : tr("Save & Submit NID Details")}
               </Button>
             </div>
           </form>
@@ -344,27 +346,27 @@ export const TenantProfilePage: React.FC = () => {
         <CardHeader>
           <div className="flex items-center gap-2">
             <FileBadge2 className="h-5 w-5 text-teal-600" />
-            <h2 className="text-base font-bold text-slate-800">Identity Documents (&le; 3 MB JPG/PNG/WEBP)</h2>
+            <h2 className="text-base font-bold text-slate-800">{tr("Identity Documents (≤ 3 MB JPG/PNG/WEBP)")}</h2>
           </div>
         </CardHeader>
         <CardBody className="space-y-5">
           <ConsentCheck checked={consent} onChange={setConsent} />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <Select
-              label="Document Type"
+              label={tr("Document Type")}
               value={docType}
               options={[
-                { value: 'NID_Front', label: 'NID Front Side' },
-                { value: 'NID_Back', label: 'NID Back Side' },
-                { value: 'StudentID', label: 'Work / Institution ID' },
-                { value: 'Passport', label: 'Passport Photo Page' },
-                { value: 'ProfilePhoto', label: 'Passport-Size Portrait' },
+                { value: 'NID_Front', label: tr("NID Front Side") },
+                { value: 'NID_Back', label: tr("NID Back Side") },
+                { value: 'StudentID', label: tr("Work / Institution ID") },
+                { value: 'Passport', label: tr("Passport Photo Page") },
+                { value: 'ProfilePhoto', label: tr("Passport-Size Portrait") },
               ]}
               onChange={(e) => setDocType(e.target.value)}
             />
             <Input
-              label="Document / ID Reference (Optional)"
-              placeholder="Defaults to your NID"
+              label={tr("Document / ID Reference (Optional)")}
+              placeholder={tr("Defaults to your NID")}
               value={docNumber}
               onChange={(e) => setDocNumber(e.target.value)}
             />
@@ -385,11 +387,11 @@ export const TenantProfilePage: React.FC = () => {
               >
                 {uploading ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Uploading...
+                    <Loader2 className="h-4 w-4 animate-spin" /> {' '}{tr("Uploading...")}
                   </>
                 ) : (
                   <>
-                    <Upload className="h-4 w-4" /> Choose File &amp; Upload
+                    <Upload className="h-4 w-4" /> {' '}{tr("Choose File & Upload")}
                   </>
                 )}
               </Button>
@@ -398,7 +400,7 @@ export const TenantProfilePage: React.FC = () => {
 
           {documents.length === 0 ? (
             <p className="text-xs text-slate-500 text-center py-6 bg-slate-50 rounded-xl border border-slate-100">
-              No identity documents uploaded yet. Upload your NID Front &amp; Back or Work / Institution ID for verification.
+              {tr("No identity documents uploaded yet. Upload your NID Front & Back or Work / Institution ID for verification.")}
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -435,7 +437,7 @@ export const TenantProfilePage: React.FC = () => {
                       type="button"
                       onClick={() => handleDeleteDoc(doc.id)}
                       className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                      title="Delete Document"
+                      title={tr("Delete Document")}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -452,12 +454,12 @@ export const TenantProfilePage: React.FC = () => {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Home className="h-5 w-5 text-teal-600" />
-            <h2 className="text-base font-bold text-slate-800">My Residency History</h2>
+            <h2 className="text-base font-bold text-slate-800">{tr("My Residency History")}</h2>
           </div>
         </CardHeader>
         <CardBody>
           {history.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4">No residency check-in records found for your account.</p>
+            <p className="text-xs text-slate-500 py-4">{tr("No residency check-in records found for your account.")}</p>
           ) : (
             <div className="space-y-3">
               {history.map((h) => (
@@ -479,8 +481,8 @@ export const TenantProfilePage: React.FC = () => {
                   <div className="text-xs sm:text-right text-slate-600">
                     <p className="font-bold text-teal-700">৳{h.monthlyRent.toLocaleString()}/mo</p>
                     <p>
-                      In: {new Date(h.moveInDate).toLocaleDateString()}
-                      {h.moveOutDate ? ` → Out: ${new Date(h.moveOutDate).toLocaleDateString()}` : ' • Present'}
+                      {tr("In:")}{' '} {new Date(h.moveInDate).toLocaleDateString()}
+                      {h.moveOutDate ? ` → Out: ${new Date(h.moveOutDate).toLocaleDateString()}` : tr("• Present")}
                     </p>
                   </div>
                 </div>
