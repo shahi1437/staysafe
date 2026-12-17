@@ -51,6 +51,10 @@ public interface ICommuteService
     /// <summary>What stands at this point of the map. Null when no service knows.</summary>
     Task<CommutePlaceDto?> PlaceAtAsync(double latitude, double longitude, CancellationToken ct = default);
     Task<List<CommuteResultDto>> EstimateAsync(CommuteRequestDto request, CancellationToken ct = default);
+    /// <summary>"none" without a key, otherwise what the map service said just now. The key itself is never returned.</summary>
+    Task<string> MapKeyStatusAsync(CancellationToken ct = default);
+    /// <summary>Saves the key unless the service calls it invalid. An empty key removes the saved one.</summary>
+    Task<string> SaveMapKeyAsync(string? key, CancellationToken ct = default);
 }
 
 public interface IPrivacyService

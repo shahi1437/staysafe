@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
@@ -22,7 +23,13 @@ public sealed class BarikoiClient
     private readonly string _folder;
     // Kept in memory for a day only: saves the monthly quota without building a copy of their data.
     private readonly MemoryCache _cache = new(new MemoryCacheOptions { SizeLimit = 3000 });
-    private DateTime _pausedUntil = DateTime.MinValue;
+    // Searching and naming a point count separately: a plan may allow one and not the other.
+    private readonly ConcurrentDictionary<string, DateTime> _pausedUntil = new();
+    private volatile bool _bangla = true;
+
+    /// <summary>The key saved in the admin panel. It comes before the settings file.</summary>
+    public string? SavedKey { get; set; }
+    public DateTime SavedKeyReadAt { get; set; } = DateTime.MinValue;
 
     public BarikoiClient(IConfiguration config, HttpClient http, string? folder = null)
     {
@@ -31,8 +38,15 @@ public sealed class BarikoiClient
         _folder = folder ?? AppContext.BaseDirectory;
     }
 
-    private string? Key()
+    public static string? Clean(string? key)
     {
+        key = key?.Trim().Trim('"', '\'', '\uFEFF').Trim();
+        return string.IsNullOrEmpty(key) ? null : key;
+    }
+
+    public string? Key()
+    {
+        if (Clean(SavedKey) is { } saved) return saved;
         var key = _config["Maps:BarikoiKey"];
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -46,13 +60,45 @@ public sealed class BarikoiClient
                 return null;
             }
         }
-        key = key?.Trim().Trim('"', '\'', '\uFEFF').Trim();
-        return string.IsNullOrEmpty(key) ? null : key;
+        return Clean(key);
+    }
+
+    /// <summary>Asks once with this key. Answers "ok", "invalid", "quota", "unreachable" or the refused status.</summary>
+    public async Task<string> CheckAsync(string key, CancellationToken ct)
+    {
+        _pausedUntil.Clear();
+        try
+        {
+            foreach (var bangla in new[] { true, false })
+            {
+                using var response = await _http.GetAsync(
+                    $"https://barikoi.xyz/v2/api/search/autocomplete/place?q=Khagan{(bangla ? "&bangla=true" : "")}&api_key={Uri.EscapeDataString(key)}", ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object) return "unexpected";
+                    _bangla = bangla;
+                    return "ok";
+                }
+                if ((int)response.StatusCode is 401 or 429) return (int)response.StatusCode == 401 ? "invalid" : "quota";
+                // Perhaps only the Bangla names are outside the plan: ask once more without them.
+                if (!bangla) return $"refused {(int)response.StatusCode}";
+            }
+        }
+        catch (JsonException)
+        {
+            return "unexpected";
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException)
+        {
+            return "unreachable";
+        }
+        return "unexpected";
     }
 
     public async Task<List<CommutePlaceDto>?> FindAsync(string text, CancellationToken ct)
     {
-        using var doc = await GetAsync($"find:{text.ToLowerInvariant()}", $"autocomplete/place?q={Uri.EscapeDataString(text)}&bangla=true", ct);
+        using var doc = await GetAsync($"find:{text.ToLowerInvariant()}", $"autocomplete/place?q={Uri.EscapeDataString(text)}{(_bangla ? "&bangla=true" : "")}", ct);
         if (doc == null || !doc.RootElement.TryGetProperty("places", out var list) || list.ValueKind != JsonValueKind.Array) return null;
         var places = list.EnumerateArray()
             .Select(e => Place(e, Number(e, "latitude"), Number(e, "longitude")))
@@ -63,7 +109,7 @@ public sealed class BarikoiClient
     public async Task<CommutePlaceDto?> AtAsync(double lat, double lng, CancellationToken ct)
     {
         var at = string.Create(CultureInfo.InvariantCulture, $"longitude={lng:0.0000}&latitude={lat:0.0000}");
-        using var doc = await GetAsync($"at:{at}", $"reverse/geocode?{at}&district=true&area=true&bangla=true", ct);
+        using var doc = await GetAsync($"at:{at}", $"reverse/geocode?{at}&district=true&area=true{(_bangla ? "&bangla=true" : "")}", ct);
         return doc != null && doc.RootElement.TryGetProperty("place", out var e) && e.ValueKind == JsonValueKind.Object ? Place(e, lat, lng) : null;
     }
 
@@ -86,7 +132,8 @@ public sealed class BarikoiClient
 
     private async Task<JsonDocument?> GetAsync(string cacheKey, string path, CancellationToken ct)
     {
-        if (Key() is not { } key || DateTime.UtcNow < _pausedUntil) return null;
+        var kind = path.Split('/')[0];
+        if (Key() is not { } key || (_pausedUntil.TryGetValue(kind, out var until) && DateTime.UtcNow < until)) return null;
         if (_cache.TryGetValue(cacheKey, out string? known)) return JsonDocument.Parse(known!);
         try
         {
@@ -94,7 +141,7 @@ public sealed class BarikoiClient
             if (!response.IsSuccessStatusCode)
             {
                 // Wrong key or quota used up: asking again for every visitor would only slow the site down.
-                if ((int)response.StatusCode is 401 or 402 or 403 or 429) _pausedUntil = DateTime.UtcNow + PauseAfterRefusal;
+                if ((int)response.StatusCode is 401 or 402 or 403 or 429) _pausedUntil[kind] = DateTime.UtcNow + PauseAfterRefusal;
                 return null;
             }
             var body = await response.Content.ReadAsStringAsync(ct);

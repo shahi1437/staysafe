@@ -129,6 +129,11 @@ if sys.argv[1] == "new":
     check("report a listing", call("POST", "/client/listing-trust/report", seeker, {"propertyId": home, "reason": "Other", "details": "test"}))
 
     # Version 5
+    check("map key, not for a tenant", call("GET", "/admin/map-key", tenant), 403)
+    boss = check("login admin", call("POST", "/admin/auth/login", body={"email": "admin@stayspace.com", "password": "Admin@12345"})) or {}
+    admin = boss.get("token") or boss.get("accessToken")
+    if (check("map key, wrong one", call("PUT", "/admin/map-key", admin, {"key": "not-a-real-key"})) or {}).get("status") != "invalid":
+        failed.append("the map service was not reached or a wrong key was accepted")
     check("name of a place on the map", call("GET", "/client/commute/places/at?lat=23.875&lng=90.3104"))
     check("a place abroad", call("GET", "/client/commute/places/at?lat=51&lng=0"), 400)
     if opens("/barikoi-key.txt")[0] != 404:

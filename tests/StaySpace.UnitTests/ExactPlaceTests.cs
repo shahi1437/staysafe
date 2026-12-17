@@ -76,6 +76,35 @@ public sealed class ExactPlaceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_key_saved_in_the_panel_works_at_once_and_is_not_readable_in_the_database()
+    {
+        var server = new Server(url => !url.Contains("barikoi") ? (HttpStatusCode.OK, Osm) : url.Contains("good-key") ? (HttpStatusCode.OK, Barikoi) : (HttpStatusCode.Unauthorized, "{}"));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = "server secret" }).Build();
+        var service = new CommuteService(_t.Db, config, null, new HttpClient(server));
+        Assert.Equal("none", await service.MapKeyStatusAsync());
+        Assert.Equal("invalid", await service.SaveMapKeyAsync("bad"));
+        Assert.Empty(_t.Db.GeoCacheEntries);
+        Assert.Equal("ok", await service.SaveMapKeyAsync("  good-key \n"));
+        Assert.Equal("barikoi", Assert.Single(await service.FindPlaceAsync("Dattapara")).Source);
+        Assert.DoesNotContain("good-key", Assert.Single(_t.Db.GeoCacheEntries).Value);
+
+        // After a restart it is read from the database; with another server secret it counts as missing.
+        Assert.Equal("ok", await new CommuteService(_t.Db, config, null, new HttpClient(server)).MapKeyStatusAsync());
+        Assert.Equal("none", await new CommuteService(_t.Db, Config(null), null, new HttpClient(server)).MapKeyStatusAsync());
+        Assert.Equal("none", await service.SaveMapKeyAsync(""));
+        Assert.Empty(_t.Db.GeoCacheEntries);
+    }
+
+    [Fact]
+    public async Task A_plan_without_Bangla_names_still_works()
+    {
+        var server = new Server(url => url.Contains("bangla") ? (HttpStatusCode.PaymentRequired, "{}") : (HttpStatusCode.OK, Barikoi));
+        var service = new CommuteService(_t.Db, Config("k"), null, new HttpClient(server));
+        Assert.Equal("ok", await service.MapKeyStatusAsync());
+        Assert.Equal("barikoi", Assert.Single(await service.FindPlaceAsync("Dattapara")).Source);
+    }
+
+    [Fact]
     public async Task A_point_gets_its_area_name_from_either_service()
     {
         var local = new Server(_ => (HttpStatusCode.OK, """{"place":{"address":"Khagan Bazar, Savar","area":"Khagan","district":"Dhaka"},"status":200}"""));
