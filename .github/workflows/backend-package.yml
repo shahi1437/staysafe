@@ -59,8 +59,33 @@ jobs:
       - name: Leave out what belongs to the server
         run: |
           rm -rf publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json publish_backend/*.db*
-          du -sh publish_backend publish_backend/* | sort -h | tail -4; ls publish_backend publish_backend/wwwroot | head -90
+          # MonsterASP runs Windows; the other systems' libraries would only fill the disk.
+          find publish_backend/runtimes -mindepth 1 -maxdepth 1 ! -name win ! -name win-x64 ! -name win-x86 -exec rm -rf {} +
+          find publish_backend/runtimes -name '*.pdb' -delete
+          du -sh publish_backend
+          test ! -e publish_backend/appsettings.Production.json
       - uses: actions/upload-artifact@v4
         with:
           name: stayspace-backend
           path: publish_backend
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stayspace-backend
+          path: site
+      - name: Start the package on Windows
+        env:
+          DatabaseProvider: Sqlite
+          Jwt__Key: only-for-this-throw-away-test-run-0123456789
+          ASPNETCORE_URLS: http://127.0.0.1:5080
+        run: |
+          cd site && (dotnet StaySpace.API.dll > ../site.log 2>&1 &)
+          for i in $(seq 1 40); do curl -fs http://127.0.0.1:5080/api/v1/health && curl -fs http://127.0.0.1:5080/api/v1/client/market/coming && exit 0; sleep 3; done
+          tail -50 ../site.log; exit 1
