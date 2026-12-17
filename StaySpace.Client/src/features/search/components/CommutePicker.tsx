@@ -1,6 +1,7 @@
 import React from 'react';
 import { GraduationCap, Search, X } from 'lucide-react';
 import { errorText, getData } from '../../../lib/apiHelpers';
+import { placeCredit } from '../../../lib/geoPlace';
 import { CAMPUSES } from '../../../data/campuses';
 import type { CommutePlace } from '../../../types/community.types';
 
@@ -96,7 +97,7 @@ export const CommutePicker: React.FC<CommutePickerProps> = ({ isBn, destination,
               </button>
             </li>
           ))}
-          <li className="px-4 py-1.5 text-[11px] text-slate-500">© OpenStreetMap contributors</li>
+          <li className="px-4 py-1.5 text-[11px] text-slate-500">{placeCredit(places)}</li>
         </ul>
       )}
     </div>

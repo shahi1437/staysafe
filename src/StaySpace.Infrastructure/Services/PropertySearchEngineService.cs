@@ -291,6 +291,9 @@ public class PropertySearchEngineService : ISearchEngineService
             result.IsRelatedFallback = fallbackItems.Count > 0;
         }
 
+        foreach (var home in items.Concat(result.RelatedSuggestions))
+            home.IsApproximateLocation = PropertyService.IsApproximate(home.Latitude, home.Longitude);
+
         sw.Stop();
         result.QueryElapsedMs = sw.ElapsedMilliseconds;
         return result;

@@ -52,6 +52,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
   commute,
 }) => {
   const navigate = useNavigate();
+  const isBn = useI18nStore((s) => s.lang) === 'bn';
 
   if (compact) {
     return (
@@ -84,7 +85,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           </button>
           {property.distanceKm != null && (
             <span className="absolute bottom-1.5 left-1.5 rounded-full bg-slate-900/85 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur">
-              {property.distanceKm} km away
+              {property.isApproximateLocation ? (isBn ? 'আনুমানিক ' : 'about ') : ''}{property.distanceKm} {isBn ? 'কিমি দূরে' : 'km away'}
             </span>
           )}
         </div>
@@ -196,7 +197,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
         </button>
         {property.distanceKm != null && (
           <div className="absolute bottom-3 left-3 rounded-full bg-teal-600/95 px-2.5 py-0.5 text-[11px] font-bold text-white backdrop-blur shadow">
-            {property.distanceKm} km away
+            {property.isApproximateLocation ? (isBn ? 'আনুমানিক ' : 'about ') : ''}{property.distanceKm} {isBn ? 'কিমি দূরে' : 'km away'}
           </div>
         )}
         {property.availableSeatCount > 0 && (

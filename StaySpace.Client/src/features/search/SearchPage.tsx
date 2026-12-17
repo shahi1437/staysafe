@@ -28,7 +28,7 @@ import { PropertyCard } from './components/PropertyCard';
 import { searchProperties } from './services/searchApi';
 import { isInside, type AreaPoints } from './components/MapExtras';
 import type { AreaName } from '../../lib/areaNames';
-import { findFirstPlace, kmBetween, locateErrorText, locateMe, ROUGH_FIX_METRES, type GpsFix } from '../../lib/geoPlace';
+import { findFirstPlace, kmBetween, locateErrorText, locateMe, placeAt, placeCredit, ROUGH_FIX_METRES, type GpsFix } from '../../lib/geoPlace';
 import { CommutePicker } from './components/CommutePicker';
 import { getData, postData } from '../../lib/apiHelpers';
 import { extractSearchSlots } from '../../lib/nlu/queryParser';
@@ -403,6 +403,14 @@ export const SearchPage: React.FC = () => {
       setMapCenter({ lat: firstPlace.latitude, lng: firstPlace.longitude, zoom: 14.2 });
   }, [firstPlace, isLoading, exactItems.length, filter.latitude]);
 
+  const { data: myPlace } = useQuery({
+    queryKey: ['place-at', gps?.lat.toFixed(3), gps?.lng.toFixed(3)],
+    queryFn: () => placeAt(gps!.lat, gps!.lng),
+    // A rough position would name the wrong area.
+    enabled: isUserGps && gps!.accuracy <= ROUGH_FIX_METRES,
+    staleTime: 3600_000,
+  });
+
   const nearbyAreas = useMemo(
     () =>
       areasOnMap
@@ -600,6 +608,13 @@ export const SearchPage: React.FC = () => {
         />
 
         <CommutePicker isBn={isBn} destination={destination} onChange={handleCommuteChange} />
+        {isUserGps && myPlace && (
+          <p className="text-xs text-slate-600">
+            {isBn ? 'আপনি এখন এখানে: ' : 'You are here: '}
+            <strong className="text-slate-800">{isBn ? myPlace.name : myPlace.address ?? myPlace.name}</strong>
+            <span className="ml-2 text-[11px] text-slate-500">{placeCredit([myPlace])}</span>
+          </p>
+        )}
         {typedPlaces && typedPlaces.length > 0 && !filter.latitude && (
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="font-semibold text-slate-600">{isBn ? 'ম্যাপে এই জায়গা:' : 'On the map:'}</span>
@@ -614,6 +629,7 @@ export const SearchPage: React.FC = () => {
                 {place.name.split(',').slice(0, 3).join(',')}
               </button>
             ))}
+            <span className="text-[11px] text-slate-500">{placeCredit(typedPlaces)}</span>
           </div>
         )}
         {!lowData && (viewMode === 'split' || mobileShowMap) && nearbyAreas.length > 0 && (

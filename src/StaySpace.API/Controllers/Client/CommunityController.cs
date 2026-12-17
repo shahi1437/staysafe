@@ -164,6 +164,10 @@ public class CommuteController : ControllerBase
     public async Task<IActionResult> FindPlace([FromQuery] string? q, CancellationToken ct) =>
         Ok(ApiResponse<List<CommutePlaceDto>>.Success(await _service.FindPlaceAsync(q ?? string.Empty, ct)));
 
+    [HttpGet("places/at")]
+    public async Task<IActionResult> PlaceAt([FromQuery] double lat, [FromQuery] double lng, CancellationToken ct) =>
+        Ok(ApiResponse<CommutePlaceDto?>.Success(await _service.PlaceAtAsync(lat, lng, ct)));
+
     [HttpPost("estimates")]
     public async Task<IActionResult> Estimate([FromBody] CommuteRequestDto request, CancellationToken ct) =>
         Ok(ApiResponse<List<CommuteResultDto>>.Success(await _service.EstimateAsync(request, ct)));

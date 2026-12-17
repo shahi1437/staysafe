@@ -53,6 +53,11 @@ export async function findFirstPlace(queries: string[]): Promise<CommutePlace | 
   return null;
 }
 
+export const placeAt = (lat: number, lng: number) =>
+  getData<CommutePlace | null>('/client/commute/places/at', { lat, lng }).catch(() => null);
+
+export const placeCredit = (places: CommutePlace[]) => (places[0]?.source === 'barikoi' ? '© Barikoi' : '© OpenStreetMap contributors');
+
 export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
   const x = (bLng - aLng) * 111.32 * Math.cos((((aLat + bLat) / 2) * Math.PI) / 180);
   return Math.hypot(x, (bLat - aLat) * 110.574);

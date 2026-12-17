@@ -85,6 +85,7 @@ public class PropertyService : IPropertyService
             HouseHoldingNumber = property.HouseHoldingNumber,
             Latitude = property.Latitude,
             Longitude = property.Longitude,
+            IsApproximateLocation = IsApproximate(property.Latitude, property.Longitude),
             FlatSizeSqFt = property.FlatSizeSqFt,
             RoomCount = property.RoomCount > 0 ? property.RoomCount : property.Rooms.Count,
             BaseRent = property.BaseRent,
@@ -173,6 +174,7 @@ public class PropertyService : IPropertyService
             LastConfirmedAt = p.LastConfirmedAt is { } at ? Text.AsUtc(at) : null,
             Latitude = p.Latitude,
             Longitude = p.Longitude,
+            IsApproximateLocation = IsApproximate(p.Latitude, p.Longitude),
             AvailableSeatCount = p.Rooms.SelectMany(r => r.Seats).Count(s => s.Status == SeatStatus.Available),
             Amenities = p.PropertyAmenities.Select(pa => pa.Amenity.Name).ToList(),
             Images = p.Images.OrderBy(i => i.DisplayOrder).Select(i => i.ImageUrl).ToList(),
@@ -541,6 +543,19 @@ public class PropertyService : IPropertyService
         ("bogra", 24.8465, 89.3778), ("bhola", 22.6859, 90.6482), ("feni", 23.0232, 91.3841),
     };
 
+    private static readonly (string Name, double Lat, double Lng)[] DhakaAreas =
+    {
+        ("dhanmondi", 23.7465, 90.3760), ("bashundhara", 23.8135, 90.4255), ("ashulia", 23.8998, 90.3231),
+        ("savar", 23.8763, 90.2662), ("mirpur", 23.8069, 90.3687), ("uttara", 23.8759, 90.3795), ("mohammadpur", 23.7655, 90.3589),
+    };
+
+    private static readonly HashSet<(double, double)> StandInPoints = new(
+        Districts.Concat(DhakaAreas).Append((Name: "dhaka", DhakaCenter.Lat, DhakaCenter.Lng)).Select(d => (Math.Round(d.Lat, 4), Math.Round(d.Lng, 4))));
+
+    /// <summary>True when the listing stands at the middle of its area or district because nobody placed a pin.</summary>
+    public static bool IsApproximate(double? lat, double? lng) =>
+        lat is not { } a || lng is not { } b || StandInPoints.Contains((Math.Round(a, 4), Math.Round(b, 4)));
+
     private static (double Lat, double Lng)? PinFrom(CreatePropertyDto dto)
     {
         if (dto.Latitude is not { } lat || dto.Longitude is not { } lng) return null;
@@ -559,12 +574,9 @@ public class PropertyService : IPropertyService
             if (cityName.Contains(d.Name)) return (d.Lat, d.Lng);
 
         var key = $"{area} {city}".ToLowerInvariant();
-        if (key.Contains("dhanmondi")) return (23.7465, 90.3760);
-        if (key.Contains("bashundhara")) return (23.8135, 90.4255);
-        if (key.Contains("savar") || key.Contains("ashulia") || key.Contains("diu")) return (23.8763, 90.2662);
-        if (key.Contains("mirpur")) return (23.8069, 90.3687);
-        if (key.Contains("uttara")) return (23.8759, 90.3795);
-        if (key.Contains("mohammadpur")) return (23.7655, 90.3589);
+        foreach (var d in DhakaAreas)
+            if (key.Contains(d.Name)) return (d.Lat, d.Lng);
+        if (key.Contains("diu")) return (23.8998, 90.3231);
 
         // Outside Dhaka city some owners write the district in the area field.
         if (!cityName.Contains("dhaka"))

@@ -7,9 +7,9 @@ import type { Pin } from './LocationPicker';
 // The map library is large, so it loads only when the owner opens the map.
 const LocationPicker = React.lazy(() => import('./LocationPicker'));
 
-export const LocationField: React.FC<{ value: Pin | null; onChange: (pin: Pin) => void; hint?: string }> = ({ value, onChange, hint }) => {
+export const LocationField: React.FC<{ value: Pin | null; onChange: (pin: Pin) => void; hint?: string; startOpen?: boolean; onUnavailable?: () => void }> = ({ value, onChange, hint, startOpen = false, onUnavailable }) => {
   const isBn = useI18nStore((s) => s.lang) === 'bn';
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(startOpen);
   return (
     <div className="rounded-2xl border border-teal-200 bg-teal-50/50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -30,7 +30,7 @@ export const LocationField: React.FC<{ value: Pin | null; onChange: (pin: Pin) =
       {open && (
         <div className="mt-3">
           <React.Suspense fallback={<Loading />}>
-            <LocationPicker value={value} onChange={onChange} isBn={isBn} hint={hint} />
+            <LocationPicker value={value} onChange={onChange} isBn={isBn} hint={hint} onUnavailable={onUnavailable} />
           </React.Suspense>
         </div>
       )}

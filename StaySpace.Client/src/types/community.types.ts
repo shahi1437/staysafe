@@ -97,6 +97,10 @@ export interface CommutePlace {
   name: string;
   latitude: number;
   longitude: number;
+  address?: string;
+  area?: string;
+  district?: string;
+  source?: 'barikoi' | 'osm';
 }
 
 export interface CommuteResult {

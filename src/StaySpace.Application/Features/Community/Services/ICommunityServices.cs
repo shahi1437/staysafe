@@ -48,6 +48,8 @@ public interface IScamDetectionService
 public interface ICommuteService
 {
     Task<List<CommutePlaceDto>> FindPlaceAsync(string query, CancellationToken ct = default);
+    /// <summary>What stands at this point of the map. Null when no service knows.</summary>
+    Task<CommutePlaceDto?> PlaceAtAsync(double latitude, double longitude, CancellationToken ct = default);
     Task<List<CommuteResultDto>> EstimateAsync(CommuteRequestDto request, CancellationToken ct = default);
 }
 
