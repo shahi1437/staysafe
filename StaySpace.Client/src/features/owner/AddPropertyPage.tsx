@@ -17,6 +17,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
 import toast from 'react-hot-toast';
+import { findDistrict } from '../../lib/districtName';
 import { placeAt } from '../../lib/geoPlace';
 import { LocationField } from '../../components/properties/LocationField';
 import type { Pin } from '../../components/properties/LocationPicker';
@@ -134,10 +135,13 @@ export const AddPropertyPage: React.FC = () => {
     if (getValues('area')?.trim()) return;
     const place = await placeAt(at.latitude, at.longitude);
     if (!place?.area || run !== pinRun.current || getValues('area')?.trim()) return;
-    const division = BANGLADESH_DIVISIONS.find((d) => place.district && d.districts.includes(place.district));
-    if (division) {
-      setValue('division', division.division);
-      setValue('city', place.district!);
+    const found = await findDistrict(place.district);
+    if (run !== pinRun.current) return;
+    if (found) {
+      setValue('division', found.division);
+      setValue('city', found.city);
+    } else {
+      toast(isBn ? 'জেলা নিজে বেছে নিন।' : 'Please choose the district yourself.');
     }
     setValue('area', place.area, { shouldDirty: true, shouldValidate: true });
     if (!getValues('address')?.trim() && place.address) setValue('address', place.address, { shouldDirty: true, shouldValidate: true });
