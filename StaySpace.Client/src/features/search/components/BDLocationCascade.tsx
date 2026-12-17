@@ -21,6 +21,7 @@ interface BDLocationCascadeProps {
     zoom: number;
     cityQuery?: string;
     areaQuery?: string;
+    placeQueries?: string[];
     label: string;
   }) => void;
 }
@@ -119,6 +120,7 @@ export const BDLocationCascade: React.FC<BDLocationCascadeProps> = ({
       zoom: resolved.zoom,
       cityQuery: resolved.cityQuery,
       areaQuery: resolved.areaQuery,
+      placeQueries: resolved.placeQueries,
       label: isBn ? resolved.labelBn : resolved.labelEn,
     });
     if (!keepOpen) setOpen(false);

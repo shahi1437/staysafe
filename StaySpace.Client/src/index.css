@@ -235,3 +235,16 @@
   background-color: var(--bg-card);
   color: var(--text-primary);
 }
+
+/* Names of neighbourhoods on the map: readable on the street, dark and satellite styles alike. */
+.stayspace-area {
+  color: #134e4a;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 4px #fff, 1px 1px 0 #fff, -1px -1px 0 #fff;
+}
+.stayspace-area:hover,
+.stayspace-area:focus-visible {
+  border-radius: 9999px;
+  background: #0f766e;
+  color: #fff;
+  text-shadow: none;
+}

@@ -16,6 +16,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { MapExtras, type AreaPoints } from './MapExtras';
+import { attachAreaNames, type AreaName } from '../../../lib/areaNames';
 import { resolveMediaUrl } from '../../../lib/apiClient';
 import { useThemeStore } from '../../../store/themeStore';
 import { useI18nStore } from '../../../store/i18nStore';
@@ -199,6 +200,11 @@ interface InteractivePropertyMapProps {
   radiusKm?: number;
   showRadius?: boolean;
   isUserGps?: boolean;
+  /** Device error in metres, shown beside "You". */
+  gpsAccuracy?: number;
+  onMoveUser: (lat: number, lng: number) => void;
+  onPickArea: (area: AreaName) => void;
+  onAreas: (areas: AreaName[]) => void;
   hoveredId: string | null;
   selectedId: string | null;
   onHoverProperty: (id: string | null) => void;
@@ -218,6 +224,10 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   radiusKm = 5,
   showRadius = false,
   isUserGps = false,
+  gpsAccuracy,
+  onMoveUser,
+  onPickArea,
+  onAreas,
   hoveredId,
   selectedId,
   onHoverProperty,
@@ -231,7 +241,7 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   const isBn = lang === 'bn';
 
   const initialMapTheme: MapVisualTheme =
-    theme === 'dark' ? 'dark' : theme === 'custom' ? 'teal' : 'light';
+    theme === 'dark' ? 'dark' : 'teal';
   const [mapTheme, setMapTheme] = useState<MapVisualTheme>(initialMapTheme);
   const [mapMoved, setMapMoved] = useState(false);
   const [webglError, setWebglError] = useState(false);
@@ -246,11 +256,15 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   // "Search this area" keeps the zoom the person chose instead of fitting the circle.
   const keepZoomAtRef = useRef('');
 
+  const callbacksRef = useRef({ onMoveUser, onPickArea, onAreas });
+  callbacksRef.current = { onMoveUser, onPickArea, onAreas };
+
   const radiusDataRef = useRef({ lat: center.lat, lng: center.lng, radiusKm, showRadius });
   radiusDataRef.current = { lat: center.lat, lng: center.lng, radiusKm, showRadius };
 
   useEffect(() => {
-    setMapTheme(theme === 'dark' ? 'dark' : theme === 'custom' ? 'teal' : 'light');
+    // The street map is the one that shows lanes and places; the plain one stays a click away.
+    setMapTheme(theme === 'dark' ? 'dark' : 'teal');
   }, [theme]);
 
   const drawRadiusCircle = (map: maplibregl.Map) => {
@@ -353,7 +367,10 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
     setMapMoved(false);
     const move = { essential: true, duration: 700 };
     const automatic = { automatic: true };
-    if (showRadius && keepZoomAtRef.current !== `${center.lat},${center.lng},${radiusKm}`) {
+    if (showRadius && center.zoom >= 14) {
+      // One exact spot: show the streets around it, not the whole search circle.
+      map.flyTo({ ...move, center: [center.lng, center.lat], zoom: center.zoom }, automatic);
+    } else if (showRadius && keepZoomAtRef.current !== `${center.lat},${center.lng},${radiusKm}`) {
       keepZoomAtRef.current = '';
       const [dx, dy] = radiusInDegrees(center.lat, radiusKm);
       map.fitBounds(
@@ -390,14 +407,37 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
       <span class="absolute h-8 w-8 rounded-full bg-teal-500/35 animate-ping"></span>
       <span class="relative flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-teal-600 shadow-md"></span>
       <span class="absolute -top-7 whitespace-nowrap rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white shadow">${
-        isUserGps ? (isBn ? 'আপনি' : 'You') : `${radiusKm} km`
+        isUserGps
+          ? `${isBn ? 'আপনি' : 'You'}${gpsAccuracy ? ` ±${gpsAccuracy >= 1000 ? `${Math.round(gpsAccuracy / 1000)} km` : `${gpsAccuracy} m`}` : ''}`
+          : `${radiusKm} km`
       }</span>
     `;
 
-    centerMarkerRef.current = new maplibregl.Marker({ element: el })
+    const marker = new maplibregl.Marker({ element: el, draggable: isUserGps })
       .setLngLat([center.lng, center.lat])
       .addTo(map);
-  }, [center.lat, center.lng, showRadius, isUserGps, radiusKm, isBn]);
+    if (isUserGps) {
+      el.style.cursor = 'grab';
+      el.style.zIndex = '40';
+      el.title = isBn ? 'টেনে ঠিক জায়গায় বসান' : 'Drag to your exact place';
+      marker.on('dragend', () => {
+        const at = marker.getLngLat();
+        callbacksRef.current.onMoveUser(Number(at.lat.toFixed(5)), Number(at.lng.toFixed(5)));
+      });
+    }
+    centerMarkerRef.current = marker;
+  }, [center.lat, center.lng, showRadius, isUserGps, gpsAccuracy, radiusKm, isBn]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    return attachAreaNames(
+      map,
+      isBn,
+      (picked) => callbacksRef.current.onPickArea(picked),
+      (areas) => callbacksRef.current.onAreas(areas),
+    );
+  }, [isBn]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -528,12 +568,12 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   }
 
   return (
-    <div className="relative h-full min-h-[500px] w-full overflow-hidden rounded-2xl border border-slate-200 shadow-sm bg-slate-100">
+    <div className="relative isolate h-full min-h-[500px] w-full overflow-hidden rounded-2xl border border-slate-200 shadow-sm bg-slate-100">
       <div ref={containerRef} className="h-full min-h-[500px] w-full" />
 
       {/* Top-Center: Search This Area Pill */}
       {mapMoved && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20">
+        <div className="absolute top-36 sm:top-3 left-1/2 -translate-x-1/2 z-20">
           <button
             type="button"
             onClick={handleSearchThisArea}

@@ -27,8 +27,10 @@ import { BANGLADESH_VIEW, InteractivePropertyMap } from './components/Interactiv
 import { PropertyCard } from './components/PropertyCard';
 import { searchProperties } from './services/searchApi';
 import { isInside, type AreaPoints } from './components/MapExtras';
+import type { AreaName } from '../../lib/areaNames';
+import { findFirstPlace, kmBetween, locateErrorText, locateMe, ROUGH_FIX_METRES, type GpsFix } from '../../lib/geoPlace';
 import { CommutePicker } from './components/CommutePicker';
-import { postData } from '../../lib/apiHelpers';
+import { getData, postData } from '../../lib/apiHelpers';
 import { extractSearchSlots } from '../../lib/nlu/queryParser';
 import { useVoiceInput } from '../../lib/nlu/useVoiceInput';
 import { useDataModeStore } from '../../store/dataModeStore';
@@ -86,7 +88,11 @@ export const SearchPage: React.FC = () => {
     lng: filter.longitude ?? BANGLADESH_VIEW.lng,
     zoom: filter.latitude ? 13 : BANGLADESH_VIEW.zoom,
   });
-  const [isUserGps, setIsUserGps] = useState(Boolean(filter.latitude));
+  const [gps, setGps] = useState<GpsFix | null>(null);
+  const isUserGps = gps != null && filter.latitude === gps.lat && filter.longitude === gps.lng;
+  const [areasOnMap, setAreasOnMap] = useState<AreaName[]>([]);
+  // Raised by every new place, so a slow lookup cannot move the map away from it.
+  const placeRun = useRef(0);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -118,12 +124,11 @@ export const SearchPage: React.FC = () => {
 
   useEffect(() => {
     if (filter.latitude != null && filter.longitude != null) {
-      setIsUserGps(!destination);
-      setMapCenter({ lat: filter.latitude, lng: filter.longitude, zoom: 13 });
-    } else {
-      setIsUserGps(false);
+      const { latitude: lat, longitude: lng } = filter;
+      // Whoever set the place has already chosen the zoom.
+      setMapCenter((c) => (c.lat === lat && c.lng === lng ? c : { lat, lng, zoom: 13 }));
     }
-  }, [filter.latitude, filter.longitude, destination]);
+  }, [filter.latitude, filter.longitude]);
 
   useEffect(() => {
     if (!isAuthenticated || (user?.role !== 'Seeker' && user?.role !== 'Tenant')) {
@@ -186,51 +191,35 @@ export const SearchPage: React.FC = () => {
     }
   };
 
-  const handleNearMe = () => {
-    if (!navigator.geolocation) {
-      const fallback = { lat: 23.7465, lng: 90.376, r: filter.radiusKm ?? 10 };
-      setMapCenter({ lat: fallback.lat, lng: fallback.lng, zoom: 13 });
-      setIsUserGps(true);
-      setFilter({ latitude: fallback.lat, longitude: fallback.lng, radiusKm: fallback.r, sortBy: 'Nearest', pageNumber: 1 });
-      toast('Using Dhanmondi, Dhaka center for nearby matching.');
-      return;
-    }
+  /** Searches around one exact spot and shows its streets. */
+  const goTo = (lat: number, lng: number, radiusKm: number) => {
+    placeRun.current++;
+    setMapCenter({ lat, lng, zoom: 14.2 });
+    setSearchInput('');
+    setFilter({ latitude: lat, longitude: lng, radiusKm, query: undefined, sortBy: 'Nearest', pageNumber: 1 });
+  };
+
+  const handleNearMe = async () => {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        const lat = Number(pos.coords.latitude.toFixed(5));
-        const lng = Number(pos.coords.longitude.toFixed(5));
-        const r = filter.radiusKm ?? 10;
-        setMapCenter({ lat, lng, zoom: 13.4 });
-        setIsUserGps(true);
-        setFilter({
-          latitude: lat,
-          longitude: lng,
-          radiusKm: r,
-          query: undefined,
-          sortBy: 'Nearest',
-          pageNumber: 1,
-        });
+    try {
+      const fix = await locateMe();
+      setGps(fix);
+      goTo(fix.lat, fix.lng, filter.radiusKm ?? 10);
+      if (fix.accuracy > ROUGH_FIX_METRES) {
+        toast(
+          isBn
+            ? 'এই ডিভাইসে আনুমানিক জায়গা পাওয়া গেছে। ম্যাপে “আপনি” পিনটি টেনে ঠিক জায়গায় বসান।'
+            : 'This device only knows roughly where you are. Drag the “You” pin to the right place.',
+          { duration: 8000 },
+        );
+      } else {
         toast.success(isBn ? 'আপনার কাছাকাছি আবাসন দেখানো হচ্ছে!' : 'GPS active — showing nearest homes!');
-      },
-      () => {
-        setLocating(false);
-        const r = filter.radiusKm ?? 15;
-        setMapCenter({ lat: 23.8103, lng: 90.4125, zoom: 12 });
-        setIsUserGps(true);
-        setFilter({
-          latitude: 23.8103,
-          longitude: 90.4125,
-          radiusKm: r,
-          query: undefined,
-          sortBy: 'Nearest',
-          pageNumber: 1,
-        });
-        toast(isBn ? 'লোকেশন অনুমতি না থাকায় ঢাকার কেন্দ্র অনুযায়ী দেখানো হচ্ছে।' : 'Location permission skipped — showing nearby Dhaka center.');
-      },
-      { timeout: 6000 },
-    );
+      }
+    } catch (error) {
+      toast.error(locateErrorText(error, isBn), { duration: 8000 });
+    } finally {
+      setLocating(false);
+    }
   };
 
   const handleApplyBDHierarchy = (meta: {
@@ -239,10 +228,17 @@ export const SearchPage: React.FC = () => {
     zoom: number;
     cityQuery?: string;
     areaQuery?: string;
+    placeQueries?: string[];
     label: string;
   }) => {
     setMapCenter({ lat: meta.lat, lng: meta.lng, zoom: meta.zoom });
-    setIsUserGps(false);
+    const run = ++placeRun.current;
+    if (meta.placeQueries?.length) {
+      // The built-in list knows the middle of the district only; the map service knows the place itself.
+      void findFirstPlace(meta.placeQueries).then((place) => {
+        if (place && run === placeRun.current) goTo(place.latitude, place.longitude, 5);
+      });
+    }
     const radiusForZoom = meta.zoom >= 13.5 ? 10 : meta.zoom >= 11 ? 25 : 65;
     setSearchInput('');
     setFilter({
@@ -284,6 +280,7 @@ export const SearchPage: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    placeRun.current++;
     setFilter({
       query: searchInput.trim() || undefined,
       latitude: undefined,
@@ -295,6 +292,7 @@ export const SearchPage: React.FC = () => {
 
   const handleCommuteChange = (place: CommutePlace | null) => {
     setCommuteTo(place);
+    placeRun.current++;
     setFilter(
       place
         ? { latitude: place.latitude, longitude: place.longitude, radiusKm: 10, query: undefined, sortBy: 'Nearest', pageNumber: 1 }
@@ -334,7 +332,7 @@ export const SearchPage: React.FC = () => {
   const handleClearAll = () => {
     setSearchInput('');
     setBdLocation({});
-    setIsUserGps(false);
+    placeRun.current++;
     setSelectedId(null);
     setMapCenter(BANGLADESH_VIEW);
     resetFilter();
@@ -390,6 +388,34 @@ export const SearchPage: React.FC = () => {
     enabled: Boolean(destination) && visibleIds.length > 0,
     staleTime: 30 * 60_000,
   });
+  // Typing a place finds the place itself too, also when no listing carries that name.
+  const typedPlace = filter.query?.trim() ?? '';
+  const { data: typedPlaces } = useQuery({
+    queryKey: ['places', typedPlace.toLowerCase()],
+    queryFn: () => getData<CommutePlace[]>('/client/commute/places', { q: typedPlace }),
+    enabled: typedPlace.length > 2 && !filter.latitude,
+    staleTime: 24 * 3600_000,
+    retry: false,
+  });
+  const firstPlace = typedPlaces?.[0];
+  useEffect(() => {
+    if (!isLoading && exactItems.length === 0 && firstPlace && !filter.latitude)
+      setMapCenter({ lat: firstPlace.latitude, lng: firstPlace.longitude, zoom: 14.2 });
+  }, [firstPlace, isLoading, exactItems.length, filter.latitude]);
+
+  const nearbyAreas = useMemo(
+    () =>
+      areasOnMap
+        .map((a) => ({
+          ...a,
+          km: kmBetween(mapCenter.lat, mapCenter.lng, a.lat, a.lng),
+          homes: mapProperties.filter((p) => p.latitude != null && p.longitude != null && kmBetween(p.latitude, p.longitude, a.lat, a.lng) <= 1.5).length,
+        }))
+        .sort((a, b) => a.km - b.km)
+        .slice(0, 14),
+    [areasOnMap, mapCenter.lat, mapCenter.lng, mapProperties],
+  );
+
   const commuteFor = (propertyId: string) =>
     destination ? commutes?.find((c) => c.propertyId === propertyId) : undefined;
 
@@ -425,7 +451,11 @@ export const SearchPage: React.FC = () => {
           {filter.latitude && (
             <select
               value={filter.radiusKm ?? 10}
-              onChange={(e) => setFilter({ radiusKm: Number(e.target.value), pageNumber: 1 })}
+              onChange={(e) => {
+                // Show the whole new circle.
+                setMapCenter((c) => ({ ...c, zoom: 13 }));
+                setFilter({ radiusKm: Number(e.target.value), pageNumber: 1 });
+              }}
               aria-label="Search radius in km"
               className="rounded-xl border border-teal-300 bg-teal-50 px-3 py-2.5 text-xs font-bold text-teal-800 focus:outline-none cursor-pointer"
             >
@@ -570,6 +600,38 @@ export const SearchPage: React.FC = () => {
         />
 
         <CommutePicker isBn={isBn} destination={destination} onChange={handleCommuteChange} />
+        {typedPlaces && typedPlaces.length > 0 && !filter.latitude && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-slate-600">{isBn ? 'ম্যাপে এই জায়গা:' : 'On the map:'}</span>
+            {typedPlaces.slice(0, 4).map((place) => (
+              <button
+                key={`${place.latitude},${place.longitude}`}
+                type="button"
+                title={place.name}
+                onClick={() => goTo(place.latitude, place.longitude, 3)}
+                className="max-w-72 truncate rounded-full border border-teal-300 bg-teal-50 px-3 py-1.5 font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
+              >
+                {place.name.split(',').slice(0, 3).join(',')}
+              </button>
+            ))}
+          </div>
+        )}
+        {!lowData && (viewMode === 'split' || mobileShowMap) && nearbyAreas.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs" data-testid="nearby-areas">
+            <span className="shrink-0 font-semibold text-slate-600">{isBn ? 'আশেপাশের এলাকা:' : 'Areas nearby:'}</span>
+            {nearbyAreas.map((a) => (
+              <button
+                key={`${a.name}${a.lat}`}
+                type="button"
+                onClick={() => goTo(a.lat, a.lng, 3)}
+                className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:border-teal-400 hover:text-teal-700 cursor-pointer"
+              >
+                {a.name}
+                {a.homes > 0 && <span className="ml-1.5 text-teal-700">{isBn ? `${a.homes.toLocaleString('bn-BD')}টি বাসা` : `${a.homes} homes`}</span>}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Row 3: Quick Property Type & Sort Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -785,13 +847,20 @@ export const SearchPage: React.FC = () => {
               radiusKm={filter.radiusKm ?? 10}
               showRadius={Boolean(filter.latitude)}
               isUserGps={isUserGps}
+              gpsAccuracy={isUserGps ? gps?.accuracy : undefined}
+              onMoveUser={(lat, lng) => {
+                setGps({ lat, lng, accuracy: 0 });
+                goTo(lat, lng, filter.radiusKm ?? 10);
+              }}
+              onPickArea={(a) => goTo(a.lat, a.lng, 3)}
+              onAreas={setAreasOnMap}
               hoveredId={hoveredId}
               selectedId={selectedId}
               onHoverProperty={setHoveredId}
               onSelectProperty={setSelectedId}
               onSearchBounds={(lat, lng, rKm) => {
-                setIsUserGps(false);
-                setMapCenter({ lat, lng, zoom: mapCenter.zoom });
+                placeRun.current++;
+                setMapCenter({ lat, lng, zoom: Math.min(13.9, mapCenter.zoom) });
                 setFilter({
                   latitude: lat,
                   longitude: lng,
@@ -803,6 +872,7 @@ export const SearchPage: React.FC = () => {
               }}
               onTriggerGps={handleNearMe}
               onShowCountry={() => {
+                placeRun.current++;
                 setSearchInput('');
                 setBdLocation({});
                 setMapCenter(BANGLADESH_VIEW);
@@ -851,7 +921,7 @@ export const SearchPage: React.FC = () => {
       )}
 
       {/* Mobile Floating Thumb-Zone Switcher (List <-> Map) */}
-      <div className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30">
+      <div className="lg:hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-30">
         <button
           type="button"
           onClick={() => {

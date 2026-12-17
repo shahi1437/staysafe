@@ -3,6 +3,7 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { LocateFixed, Search } from 'lucide-react';
+import { attachAreaNames } from '../../lib/areaNames';
 import { errorText, getData } from '../../lib/apiHelpers';
 import type { CommutePlace } from '../../types/community.types';
 
@@ -17,6 +18,8 @@ interface LocationPickerProps {
   value: Pin | null;
   onChange: (pin: Pin) => void;
   isBn: boolean;
+  /** The area and city already typed in the form. */
+  hint?: string;
 }
 
 const STREETS = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
@@ -24,13 +27,13 @@ const round = (n: number) => Number(n.toFixed(6));
 export const isInBangladesh = (p: Pin) => p.latitude > 20.3 && p.latitude < 26.8 && p.longitude > 87.9 && p.longitude < 92.8;
 
 /** Lets the owner put the pin on the actual house. Without it a listing sits in the middle of its district. */
-const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn }) => {
+const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn, hint = '' }) => {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
-  const [text, setText] = useState('');
+  const [text, setText] = useState(hint);
   const [places, setPlaces] = useState<CommutePlace[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,13 @@ const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn }
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map) return;
+    // A name only brings the owner close; the pin itself still goes on the house.
+    return attachAreaNames(map, isBn, (a) => map.flyTo({ center: [a.lng, a.lat], zoom: 16 }));
+  }, [isBn]);
+
+  useEffect(() => {
+    const map = mapRef.current;
     if (!map || !value) return;
     if (!markerRef.current) {
       const marker = new maplibregl.Marker({ color: '#0d9488', draggable: true });
@@ -104,6 +114,11 @@ const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn }
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    // Offers the typed area at once, so the owner does not start from the whole country.
+    if (!value && hint) void find();
+  }, []);
 
   const useMyPlace = () =>
     navigator.geolocation?.getCurrentPosition(

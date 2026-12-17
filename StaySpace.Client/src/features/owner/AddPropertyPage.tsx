@@ -318,7 +318,7 @@ export const AddPropertyPage: React.FC = () => {
                 />
               </div>
 
-              <LocationField value={pin} onChange={setPin} />
+              <LocationField value={pin} onChange={setPin} hint={[form.area, form.city].filter(Boolean).join(', ')} />
 
               {(errors.title || errors.area || errors.address) && (
                 <p className="text-xs text-rose-600 font-medium">
