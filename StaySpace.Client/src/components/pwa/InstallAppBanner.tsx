@@ -37,7 +37,7 @@ export const InstallAppBanner: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 left-3 sm:left-5 z-40 max-w-[320px] rounded-2xl border border-teal-200 bg-white/95 backdrop-blur-md p-3.5 shadow-xl">
+    <div className="fixed bottom-20 lg:bottom-4 left-3 sm:left-5 z-40 max-w-[320px] rounded-2xl border border-teal-200 bg-white/95 backdrop-blur-md p-3.5 shadow-xl">
       <div className="flex items-start gap-3">
         <img
           src="/pwa-192x192.png"

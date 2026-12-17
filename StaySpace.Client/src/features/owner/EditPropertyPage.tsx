@@ -280,7 +280,7 @@ export const EditPropertyPage: React.FC = () => {
               <Input label={tr("Full Physical Address")} {...register('address', { required: true })} />
             </div>
 
-            <LocationField value={pin ?? savedPin} onChange={setPin} />
+            <LocationField value={pin ?? savedPin} onChange={setPin} hint={[watch('area'), watch('city')].filter(Boolean).join(', ')} />
           </CardBody>
         </Card>
 

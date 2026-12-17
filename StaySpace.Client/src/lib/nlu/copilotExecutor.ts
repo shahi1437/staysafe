@@ -117,7 +117,7 @@ async function resolveGpsCoordinates(): Promise<{
       () => {
         resolve({ lat: 23.8103, lng: 90.4125, fallbackUsed: true });
       },
-      { timeout: 5500, enableHighAccuracy: false },
+      { timeout: 8000, enableHighAccuracy: true },
     );
   });
 }

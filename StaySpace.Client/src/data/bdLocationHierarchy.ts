@@ -531,6 +531,8 @@ export function resolveHierarchyCenter(selection: BDLocationSelection): {
   zoom: number;
   cityQuery?: string;
   areaQuery?: string;
+  /** Names to look up on the map, most precise first. Absent when the position above is already the place. */
+  placeQueries?: string[];
   labelEn: string;
   labelBn: string;
 } {
@@ -562,6 +564,14 @@ export function resolveHierarchyCenter(selection: BDLocationSelection): {
       zoom: areaObj || cleanWard ? 13.8 : 12.6,
       cityQuery: dist?.name,
       areaQuery: areaName || (upa.isMetro ? cleanThana : upa.name),
+      placeQueries:
+        cleanWard || areaName || upa.lat == null
+          ? [
+              ...(cleanWard ? [[cleanWard, cleanThana, dist?.name], [cleanWard, dist?.name]] : []),
+              ...(areaName ? [[areaName, cleanThana, dist?.name], [areaName, dist?.name]] : []),
+              [cleanThana, dist?.name],
+            ].map((q) => q.filter(Boolean).join(', '))
+          : undefined,
       labelEn: [dist?.name, upa.name, areaObj?.name, cleanWard].filter(Boolean).join(' › '),
       labelBn: [dist?.bnName, upa.bnName, areaObj?.bnName, cleanWard].filter(Boolean).join(' › '),
     };
