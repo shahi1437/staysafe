@@ -85,10 +85,10 @@ if sys.argv[1] == "new":
     check("family view", call("GET", f"/client/home-life/family/{link}"))
 
     start = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    check("visit slot", call("POST", "/client/visits/slots", owner, {"propertyId": home, "startsAt": start, "durationMinutes": 30}))
+    check("visit slot", call("POST", "/client/visits", owner, {"propertyId": home, "startsAt": start, "durationMinutes": 30}))
     slots = check("visit slots", call("GET", "/client/visits/owner", owner)) or []
     free = [s for s in slots if s["status"] == "Open"]
-    check("book a visit", call("POST", f"/client/visits/slots/{free[0]['id']}/book", seeker))
+    check("book a visit", call("POST", f"/client/visits/{free[0]['id']}/book", seeker))
     code = [v.get("meetCode") for v in check("visitor's code", call("GET", "/client/visits/mine", seeker)) or []]
     theirs = [v.get("meetCode") for v in check("owner's code", call("GET", "/client/visits/owner", owner)) or []]
     if not code or not code[0] or code[0] not in theirs:

@@ -42,7 +42,7 @@ jobs:
           dotnet publish /tmp/previous/src/StaySpace.API/StaySpace.API.csproj -c Release -o /tmp/previous_backend
       - name: Start the previous version, then update it
         run: |
-          counts() { psql -h 127.0.0.1 -U postgres -d stayspace -Atc "select format('select %L || count(*) from %I', tablename || ' ', tablename) from pg_tables where schemaname='public' order by tablename" | psql -h 127.0.0.1 -U postgres -d stayspace -At; }
+          counts() { psql -h 127.0.0.1 -U postgres -d stayspace -Atc "select format('select %L || count(*) from %I;', tablename || ' ', tablename) from pg_tables where schemaname='public' order by tablename" | psql -h 127.0.0.1 -U postgres -d stayspace -At; }
           start() { (cd "$1" && exec env ASPNETCORE_ENVIRONMENT="$2" dotnet StaySpace.API.dll > "/tmp/$3.log" 2>&1) & for i in $(seq 1 60); do curl -fs http://127.0.0.1:5080/api/v1/health >/dev/null && return 0; sleep 2; done; tail -60 "/tmp/$3.log"; return 1; }
           stop() { pkill -f StaySpace.API.dll || true; sleep 3; }
           psql -h 127.0.0.1 -U postgres -c 'create database stayspace'
