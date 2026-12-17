@@ -1,0 +1,27 @@
+name: Backend package
+
+# Builds the folder that goes to MonsterASP. It holds no secrets: appsettings.Production.json stays on the server.
+on:
+  push:
+    branches: [chore/backend-package]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet publish src/StaySpace.API/StaySpace.API.csproj -c Release -o publish_backend
+      - name: Leave out what belongs to the server
+        run: rm -rf publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stayspace-backend
+          path: publish_backend
+          include-hidden-files: false
