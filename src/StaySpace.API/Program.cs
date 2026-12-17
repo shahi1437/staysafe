@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StaySpace.API.Extensions;
@@ -84,6 +85,11 @@ builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<IEmailDeliveryService, BrevoEmailDeliveryService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<DemoAccountService>();
+builder.Services.AddScoped<ManualPaymentService>();
+builder.Services.AddScoped<ListingTrustService>();
+builder.Services.AddScoped<MessService>();
+builder.Services.AddScoped<HomeMarketService>();
+builder.Services.AddScoped<HomeLifeService>();
 builder.Services.AddScoped<ISearchEngineService, PropertySearchEngineService>();
 builder.Services.AddScoped<IPropertyService, PropertyService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
@@ -127,6 +133,8 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("maps", http => PerMinute(http, 20));
     options.AddPolicy("photos", http => PerMinute(http, 300));
     options.AddPolicy("demo", http => PerMinute(http, 20));
+    options.AddPolicy("auth", http => PerMinute(http, 20));
+    options.AddPolicy("ai", http => PerMinute(http, 15));
 });
 
 // 4. Authentication & JWT Bearer configuration
@@ -138,6 +146,7 @@ if (string.IsNullOrWhiteSpace(jwtKey) || jwtKey.Length < 32)
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "StaySpace.API";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "StaySpace.Client";
 
+builder.Services.AddMemoryCache();
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -167,6 +176,27 @@ builder.Services.AddAuthentication(options =>
             if (context.HttpContext.Request.Path.StartsWithSegments("/api/v1/live"))
                 context.Token = context.Request.Query["access_token"].FirstOrDefault() ?? context.Token;
             return Task.CompletedTask;
+        },
+        // A token lives for days. Without this check a deactivated or deleted account could keep using it.
+        OnTokenValidated = async context =>
+        {
+            var services = context.HttpContext.RequestServices;
+            var id = context.Principal?.GetUserIdOrNull();
+            var account = id == null ? null : await services.GetRequiredService<IMemoryCache>().GetOrCreateAsync($"account:{id}", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30);
+                var found = await services.GetRequiredService<StaySpaceDbContext>().Users.AsNoTracking()
+                    .Where(u => u.Id == id && u.IsActive && !u.IsDeleted)
+                    .Select(u => new { u.Role, u.TokenVersion })
+                    .FirstOrDefaultAsync();
+                return found == null ? null : $"{found.Role}|{found.TokenVersion}";
+            });
+            var isStaffToken = context.Principal!.IsInRole("SuperAdmin") || context.Principal.IsInRole("Police");
+            // Tokens from before this check carry no version and count as version 0.
+            var version = context.Principal.FindFirst(TokenService.VersionClaim)?.Value ?? "0";
+            var parts = account?.Split('|');
+            if (parts == null || parts[1] != version || (isStaffToken && !context.Principal.IsInRole(parts[0])))
+                context.Fail("This account is no longer active.");
         }
     };
 });
@@ -253,13 +283,18 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new PublicFileProvider(webRootPath)
 });
 
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+// The API map helps developers, and attackers. On the live site it is off unless Swagger:Enabled is "true".
+var showSwagger = app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled");
+if (showSwagger)
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "StaySpace API v1");
-    c.RoutePrefix = "swagger";
-    c.DocumentTitle = "StaySpace API Documentation";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "StaySpace API v1");
+        c.RoutePrefix = "swagger";
+        c.DocumentTitle = "StaySpace API Documentation";
+    });
+}
 
 app.UseCors("StaySpaceCorsPolicy");
 
@@ -289,7 +324,7 @@ app.MapGet("/api/v1/health", async (StaySpaceDbContext db, CancellationToken ct)
     await db.Database.CanConnectAsync(ct)
         ? Results.Ok(new { status = "ok" })
         : Results.Json(new { status = "database unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable));
-app.MapGet("/", () => Results.Redirect("/swagger"));
+app.MapGet("/", () => Results.Redirect(showSwagger ? "/swagger" : "/api/v1/health"));
 
 // 8. Auto-migrate schema & seed demo data on initial run
 using (var scope = app.Services.CreateScope())
@@ -315,7 +350,10 @@ using (var scope = app.Services.CreateScope())
         }
 
         logger.LogInformation("Running schema updates and initial seed data...");
-        await DatabaseSeeder.SeedAsync(db);
+        // Sample people, homes and passwords belong on a developer's computer, never on the live site.
+        var sampleData = app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Seed:SampleData");
+        await DatabaseSeeder.SeedAsync(db, sampleData);
+        await DatabaseSeeder.SecureStaffAccountsAsync(db, builder.Configuration["Seed:AdminEmail"], builder.Configuration["Seed:AdminPassword"], sampleData, logger);
         logger.LogInformation("Database seeded successfully.");
     }
     catch (Exception ex)

@@ -43,7 +43,7 @@ async function fetchKyc(): Promise<OwnerKycRecord[]> {
       submittedAt: k.submittedAt,
     }))
   } catch (err) {
-    console.error('Failed to load owner KYC from Supabase', err)
+    console.error('Failed to load owner KYC', err)
     return []
   }
 }
@@ -163,7 +163,7 @@ export default function OwnerKycPage() {
     },
     onSuccess: () => {
       setOpen(null)
-      toast.success('Owner identity verified and saved to Supabase!')
+      toast.success('Owner identity verified.')
       qc.invalidateQueries({ queryKey: ['owner-kyc'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
@@ -176,7 +176,7 @@ export default function OwnerKycPage() {
     },
     onSuccess: () => {
       setOpen(null)
-      toast.success('Owner KYC rejected in Supabase')
+      toast.success('Owner KYC rejected')
       qc.invalidateQueries({ queryKey: ['owner-kyc'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
@@ -232,7 +232,7 @@ export default function OwnerKycPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Owner KYC Verification</h1>
-          <p className="text-xs text-slate-500 mt-1">Review legal NID identity submissions and business trade documents from Supabase.</p>
+          <p className="text-xs text-slate-500 mt-1">Review legal NID identity submissions and business trade documents.</p>
           <div className="mt-3">
             <ExportButton
               name="owners"
@@ -270,7 +270,7 @@ export default function OwnerKycPage() {
       {isLoading ? (
         <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-6 w-6 text-indigo-600 animate-spin mr-2" />
-          <span className="text-sm text-slate-500">Loading KYC submissions from Supabase...</span>
+          <span className="text-sm text-slate-500">Loading KYC submissions...</span>
         </div>
       ) : filtered.length === 0 ? (
         <div className="py-20 text-center bg-white rounded-2xl border border-slate-100">

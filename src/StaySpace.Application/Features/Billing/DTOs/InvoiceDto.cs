@@ -20,6 +20,8 @@ public class InvoiceDto
     public decimal UtilityAmount { get; set; }
     public decimal PreviousDue { get; set; }
     public decimal TotalAmount { get; set; }
+    /// <summary>Total minus what was already paid on this bill.</summary>
+    public decimal RemainingAmount { get; set; }
 
     public InvoiceStatus Status { get; set; }
     public DateTime DueDate { get; set; }

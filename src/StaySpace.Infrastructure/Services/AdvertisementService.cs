@@ -115,6 +115,11 @@ public class AdvertisementService : IAdvertisementService
         if (ad.Status == "Removed")
             throw new ValidationException("Cannot edit a removed advertisement.");
 
+        // The approval was for the old text, so a changed one waits for the administrator again.
+        if (ad.IsApprovedByAdmin && (ad.Title != dto.Title.Trim() || ad.Description != dto.Description.Trim()
+                || (ad.TermsAndConditions ?? string.Empty) != (dto.TermsAndConditions?.Trim() ?? string.Empty)))
+            (ad.IsApprovedByAdmin, ad.Status) = (false, "PendingModeration");
+
         ad.Title = dto.Title.Trim();
         ad.Description = dto.Description.Trim();
         ad.MonthlyRent = dto.MonthlyRent;
@@ -176,7 +181,8 @@ public class AdvertisementService : IAdvertisementService
         {
             "Featured Banner" or "14 Days Banner" => (14, 899m, 20),
             "Top National" or "30 Days Featured" => (30, 1499m, 30),
-            _ => (Math.Clamp(dto.BoostDays > 0 ? dto.BoostDays : 7, 3, 30), 299m, 10)
+            // The cheapest pack is always seven days; the length is never taken from the request.
+            _ => (7, 299m, 10)
         };
 
         var now = DateTime.UtcNow;

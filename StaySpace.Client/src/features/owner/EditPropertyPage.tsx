@@ -8,6 +8,8 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
+import { LocationField } from '../../components/properties/LocationField';
+import type { Pin } from '../../components/properties/LocationPicker';
 import apiClient from '../../lib/apiClient';
 import { ALL_DIVISIONS, BANGLADESH_DIVISIONS } from '../../data/bangladeshLocations';
 import type { Property } from '../../types/property.types';
@@ -53,6 +55,9 @@ export const EditPropertyPage: React.FC = () => {
   const [loading, setLoading] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [images, setImages] = React.useState<string[]>([]);
+  // Null until the owner moves the pin, so an untouched map changes nothing.
+  const [pin, setPin] = React.useState<Pin | null>(null);
+  const [savedPin, setSavedPin] = React.useState<Pin | null>(null);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([]);
 
   const { register, handleSubmit, watch, reset } = useForm<EditPropertyForm>({
@@ -84,6 +89,7 @@ export const EditPropertyPage: React.FC = () => {
         const res = await apiClient.get(`/client/properties/${id}`);
         const p: Property = res.data?.data ?? res.data;
         if (!active || !p) return;
+        if (p.latitude != null && p.longitude != null) setSavedPin({ latitude: p.latitude, longitude: p.longitude });
 
         const divMatch = BANGLADESH_DIVISIONS.find((d) =>
           d.districts.some((dist) => dist.toLowerCase() === (p.city || '').toLowerCase()),
@@ -154,6 +160,8 @@ export const EditPropertyPage: React.FC = () => {
         address: data.address,
         area: data.area,
         city: data.city,
+        latitude: pin?.latitude,
+        longitude: pin?.longitude,
         houseHoldingNumber: data.houseHoldingNumber?.trim() || undefined,
         flatSizeSqFt:
           data.flatSizeSqFt && !Number.isNaN(Number(data.flatSizeSqFt))
@@ -169,7 +177,7 @@ export const EditPropertyPage: React.FC = () => {
         coverImageUrl: images[0] || undefined,
         imageUrls: images,
       });
-      toast.success('Property details & photos updated!');
+      toast.success('Saved! If you changed the text, address or photos, the listing goes live again after admin approval.', { duration: 6000 });
       navigate('/portal/owner/properties');
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to update property.');
@@ -266,6 +274,8 @@ export const EditPropertyPage: React.FC = () => {
               <Input label="House / Holding Number" {...register('houseHoldingNumber')} />
               <Input label="Full Physical Address" {...register('address', { required: true })} />
             </div>
+
+            <LocationField value={pin ?? savedPin} onChange={setPin} />
           </CardBody>
         </Card>
 

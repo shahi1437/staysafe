@@ -5,6 +5,7 @@ using StaySpace.API.Extensions;
 using StaySpace.Application.Features.Admin.DTOs;
 using StaySpace.Application.Features.Admin.Services;
 using StaySpace.Application.Features.Community.Services;
+using StaySpace.Infrastructure.Services;
 using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Admin;
@@ -77,6 +78,16 @@ public class AdminModerationController : ControllerBase
     [SwaggerOperation(Summary = "Listings worth a closer look: reused photos, unusually low rent, advance-payment wording")]
     public async Task<IActionResult> GetScamFlags([FromServices] IScamDetectionService scam, [FromServices] IWebHostEnvironment env, CancellationToken ct) =>
         Ok(await scam.ScanAsync(string.IsNullOrWhiteSpace(env.WebRootPath) ? Path.Combine(env.ContentRootPath, "wwwroot") : env.WebRootPath, ct));
+
+    [HttpGet("reports")]
+    [SwaggerOperation(Summary = "Listings that visitors reported")]
+    public async Task<IActionResult> GetReports([FromServices] ListingTrustService trust, CancellationToken ct) =>
+        Ok(await trust.GetOpenReportsAsync(ct));
+
+    [HttpPost("reports/{propertyId:guid}/close")]
+    [SwaggerOperation(Summary = "Mark all reports about a listing as handled")]
+    public async Task<IActionResult> CloseReports(Guid propertyId, [FromServices] ListingTrustService trust, CancellationToken ct) =>
+        Ok(new { success = true, closed = await trust.CloseReportsAsync(propertyId, ct) });
 
     [HttpPost("police-badge")]
     [SwaggerOperation(Summary = "Grant or revoke non-PII Police Verified badge with verification date & expiry")]

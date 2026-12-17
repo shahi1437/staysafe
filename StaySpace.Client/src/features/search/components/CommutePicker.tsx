@@ -1,15 +1,9 @@
 import React from 'react';
 import { GraduationCap, Search, X } from 'lucide-react';
 import { errorText, getData } from '../../../lib/apiHelpers';
+import { CAMPUSES } from '../../../data/campuses';
 import type { CommutePlace } from '../../../types/community.types';
 
-const CAMPUSES: (CommutePlace & { short: string })[] = [
-  { short: 'DIU', name: 'Daffodil International University', latitude: 23.8791, longitude: 90.3215 },
-  { short: 'DU', name: 'University of Dhaka', latitude: 23.7312, longitude: 90.3915 },
-  { short: 'BUET', name: 'BUET', latitude: 23.7253, longitude: 90.3912 },
-  { short: 'NSU', name: 'North South University', latitude: 23.8154, longitude: 90.4261 },
-  { short: 'JU', name: 'Jahangirnagar University', latitude: 23.8825, longitude: 90.267 },
-];
 
 interface CommutePickerProps {
   isBn: boolean;

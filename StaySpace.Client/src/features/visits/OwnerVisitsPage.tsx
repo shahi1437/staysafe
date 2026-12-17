@@ -125,6 +125,11 @@ export const OwnerVisitsPage: React.FC = () => {
                     <Badge variant="success">
                       {isBn ? 'আসবেন' : 'Visitor'}: {slot.visitorName}
                     </Badge>
+                    {slot.meetCode && (
+                      <span className="text-sm text-slate-700" title={isBn ? 'ভিজিটরকে শেষ দুই সংখ্যা বলতে বলুন' : 'Ask the visitor for the last two digits'}>
+                        {isBn ? 'দরজার কোড' : 'Door code'} <strong className="font-mono tracking-widest">{slot.meetCode}</strong>
+                      </span>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => addToCalendar(slot, isBn)}>
                       <CalendarPlus className="h-4 w-4" /> {isBn ? 'ক্যালেন্ডার' : 'Calendar'}
                     </Button>

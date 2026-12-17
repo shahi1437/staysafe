@@ -69,6 +69,24 @@ public class StaySpaceDbContext : DbContext
     public DbSet<PushSubscriptionRecord> PushSubscriptions => Set<PushSubscriptionRecord>();
     public DbSet<GeoCacheEntry> GeoCacheEntries => Set<GeoCacheEntry>();
     public DbSet<ImageFingerprint> ImageFingerprints => Set<ImageFingerprint>();
+    public DbSet<ManualPayment> ManualPayments => Set<ManualPayment>();
+    public DbSet<ListingReport> ListingReports => Set<ListingReport>();
+    public DbSet<TenancyInvite> TenancyInvites => Set<TenancyInvite>();
+    public DbSet<Mess> Messes => Set<Mess>();
+    public DbSet<MessMember> MessMembers => Set<MessMember>();
+    public DbSet<MessMeal> MessMeals => Set<MessMeal>();
+    public DbSet<MessEntry> MessEntries => Set<MessEntry>();
+    public DbSet<HomeRequest> HomeRequests => Set<HomeRequest>();
+    public DbSet<HomeOffer> HomeOffers => Set<HomeOffer>();
+    public DbSet<VacancyWait> VacancyWaits => Set<VacancyWait>();
+    public DbSet<HouseRules> HouseRules => Set<HouseRules>();
+    public DbSet<HomeLogEntry> HomeLogEntries => Set<HomeLogEntry>();
+    public DbSet<HomeNotice> HomeNotices => Set<HomeNotice>();
+    public DbSet<RentChange> RentChanges => Set<RentChange>();
+    public DbSet<FamilyLink> FamilyLinks => Set<FamilyLink>();
+    public DbSet<MovePlan> MovePlans => Set<MovePlan>();
+    public DbSet<MovePost> MovePosts => Set<MovePost>();
+    public DbSet<MoveInterest> MoveInterests => Set<MoveInterest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

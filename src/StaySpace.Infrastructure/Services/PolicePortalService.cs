@@ -11,6 +11,7 @@ namespace StaySpace.Infrastructure.Services;
 
 public class PolicePortalService : IPolicePortalService
 {
+    private const int MaxMatches = 25;
     private readonly StaySpaceDbContext _context;
 
     public PolicePortalService(StaySpaceDbContext context)
@@ -133,8 +134,8 @@ public class PolicePortalService : IPolicePortalService
             : dto.CaseReferenceNumber.Trim();
         var queryType = string.IsNullOrWhiteSpace(dto.QueryType) ? "All" : dto.QueryType.Trim();
 
-        if (query.Length < 2)
-            throw new ValidationException("Search query must be at least 2 characters (NID, phone, holding no., or property name).");
+        if (query.Length < 4)
+            throw new ValidationException("Search query must be at least 4 characters (NID, phone, holding no., or property name).");
 
         if (reason.Length < 5)
             throw new ValidationException("A mandatory law-enforcement verification reason / case justification (min 5 characters) is required for audit logging (SRS FR-12).");
@@ -142,9 +143,28 @@ public class PolicePortalService : IPolicePortalService
         var qLower = query.ToLower();
 
         // 1. Search Tenant Occupancy Histories + Landlord + Documents
-        var histories = await _context.TenantOccupancyHistories
+        var (byNid, byPhone, byPlace) = queryType switch
+        {
+            "NID" => (true, false, false),
+            "Phone" => (false, true, false),
+            "Property" => (false, false, true),
+            _ => (true, true, true)
+        };
+        // Searched inside the database, so the whole register is never loaded into memory.
+        var found = _context.TenantOccupancyHistories
             .AsNoTracking()
-            .Where(h => !h.IsDeleted)
+            .Where(h => !h.IsDeleted && (
+                (byNid && (h.TenantNidNumber.ToLower().Contains(qLower)
+                    || (h.TenantNidNumber == "" && h.TenantUser != null && h.TenantUser.TenantProfile != null && h.TenantUser.TenantProfile.NidNumber.ToLower().Contains(qLower))))
+                || (byPhone && (h.TenantPhone.ToLower().Contains(qLower)
+                    || (h.EmergencyContactPhone != null && h.EmergencyContactPhone.ToLower().Contains(qLower))
+                    || h.Property.Owner.Phone.ToLower().Contains(qLower)))
+                || (byPlace && (h.Property.Title.ToLower().Contains(qLower) || h.Property.Address.ToLower().Contains(qLower)
+                    || (h.Property.HouseHoldingNumber != null && h.Property.HouseHoldingNumber.ToLower().Contains(qLower))
+                    || h.Property.Area.ToLower().Contains(qLower) || h.Property.City.ToLower().Contains(qLower)
+                    || h.TenantFullName.ToLower().Contains(qLower)))));
+        var historyCount = await found.CountAsync(ct);
+        var matchedHistories = await found
             .Include(h => h.Property)
                 .ThenInclude(p => p.Owner)
                     .ThenInclude(o => o.KycDocument)
@@ -154,33 +174,8 @@ public class PolicePortalService : IPolicePortalService
                 .ThenInclude(u => u.TenantDocuments.Where(d => !d.IsDeleted))
             .OrderByDescending(h => h.Status == "Active")
             .ThenByDescending(h => h.MoveInDate)
+            .Take(MaxMatches)
             .ToListAsync(ct);
-
-        var matchedHistories = histories.Where(h =>
-        {
-            var effectiveNid = string.IsNullOrWhiteSpace(h.TenantNidNumber)
-                ? (h.TenantUser?.TenantProfile?.NidNumber ?? string.Empty)
-                : h.TenantNidNumber;
-
-            bool matchNid = effectiveNid.ToLower().Contains(qLower);
-            bool matchPhone = (h.TenantPhone ?? "").ToLower().Contains(qLower)
-                              || (h.EmergencyContactPhone ?? "").ToLower().Contains(qLower)
-                              || (h.Property?.Owner?.Phone ?? "").ToLower().Contains(qLower);
-            bool matchProp = (h.Property?.Title ?? "").ToLower().Contains(qLower)
-                             || (h.Property?.Address ?? "").ToLower().Contains(qLower)
-                             || (h.Property?.HouseHoldingNumber ?? "").ToLower().Contains(qLower)
-                             || (h.Property?.Area ?? "").ToLower().Contains(qLower)
-                             || (h.Property?.City ?? "").ToLower().Contains(qLower)
-                             || (h.TenantFullName ?? "").ToLower().Contains(qLower);
-
-            return queryType switch
-            {
-                "NID" => matchNid,
-                "Phone" => matchPhone,
-                "Property" => matchProp,
-                _ => matchNid || matchPhone || matchProp
-            };
-        }).ToList();
 
         var matches = matchedHistories.Select(h => new PoliceSearchMatchDto
         {
@@ -231,7 +226,12 @@ public class PolicePortalService : IPolicePortalService
 
             var profileMatches = await _context.TenantProfiles
                 .AsNoTracking()
-                .Where(p => !p.IsDeleted)
+                .Where(p => !p.IsDeleted && (
+                    (byNid && p.NidNumber.ToLower().Contains(qLower))
+                    || (byPhone && (p.User.Phone.ToLower().Contains(qLower) || p.EmergencyContactPhone.ToLower().Contains(qLower)))
+                    || (byPlace && (p.User.FullName.ToLower().Contains(qLower) || p.PermanentAddress.ToLower().Contains(qLower)))))
+                .OrderBy(p => p.CreatedAt)
+                .Take(MaxMatches * 2)
                 .Include(p => p.User)
                     .ThenInclude(u => u.TenantDocuments.Where(d => !d.IsDeleted))
                 .ToListAsync(ct);
@@ -276,6 +276,10 @@ public class PolicePortalService : IPolicePortalService
             }
         }
 
+        // A broad word such as "Dhaka" must not hand out the whole register.
+        var totalMatches = Math.Max(historyCount, matches.Count);
+        if (totalMatches > MaxMatches) matches = matches.Take(MaxMatches).ToList();
+
         // 3. Always record immutable PoliceAccessRequest + PoliceAccessLog + AuditLog
         var req = new PoliceAccessRequest
         {
@@ -319,7 +323,7 @@ public class PolicePortalService : IPolicePortalService
             AccessLogId = accessLog.Id,
             CaseReferenceNumber = caseRef,
             LoggedAt = accessLog.AccessedAt,
-            TotalMatches = matches.Count,
+            TotalMatches = totalMatches,
             Matches = matches
         };
     }

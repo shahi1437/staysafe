@@ -3,9 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { ManualPaymentModal } from '../../components/payments/ManualPaymentModal';
+import { openReceipt } from '../../lib/receipt';
+import { useI18nStore } from '../../store/i18nStore';
 import { PaymentGatewayModal } from '../../components/payments/PaymentGatewayModal';
 import { RentAlertBanner } from '../../components/billing/RentAlertBanner';
-import { CreditCard, Download, CheckCircle2, Clock, Loader2, Receipt } from 'lucide-react';
+import { CreditCard, Download, Smartphone, CheckCircle2, Clock, Loader2, Receipt } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import apiClient from '../../lib/apiClient';
@@ -19,6 +22,7 @@ interface Invoice {
   utilityAmount: number;
   previousDue: number;
   totalAmount: number;
+  remaining: number;
   status: Status;
   dueDate: string;
   paidAt?: string;
@@ -39,6 +43,8 @@ const MONTH_NAMES = [
 
 export const TenantInvoicesPage: React.FC = () => {
   const { user } = useAuthStore();
+  const isBn = useI18nStore((st) => st.lang) === 'bn';
+  const [reportingInvoiceId, setReportingInvoiceId] = React.useState<string | null>(null);
   const [searchParams] = useSearchParams();
   const highlightedInvoiceId = searchParams.get('inv');
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
@@ -70,6 +76,7 @@ export const TenantInvoicesPage: React.FC = () => {
           utilityAmount: inv.utilityAmount,
           previousDue: inv.previousDue,
           totalAmount: inv.totalAmount,
+          remaining: inv.remainingAmount ?? inv.totalAmount,
           status: s,
           dueDate: inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : 'N/A',
           paidAt: inv.paidAt ? new Date(inv.paidAt).toLocaleDateString() : undefined,
@@ -88,7 +95,7 @@ export const TenantInvoicesPage: React.FC = () => {
     loadInvoices();
   }, [loadInvoices]);
 
-  const totalDue = invoices.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.totalAmount, 0);
+  const totalDue = invoices.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.remaining, 0);
   const totalPaid = invoices.filter((i) => i.status === 'Paid').reduce((s, i) => s + i.totalAmount, 0);
 
   return (
@@ -200,9 +207,15 @@ export const TenantInvoicesPage: React.FC = () => {
                     <div className="text-right">
                       <p className="text-xs text-slate-400">Total Payable</p>
                       <p className="text-xl font-extrabold text-teal-700">৳{inv.totalAmount.toLocaleString()}</p>
+                      {inv.status !== 'Paid' && inv.remaining < inv.totalAmount && (
+                        <p className="text-xs font-semibold text-amber-700">
+                          {isBn ? 'বাকি' : 'Still due'} ৳{inv.remaining.toLocaleString()}
+                        </p>
+                      )}
                     </div>
 
                     {inv.status !== 'Paid' ? (
+                      <div className="flex flex-col gap-2">
                       <Button
                         variant="primary"
                         onClick={() => setPayingInvoice(inv)}
@@ -210,28 +223,29 @@ export const TenantInvoicesPage: React.FC = () => {
                       >
                         <CreditCard className="h-4 w-4" /> Pay Now
                       </Button>
+                      <Button variant="outline" size="sm" onClick={() => setReportingInvoiceId(inv.id)}>
+                        <Smartphone className="h-4 w-4" /> {isBn ? 'বিকাশ/নগদে দিয়েছি' : 'Paid by bKash/Nagad'}
+                      </Button>
+                      </div>
                     ) : (
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          const receiptHtml = `<!doctype html><html><head><meta charset="utf-8"/><title>StaySpace Receipt - ${inv.month}</title><style>body{font-family:system-ui,-apple-system,sans-serif;padding:32px;max-width:640px;margin:auto;color:#0f172a}.card{border:1px solid #e2e8f0;border-radius:16px;padding:24px}.row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #f1f5f9}.total{font-size:20px;font-weight:700;color:#0f766e}</style></head><body><div class="card"><h2>StaySpace Verified Rent Receipt</h2><p style="color:#64748b;font-size:13px">Invoice ID: ${inv.id}</p><hr style="margin:16px 0;border:none;border-top:1px solid #e2e8f0"/><div class="row"><span>Tenant</span><strong>${user?.fullName || 'Resident'}</strong></div><div class="row"><span>Billing Period</span><strong>${inv.month}</strong></div><div class="row"><span>Base Rent</span><span>BDT ${inv.rentAmount.toLocaleString()}</span></div><div class="row"><span>Utilities</span><span>BDT ${inv.utilityAmount.toLocaleString()}</span></div><div class="row"><span>Previous Due</span><span>BDT ${inv.previousDue.toLocaleString()}</span></div><div class="row"><span>Payment Method</span><strong>${inv.paymentMethod || 'Verified Gateway'}</strong></div><div class="row"><span>Paid Date</span><span>${inv.paidAt || inv.dueDate}</span></div><div class="row" style="border:none;padding-top:14px"><span>Total Paid</span><span class="total">BDT ${inv.totalAmount.toLocaleString()}</span></div></div><p style="margin-top:20px;font-size:12px;color:#64748b">Generated by StaySpace Bangladesh Platform</p></body></html>`;
-                          const w = window.open('', '_blank', 'width=720,height=640');
-                          if (w) {
-                            w.document.open();
-                            w.document.write(receiptHtml);
-                            w.document.close();
-                            w.focus();
-                            setTimeout(() => w.print(), 250);
-                          } else {
-                            const blob = new Blob([receiptHtml], { type: 'text/html;charset=utf-8' });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = `stayspace-receipt-${inv.month.replace(/\s+/g, '-').toLowerCase()}.html`;
-                            a.click();
-                            URL.revokeObjectURL(url);
-                          }
+                          openReceipt(
+                            inv.month,
+                            [
+                              { label: 'Invoice ID', value: inv.id },
+                              { label: 'Tenant', value: user?.fullName || 'Resident' },
+                              { label: 'Billing Period', value: inv.month },
+                              { label: 'Base Rent', value: `BDT ${inv.rentAmount.toLocaleString()}` },
+                              { label: 'Utilities', value: `BDT ${inv.utilityAmount.toLocaleString()}` },
+                              { label: 'Previous Due', value: `BDT ${inv.previousDue.toLocaleString()}` },
+                              { label: 'Payment Method', value: inv.paymentMethod || 'Verified Gateway' },
+                              { label: 'Paid Date', value: inv.paidAt || inv.dueDate },
+                            ],
+                            `BDT ${inv.totalAmount.toLocaleString()}`,
+                          );
                           toast.success(`Receipt ready for ${inv.month}.`);
                         }}
                       >
@@ -246,6 +260,16 @@ export const TenantInvoicesPage: React.FC = () => {
         </div>
       )}
 
+      {reportingInvoiceId && (
+        <ManualPaymentModal
+          invoiceId={reportingInvoiceId}
+          onClose={() => {
+            setReportingInvoiceId(null);
+            loadInvoices();
+          }}
+        />
+      )}
+
       {/* Signed Payment Gateway Modal */}
       {payingInvoice && (
         <PaymentGatewayModal
@@ -254,7 +278,7 @@ export const TenantInvoicesPage: React.FC = () => {
           purpose="RentInvoice"
           referenceId={payingInvoice.id}
           title={`Monthly Rent Invoice — ${payingInvoice.month}`}
-          amount={payingInvoice.totalAmount}
+          amount={payingInvoice.remaining}
           onVerifiedSuccess={() => loadInvoices()}
         />
       )}

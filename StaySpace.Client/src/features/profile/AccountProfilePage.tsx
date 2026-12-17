@@ -54,7 +54,7 @@ export const AccountProfilePage: React.FC = () => {
     if (!files || files.length === 0) return;
     const f = files[0];
     if (f.size > 3 * 1024 * 1024) {
-      toast.error('Profile photo must be <= 3 MB (SRS DR-1).');
+      toast.error('Profile photo must be <= 3 MB.');
       return;
     }
     try {

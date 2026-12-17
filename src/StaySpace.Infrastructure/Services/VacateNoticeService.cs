@@ -194,7 +194,7 @@ public class VacateNoticeService : IVacateNoticeService
         if (_emailService != null)
         {
             var ownerUser = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == residency.OwnerId && !u.IsDeleted, ct);
-            if (ownerUser != null)
+            if (ownerUser != null && EmailAllowance.TryUseRoutine())
             {
                 await _emailService.SendNotificationEmailAsync(
                     ownerUser.Email,

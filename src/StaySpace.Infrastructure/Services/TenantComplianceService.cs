@@ -3,6 +3,8 @@ using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Verification.DTOs;
 using StaySpace.Application.Features.Verification.Services;
 using StaySpace.Domain.Entities.Audit;
+using StaySpace.Domain.Entities.Community;
+using StaySpace.Domain.Entities.Discovery;
 using StaySpace.Domain.Entities.Identity;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
@@ -200,7 +202,7 @@ public class TenantComplianceService : ITenantComplianceService
             Action = "TENANT_DOCUMENT_UPLOADED",
             TargetType = "TenantDocument",
             TargetId = doc.Id.ToString(),
-            Details = $"Uploaded compliance document type '{doc.DocumentType}'."
+            Details = $"Uploaded compliance document type '{doc.DocumentType}'{(dto.Consent ? " and agreed to the privacy policy" : "")}."
         });
 
         await _context.SaveChangesAsync(ct);
@@ -264,10 +266,21 @@ public class TenantComplianceService : ITenantComplianceService
 
         var emailClean = dto.TenantEmail?.Trim().ToLower();
         var phoneClean = dto.TenantPhone.Trim();
-        var matchedUser = await _context.Users
+        // Linking gives the person bills and a tenant portal, so it waits until an administrator approved the listing.
+        // Otherwise anyone could sign up as an owner and attach strangers by phone number.
+        var matchedUser = !property.IsApproved ? null : await _context.Users
             .Include(u => u.TenantProfile)
-            .FirstOrDefaultAsync(u => !u.IsDeleted &&
+            .FirstOrDefaultAsync(u => !u.IsDeleted && (u.Role == UserRole.Seeker || u.Role == UserRole.Tenant) &&
                 ((!string.IsNullOrEmpty(emailClean) && u.Email.ToLower() == emailClean) || u.Phone == phoneClean), ct);
+
+        // Somebody who booked this very home already agreed to live here. Everybody else is asked first.
+        Guid? askUserId = null;
+        if (matchedUser != null && !await _context.Bookings.AnyAsync(b => b.SeekerId == matchedUser.Id && b.PropertyId == property.Id && !b.IsDeleted
+                && (b.Status == BookingStatus.Approved || b.Status == BookingStatus.CheckedIn || b.Status == BookingStatus.Completed), ct))
+        {
+            askUserId = matchedUser.Id;
+            matchedUser = null;
+        }
 
         string? roomNumber = null;
         string? seatLabel = null;
@@ -317,8 +330,9 @@ public class TenantComplianceService : ITenantComplianceService
             TenantPhone = phoneClean,
             TenantEmail = emailClean,
             TenantNidNumber = dto.TenantNidNumber.Trim(),
-            PermanentAddress = dto.PermanentAddress?.Trim() ?? matchedUser?.TenantProfile?.PermanentAddress,
-            EmergencyContactPhone = dto.EmergencyContactPhone?.Trim() ?? matchedUser?.TenantProfile?.EmergencyContactPhone,
+            // Only what the owner typed. The person's own profile is private and never filled in here.
+            PermanentAddress = dto.PermanentAddress?.Trim(),
+            EmergencyContactPhone = dto.EmergencyContactPhone?.Trim(),
             MonthlyRent = dto.MonthlyRent > 0 ? dto.MonthlyRent : property.BaseRent,
             MoveInDate = moveInUtc,
             Status = "Active",
@@ -326,6 +340,16 @@ public class TenantComplianceService : ITenantComplianceService
         };
 
         _context.TenantOccupancyHistories.Add(history);
+        if (askUserId is { } invited)
+        {
+            _context.TenancyInvites.Add(new TenancyInvite { HistoryId = history.Id, TenantUserId = invited, OwnerId = ownerId });
+            _context.Notifications.Add(new Notification
+            {
+                UserId = invited, Title = "আপনি কি এই বাসায় থাকেন? / Do you live here?",
+                Message = Text.Clip($"{property.Owner?.FullName}: {property.Title}. সম্মতি দিলে বিল ও চুক্তি এখানে দেখবেন। / Accept to see your bills here.", 500),
+                Category = "System", TargetUrl = "/portal/tenant/bookings"
+            });
+        }
         _context.AuditLogs.Add(new AuditLog
         {
             ActorId = ownerId,

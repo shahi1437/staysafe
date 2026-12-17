@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { TenantLayout } from '../components/layout/TenantLayout';
 import { OwnerLayout } from '../components/layout/OwnerLayout';
@@ -7,42 +7,38 @@ import { Loading } from '../components/ui/PageParts';
 
 // Public pages
 import { HomePage } from '../features/guest/HomePage';
-import { SearchPage } from '../features/search/SearchPage';
-import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
-import { LoginPage } from '../features/auth/LoginPage';
-import { PricingPage } from '../features/pricing/PricingPage';
-import { RentBudgetPage } from '../features/budget/RentBudgetPage';
-import { FavoritesPage } from '../features/engagement/FavoritesPage';
-import { NotificationsPage } from '../features/engagement/NotificationsPage';
-import { AccountProfilePage } from '../features/profile/AccountProfilePage';
-import { PaymentResultPage } from '../features/payments/PaymentResultPage';
-import { VerifyAgreementPage } from '../features/payments/VerifyAgreementPage';
-
-// Tenant pages
-import { TenantDashboardPage } from '../features/tenant/TenantDashboardPage';
-import { TenantBookingsPage } from '../features/tenant/TenantBookingsPage';
-import { TenantInvoicesPage } from '../features/tenant/TenantInvoicesPage';
-import { TenantAgreementPage } from '../features/tenant/TenantAgreementPage';
-import { TenantComplaintsPage } from '../features/tenant/TenantComplaintsPage';
-import { TenantProfilePage } from '../features/tenant/TenantProfilePage';
-import { TenantLeaveNoticePage } from '../features/tenant/TenantLeaveNoticePage';
-import { SafetyCenterPage } from '../features/tenant/SafetyCenterPage';
-import { MessagesPage } from '../features/messaging/MessagesPage';
-import { DepositsPage } from '../features/billing/DepositsPage';
-
-// Owner pages
-import { OwnerDashboardPage } from '../features/owner/OwnerDashboardPage';
-import { OwnerPropertiesPage } from '../features/owner/OwnerPropertiesPage';
-import { AddPropertyPage } from '../features/owner/AddPropertyPage';
-import { EditPropertyPage } from '../features/owner/EditPropertyPage';
-import { OwnerAdsPage } from '../features/owner/OwnerAdsPage';
-import { OwnerTenantsPage } from '../features/owner/OwnerTenantsPage';
-import { OwnerBookingsPage } from '../features/owner/OwnerBookingsPage';
-import { OwnerAllocationsPage } from '../features/owner/OwnerAllocationsPage';
-import { OwnerInvoicesPage } from '../features/owner/OwnerInvoicesPage';
-import { OwnerComplaintsPage } from '../features/owner/OwnerComplaintsPage';
 
 // Loaded on first visit, so they do not slow down the first page.
+const SearchPage = React.lazy(() => import('../features/search/SearchPage').then((m) => ({ default: m.SearchPage })));
+const PropertyDetailPage = React.lazy(() => import('../features/properties/PropertyDetailPage').then((m) => ({ default: m.PropertyDetailPage })));
+const LoginPage = React.lazy(() => import('../features/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const PricingPage = React.lazy(() => import('../features/pricing/PricingPage').then((m) => ({ default: m.PricingPage })));
+const RentBudgetPage = React.lazy(() => import('../features/budget/RentBudgetPage').then((m) => ({ default: m.RentBudgetPage })));
+const FavoritesPage = React.lazy(() => import('../features/engagement/FavoritesPage').then((m) => ({ default: m.FavoritesPage })));
+const NotificationsPage = React.lazy(() => import('../features/engagement/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const AccountProfilePage = React.lazy(() => import('../features/profile/AccountProfilePage').then((m) => ({ default: m.AccountProfilePage })));
+const PaymentResultPage = React.lazy(() => import('../features/payments/PaymentResultPage').then((m) => ({ default: m.PaymentResultPage })));
+const VerifyAgreementPage = React.lazy(() => import('../features/payments/VerifyAgreementPage').then((m) => ({ default: m.VerifyAgreementPage })));
+const TenantDashboardPage = React.lazy(() => import('../features/tenant/TenantDashboardPage').then((m) => ({ default: m.TenantDashboardPage })));
+const TenantBookingsPage = React.lazy(() => import('../features/tenant/TenantBookingsPage').then((m) => ({ default: m.TenantBookingsPage })));
+const TenantInvoicesPage = React.lazy(() => import('../features/tenant/TenantInvoicesPage').then((m) => ({ default: m.TenantInvoicesPage })));
+const TenantAgreementPage = React.lazy(() => import('../features/tenant/TenantAgreementPage').then((m) => ({ default: m.TenantAgreementPage })));
+const TenantComplaintsPage = React.lazy(() => import('../features/tenant/TenantComplaintsPage').then((m) => ({ default: m.TenantComplaintsPage })));
+const TenantProfilePage = React.lazy(() => import('../features/tenant/TenantProfilePage').then((m) => ({ default: m.TenantProfilePage })));
+const TenantLeaveNoticePage = React.lazy(() => import('../features/tenant/TenantLeaveNoticePage').then((m) => ({ default: m.TenantLeaveNoticePage })));
+const SafetyCenterPage = React.lazy(() => import('../features/tenant/SafetyCenterPage').then((m) => ({ default: m.SafetyCenterPage })));
+const MessagesPage = React.lazy(() => import('../features/messaging/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const DepositsPage = React.lazy(() => import('../features/billing/DepositsPage').then((m) => ({ default: m.DepositsPage })));
+const OwnerDashboardPage = React.lazy(() => import('../features/owner/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage })));
+const OwnerPropertiesPage = React.lazy(() => import('../features/owner/OwnerPropertiesPage').then((m) => ({ default: m.OwnerPropertiesPage })));
+const AddPropertyPage = React.lazy(() => import('../features/owner/AddPropertyPage').then((m) => ({ default: m.AddPropertyPage })));
+const EditPropertyPage = React.lazy(() => import('../features/owner/EditPropertyPage').then((m) => ({ default: m.EditPropertyPage })));
+const OwnerAdsPage = React.lazy(() => import('../features/owner/OwnerAdsPage').then((m) => ({ default: m.OwnerAdsPage })));
+const OwnerTenantsPage = React.lazy(() => import('../features/owner/OwnerTenantsPage').then((m) => ({ default: m.OwnerTenantsPage })));
+const OwnerBookingsPage = React.lazy(() => import('../features/owner/OwnerBookingsPage').then((m) => ({ default: m.OwnerBookingsPage })));
+const OwnerAllocationsPage = React.lazy(() => import('../features/owner/OwnerAllocationsPage').then((m) => ({ default: m.OwnerAllocationsPage })));
+const OwnerInvoicesPage = React.lazy(() => import('../features/owner/OwnerInvoicesPage').then((m) => ({ default: m.OwnerInvoicesPage })));
+const OwnerComplaintsPage = React.lazy(() => import('../features/owner/OwnerComplaintsPage').then((m) => ({ default: m.OwnerComplaintsPage })));
 const RoommatesPage = React.lazy(() => import('../features/community/RoommatesPage').then((m) => ({ default: m.RoommatesPage })));
 const NeighborhoodPage = React.lazy(() => import('../features/community/NeighborhoodPage').then((m) => ({ default: m.NeighborhoodPage })));
 const RentIndexPage = React.lazy(() => import('../features/insights/RentIndexPage').then((m) => ({ default: m.RentIndexPage })));
@@ -52,6 +48,18 @@ const TenantRightsPage = React.lazy(() => import('../features/rights/TenantRight
 const VisitsPage = React.lazy(() => import('../features/visits/VisitsPage').then((m) => ({ default: m.VisitsPage })));
 const OwnerVisitsPage = React.lazy(() => import('../features/visits/OwnerVisitsPage').then((m) => ({ default: m.OwnerVisitsPage })));
 const OwnerVerificationPage = React.lazy(() => import('../features/owner/OwnerVerificationPage').then((m) => ({ default: m.OwnerVerificationPage })));
+const MessPage = React.lazy(() => import('../features/mess/MessPage').then((m) => ({ default: m.MessPage })));
+const NearCampusPage = React.lazy(() => import('../features/insights/NearCampusPage').then((m) => ({ default: m.NearCampusPage })));
+const PrivacyPage = React.lazy(() => import('../features/legal/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = React.lazy(() => import('../features/legal/LegalPages').then((m) => ({ default: m.TermsPage })));
+const NotFoundPage = React.lazy(() => import('../features/legal/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+const WantedPage = React.lazy(() => import('../features/living/WantedPage').then((m) => ({ default: m.WantedPage })));
+const ComingSoonPage = React.lazy(() => import('../features/living/ComingSoonPage').then((m) => ({ default: m.ComingSoonPage })));
+const FitPage = React.lazy(() => import('../features/living/FitPage').then((m) => ({ default: m.FitPage })));
+const CheckMessagePage = React.lazy(() => import('../features/living/CheckMessagePage').then((m) => ({ default: m.CheckMessagePage })));
+const MovingPage = React.lazy(() => import('../features/living/MovingPage').then((m) => ({ default: m.MovingPage })));
+const FamilyPage = React.lazy(() => import('../features/living/FamilyPage').then((m) => ({ default: m.FamilyPage })));
+const HomeBoardPage = React.lazy(() => import('../features/living/HomeBoardPage').then((m) => ({ default: m.HomeBoardPage })));
 const OwnerWidgetPage = React.lazy(() => import('../features/widget/OwnerWidgetPage').then((m) => ({ default: m.OwnerWidgetPage })));
 const OwnerEmbedPage = React.lazy(() => import('../features/widget/OwnerEmbedPage').then((m) => ({ default: m.OwnerEmbedPage })));
 
@@ -77,6 +85,16 @@ export const ClientRoutes: React.FC = () => {
         <Route path="/area/:area" element={<AreaPage />} />
         <Route path="/tenant-rights" element={<TenantRightsPage />} />
         <Route path="/visits" element={<VisitsPage />} />
+        <Route path="/mess" element={<MessPage />} />
+        <Route path="/wanted" element={<WantedPage />} />
+        <Route path="/coming-soon" element={<ComingSoonPage />} />
+        <Route path="/fit" element={<FitPage />} />
+        <Route path="/check-message" element={<CheckMessagePage />} />
+        <Route path="/moving" element={<MovingPage />} />
+        <Route path="/family/:token" element={<FamilyPage />} />
+        <Route path="/near/:campus" element={<NearCampusPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
         <Route path="/payment/result" element={<PaymentResultPage />} />
         <Route path="/verify-agreement" element={<VerifyAgreementPage />} />
         <Route path="/verify-agreement/:code" element={<VerifyAgreementPage />} />
@@ -101,6 +119,7 @@ export const ClientRoutes: React.FC = () => {
         <Route path="leave-notice" element={<TenantLeaveNoticePage />} />
         <Route path="agreement" element={<TenantAgreementPage />} />
         <Route path="complaints" element={<TenantComplaintsPage />} />
+        <Route path="home" element={<HomeBoardPage />} />
       </Route>
 
       {/* Owner Portal */}
@@ -120,10 +139,13 @@ export const ClientRoutes: React.FC = () => {
         <Route path="visits" element={<OwnerVisitsPage />} />
         <Route path="widget" element={<OwnerWidgetPage />} />
         <Route path="complaints" element={<OwnerComplaintsPage />} />
+        <Route path="home" element={<HomeBoardPage />} />
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route element={<PublicLayout />}>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Routes>
     </React.Suspense>
   );

@@ -32,6 +32,8 @@ public class Property : BaseEntity
 
     public bool IsApproved { get; set; } = false;
     public bool IsActive { get; set; } = true;
+    /// <summary>When the owner last said that the home is still free.</summary>
+    public DateTime? LastConfirmedAt { get; set; }
     public bool IsVerified { get; set; } = false;
     public bool IsPoliceVerified { get; set; } = false;
     public DateTime? PoliceVerifiedAt { get; set; }

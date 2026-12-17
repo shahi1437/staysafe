@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using StaySpace.Domain.Entities.Community;
 using StaySpace.Application.Common.Exceptions;
 using StaySpace.Application.Features.Properties.DTOs;
 using StaySpace.Application.Features.Properties.Services;
@@ -97,6 +98,7 @@ public class PropertyService : IPropertyService
             PoliceVerificationExpiresAt = property.PoliceVerificationExpiresAt,
             IsApproved = property.IsApproved,
             IsActive = property.IsActive,
+            LastConfirmedAt = property.LastConfirmedAt is { } at ? Text.AsUtc(at) : null,
             IsBoosted = isBoosted,
             AverageRating = ratingAgg != null ? Math.Round(ratingAgg.Avg, 1) : 0,
             ReviewCount = ratingAgg?.Count ?? 0,
@@ -166,6 +168,9 @@ public class PropertyService : IPropertyService
             IsVerified = p.IsVerified,
             IsApproved = p.IsApproved,
             IsActive = p.IsActive,
+            LastConfirmedAt = p.LastConfirmedAt is { } at ? Text.AsUtc(at) : null,
+            Latitude = p.Latitude,
+            Longitude = p.Longitude,
             AvailableSeatCount = p.Rooms.SelectMany(r => r.Seats).Count(s => s.Status == SeatStatus.Available),
             Amenities = p.PropertyAmenities.Select(pa => pa.Amenity.Name).ToList(),
             Images = p.Images.OrderBy(i => i.DisplayOrder).Select(i => i.ImageUrl).ToList(),
@@ -200,7 +205,7 @@ public class PropertyService : IPropertyService
                        ?? dto.CoverImageUrl
                        ?? "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600&q=70";
 
-        var (lat, lng) = ResolveCoordinates(dto.City, dto.Area);
+        var (lat, lng) = PinFrom(dto) ?? ResolveCoordinates(dto.City, dto.Area);
 
         var property = new Property
         {
@@ -320,9 +325,24 @@ public class PropertyService : IPropertyService
         {
             (property.Latitude, property.Longitude) = ResolveCoordinates(dto.City, dto.Area);
         }
+        if (PinFrom(dto) is { } pin)
+            (property.Latitude, property.Longitude) = pin;
+
+        // An approval covers what the administrator saw. Changing the place, the text or the photos needs a new look,
+        // otherwise an approved listing could be turned into a different one.
+        var newPhotos = dto.ImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).ToList();
+        var contentChanged = property.Title != dto.Title.Trim() || property.Description != dto.Description.Trim()
+            || property.Address != dto.Address.Trim() || property.Area != dto.Area.Trim() || property.City != dto.City.Trim()
+            || (property.TermsAndConditions ?? string.Empty) != (dto.TermsAndConditions?.Trim() ?? string.Empty)
+            || newPhotos.Any(u => u != property.CoverImageUrl && property.Images.All(i => i.ImageUrl != u));
+        if (!isAdmin && property.IsApproved && contentChanged)
+            (property.IsApproved, property.IsVerified) = (false, false);
 
         if (property.BaseRent != dto.BaseRent)
+        {
+            _context.RentChanges.Add(new RentChange { PropertyId = property.Id, OldRent = property.BaseRent, NewRent = dto.BaseRent });
             await UpdateUnitRentsAsync(property.Id, property.BaseRent, dto.BaseRent, ct);
+        }
 
         property.Title = dto.Title.Trim();
         property.Description = dto.Description.Trim();
@@ -383,6 +403,8 @@ public class PropertyService : IPropertyService
         if (property == null) return false;
 
         property.IsActive = !property.IsActive;
+        // Switching a listing on says that it is free.
+        if (property.IsActive) property.LastConfirmedAt = DateTime.UtcNow;
         property.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(ct);
         return true;
@@ -479,8 +501,58 @@ public class PropertyService : IPropertyService
         }
     }
 
+    /// <summary>Where a listing lands when only the area was not recognised. Older listings from other districts were put here by mistake.</summary>
+    public static readonly (double Lat, double Lng) DhakaCenter = (23.7808, 90.4071);
+
+    // All districts except Dhaka, longest names first, so that "chapainawabganj" is not taken for a shorter name.
+    private static readonly (string Name, double Lat, double Lng)[] Districts =
+    {
+        ("chapainababganj", 24.5965, 88.2775), ("chapainawabganj", 24.5965, 88.2775), ("brahmanbaria", 23.9571, 91.1119),
+        ("khagrachhari", 23.1193, 91.9847), ("khagrachari", 23.1193, 91.9847), ("moulvibazar", 24.4829, 91.7774),
+        ("maulvibazar", 24.4829, 91.7774), ("narayanganj", 23.6337, 90.4965), ("narayangonj", 23.6337, 90.4965),
+        ("kishoreganj", 24.4449, 90.7766), ("lalmonirhat", 25.9165, 89.4532), ("lakshmipur", 22.9425, 90.8412),
+        ("chattogram", 22.3569, 91.8211), ("chittagong", 22.3569, 91.8211), ("jhalakathi", 22.6423, 90.2004),
+        ("jhalokathi", 22.6423, 90.2004), ("patuakhali", 22.3596, 90.3299), ("shariatpur", 23.2060, 90.3478),
+        ("munshiganj", 23.5436, 90.5354), ("panchagarh", 26.3411, 88.5542), ("nilphamari", 25.9318, 88.8560),
+        ("thakurgaon", 26.0337, 88.4617), ("mymensingh", 24.7471, 90.4203), ("rangamati", 22.6556, 92.1754),
+        ("coxsbazar", 21.4432, 91.9738), ("coxsbazar", 21.4432, 91.9738), ("bandarban", 22.1953, 92.2184),
+        ("sirajganj", 24.4534, 89.7007), ("joypurhat", 25.0964, 89.0400), ("nawabganj", 24.5965, 88.2775),
+        ("chuadanga", 23.6402, 88.8418), ("jhenaidah", 23.5448, 89.1539), ("jhalokati", 22.6423, 90.2004),
+        ("sunamganj", 25.0658, 91.3950), ("narsingdi", 23.9322, 90.7154), ("manikganj", 23.8602, 90.0018),
+        ("madaripur", 23.1641, 90.1897), ("gopalganj", 23.0051, 89.8266), ("panchagar", 26.3411, 88.5542),
+        ("gaibandha", 25.3288, 89.5281), ("netrakona", 24.8710, 90.7279), ("netrokona", 24.8710, 90.7279),
+        ("noakhali", 22.8696, 91.0994), ("chandpur", 23.2333, 90.6713), ("laxmipur", 22.9425, 90.8412),
+        ("rajshahi", 24.3694, 88.6241), ("satkhira", 22.7181, 89.0687), ("meherpur", 23.7622, 88.6318),
+        ("bagerhat", 22.6516, 89.7859), ("jhenidah", 23.5448, 89.1539), ("pirojpur", 22.5781, 89.9984),
+        ("barishal", 22.7010, 90.3535), ("habiganj", 24.3749, 91.4155), ("faridpur", 23.6071, 89.8429),
+        ("dinajpur", 25.6217, 88.6355), ("kurigram", 25.8054, 89.6362), ("jamalpur", 24.9375, 89.9378),
+        ("cumilla", 23.4607, 91.1809), ("comilla", 23.4607, 91.1809), ("naogaon", 24.8326, 88.9249),
+        ("jashore", 23.1664, 89.2081), ("jessore", 23.1664, 89.2081), ("kushtia", 23.9013, 89.1205),
+        ("barisal", 22.7010, 90.3535), ("barguna", 22.1592, 90.1256), ("gazipur", 24.0023, 90.4264),
+        ("tangail", 24.2641, 89.9180), ("rajbari", 23.7574, 89.6445), ("rangpur", 25.7439, 89.2752),
+        ("sherpur", 25.0205, 90.0153), ("bbaria", 23.9571, 91.1119), ("bogura", 24.8465, 89.3778),
+        ("natore", 24.4206, 89.0003), ("narail", 23.1725, 89.5127), ("magura", 23.4873, 89.4200),
+        ("khulna", 22.8456, 89.5403), ("sylhet", 24.9182, 91.8309), ("pabna", 23.9985, 89.2336),
+        ("bogra", 24.8465, 89.3778), ("bhola", 22.6859, 90.6482), ("feni", 23.0232, 91.3841),
+    };
+
+    private static (double Lat, double Lng)? PinFrom(CreatePropertyDto dto)
+    {
+        if (dto.Latitude is not { } lat || dto.Longitude is not { } lng) return null;
+        if (lat is < 20.3 or > 26.8 || lng is < 87.9 or > 92.8)
+            throw new ValidationException("ম্যাপের পিনটি বাংলাদেশের ভেতরে দিন। / Please put the pin inside Bangladesh.");
+        return (lat, lng);
+    }
+
     public static (double Lat, double Lng) ResolveCoordinates(string? city, string? area)
     {
+        static string Letters(string? text) => new((text ?? string.Empty).ToLowerInvariant().Where(c => c is >= 'a' and <= 'z').ToArray());
+
+        // The district decides first: Kushtia has a Mirpur too, and Magura a Mohammadpur.
+        var cityName = Letters(city);
+        foreach (var d in Districts)
+            if (cityName.Contains(d.Name)) return (d.Lat, d.Lng);
+
         var key = $"{area} {city}".ToLowerInvariant();
         if (key.Contains("dhanmondi")) return (23.7465, 90.3760);
         if (key.Contains("bashundhara")) return (23.8135, 90.4255);
@@ -488,14 +560,14 @@ public class PropertyService : IPropertyService
         if (key.Contains("mirpur")) return (23.8069, 90.3687);
         if (key.Contains("uttara")) return (23.8759, 90.3795);
         if (key.Contains("mohammadpur")) return (23.7655, 90.3589);
-        if (key.Contains("chattogram") || key.Contains("chittagong") || key.Contains("gec")) return (22.3569, 91.8211);
-        if (key.Contains("rajshahi") || key.Contains("binodpur")) return (24.3694, 88.6241);
-        if (key.Contains("sylhet") || key.Contains("akhalia")) return (24.9182, 91.8309);
-        if (key.Contains("khulna")) return (22.8456, 89.5403);
-        if (key.Contains("mymensingh")) return (24.7471, 90.4203);
-        if (key.Contains("barishal")) return (22.7010, 90.3535);
-        if (key.Contains("rangpur")) return (25.7439, 89.2752);
-        if (key.Contains("cumilla") || key.Contains("comilla")) return (23.4607, 91.1809);
-        return (23.7808, 90.4071); // Dhaka center fallback
+
+        // Outside Dhaka city some owners write the district in the area field.
+        if (!cityName.Contains("dhaka"))
+        {
+            var areaName = Letters(area);
+            foreach (var d in Districts)
+                if (areaName.Contains(d.Name)) return (d.Lat, d.Lng);
+        }
+        return DhakaCenter;
     }
 }

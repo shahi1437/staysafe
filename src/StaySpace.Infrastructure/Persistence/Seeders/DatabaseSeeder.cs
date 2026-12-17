@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Bookings;
 using StaySpace.Domain.Entities.Discovery;
@@ -16,6 +17,20 @@ namespace StaySpace.Infrastructure.Persistence.Seeders;
 
 public static class DatabaseSeeder
 {
+    private static async Task BackfillCoordinatesAsync(StaySpaceDbContext context)
+    {
+        var missingGeoProps = await context.Properties
+            .Where(p => !p.IsDeleted && (!p.Latitude.HasValue || !p.Longitude.HasValue
+                // Listings from districts that were unknown earlier all sit in the middle of Dhaka.
+                || (p.Latitude > 23.7807 && p.Latitude < 23.7809 && p.Longitude > 90.4070 && p.Longitude < 90.4072)))
+            .ToListAsync();
+        if (missingGeoProps.Count == 0) return;
+
+        foreach (var p in missingGeoProps)
+            (p.Latitude, p.Longitude) = PropertyService.ResolveCoordinates(p.City, p.Area);
+        await context.SaveChangesAsync();
+    }
+
     public static async Task EnsurePhase1SchemaAsync(StaySpaceDbContext context)
     {
         if (context.Database.IsNpgsql())
@@ -986,7 +1001,64 @@ public static class DatabaseSeeder
         }
     }
 
-    public static async Task SeedAsync(StaySpaceDbContext context)
+    // Accounts and passwords that this file creates. Everyone who has seen the source code knows them.
+    private static readonly (string Email, string Password)[] SampleAccounts =
+    {
+        ("admin@stayspace.com", "Admin@12345"),
+        ("karim@stayspace.com", "Owner@12345"), ("hasan@stayspace.com", "Owner@12345"),
+        ("shahi@diu.edu.bd", "Tenant@12345"), ("mahmud@diu.edu.bd", "Tenant@12345"), ("tanvir@diu.edu.bd", "Seeker@12345"),
+        ("inspector.rafiq@dmp.gov.bd", "Police@12345"), ("officer.karimul@dmp.gov.bd", "Police@12345")
+    };
+
+    /// <summary>
+    /// Makes sure the live site has its own administrator (Seed:AdminEmail and Seed:AdminPassword) and then switches off
+    /// sample accounts that still use the password from the source code. Without a new administrator nothing is switched
+    /// off, so nobody is locked out; a critical log line is written instead.
+    /// </summary>
+    public static async Task SecureStaffAccountsAsync(StaySpaceDbContext context, string? adminEmail, string? adminPassword, bool sampleData, ILogger logger)
+    {
+        if (sampleData) return;
+
+        var email = adminEmail?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(email) && SampleAccounts.All(a => a.Email != email) && adminPassword?.Length >= 12)
+        {
+            var admin = await context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+            if (admin == null)
+            {
+                context.Users.Add(new ApplicationUser
+                {
+                    FullName = "Administrator", Email = email, PasswordHash = AuthService.HashPassword(adminPassword),
+                    Role = UserRole.SuperAdmin, IsVerified = true, IsActive = true, IsEmailVerified = true, EmailVerifiedAt = DateTime.UtcNow
+                });
+                await context.SaveChangesAsync();
+            }
+            else if (admin.Role != UserRole.SuperAdmin)
+            {
+                logger.LogCritical("Seed:AdminEmail belongs to an ordinary account. Use an address that has no account yet.");
+            }
+        }
+
+        var emails = SampleAccounts.Select(a => a.Email).ToList();
+        var samples = await context.Users.Where(u => emails.Contains(u.Email) && u.IsActive && !u.IsDeleted).ToListAsync();
+        var open = samples.Where(u => AuthService.VerifyPassword(SampleAccounts.First(a => a.Email == u.Email).Password, u.PasswordHash)).ToList();
+        if (open.Count == 0) return;
+
+        var hasOwnAdmin = await context.Users.AnyAsync(u => u.Role == UserRole.SuperAdmin && u.IsActive && !u.IsDeleted && !emails.Contains(u.Email));
+        if (!hasOwnAdmin)
+        {
+            logger.LogCritical("{Count} sample account(s) still use the password from the source code. Set Seed:AdminEmail and Seed:AdminPassword (12+ characters) to replace them.", open.Count);
+            return;
+        }
+        foreach (var user in open)
+        {
+            user.IsActive = false;
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+        await context.SaveChangesAsync();
+        logger.LogWarning("{Count} sample account(s) with a known password were switched off.", open.Count);
+    }
+
+    public static async Task SeedAsync(StaySpaceDbContext context, bool sampleData = true)
     {
         await LegacyTables.SetAsideAsync(context);
         await EnsurePhase1SchemaAsync(context);
@@ -1041,6 +1113,12 @@ public static class DatabaseSeeder
                 new Amenity { Name = "Daily Cleaning", Icon = "Sparkles", Category = "Service" }
             );
             await context.SaveChangesAsync();
+        }
+
+        if (!sampleData)
+        {
+            await BackfillCoordinatesAsync(context);
+            return;
         }
 
         // 3. User Accounts (Admin, Owners, Tenants, Seekers)
@@ -1827,20 +1905,7 @@ public static class DatabaseSeeder
         }
 
         // 9. Backfill Coordinates for Nearby GPS Search & Seed Phase 5 Reviews/Favorites/Alerts
-        var missingGeoProps = await context.Properties
-            .Where(p => !p.IsDeleted && (!p.Latitude.HasValue || !p.Longitude.HasValue))
-            .ToListAsync();
-
-        if (missingGeoProps.Count > 0)
-        {
-            foreach (var p in missingGeoProps)
-            {
-                var (lat, lng) = PropertyService.ResolveCoordinates(p.City, p.Area);
-                p.Latitude = lat;
-                p.Longitude = lng;
-            }
-            await context.SaveChangesAsync();
-        }
+        await BackfillCoordinatesAsync(context);
 
         if (!await context.PropertyReviews.AnyAsync())
         {

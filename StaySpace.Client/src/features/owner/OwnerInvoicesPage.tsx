@@ -16,6 +16,8 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import toast from 'react-hot-toast';
+import { openReceipt } from '../../lib/receipt';
+import { PendingPayments } from './PendingPayments';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 
@@ -27,6 +29,7 @@ interface OwnerInvoiceItem {
   roomSeat: string;
   month: string;
   amount: number;
+  remaining: number;
   paymentMethod?: string;
   status: 'Paid' | 'Pending' | 'Overdue';
   paidAt?: string;
@@ -63,11 +66,12 @@ export const OwnerInvoicesPage: React.FC = () => {
         return {
           id: inv.id,
           tenantName: inv.tenantName || 'Resident Tenant',
-          tenantPhone: inv.tenantPhone || '01933-XXXXXX',
+          tenantPhone: inv.tenantPhone || 'Not given',
           property: inv.propertyTitle || 'Managed Property',
-          roomSeat: inv.roomSeatInfo || 'Room 204',
+          roomSeat: inv.roomSeatInfo || '',
           month: monthLabel,
           amount: inv.totalAmount,
+          remaining: inv.remainingAmount ?? inv.totalAmount,
           paymentMethod: inv.paymentMethod || undefined,
           status: s,
           paidAt: inv.paidAt ? new Date(inv.paidAt).toLocaleDateString() : undefined,
@@ -91,11 +95,11 @@ export const OwnerInvoicesPage: React.FC = () => {
       setIsProcessing(true);
       await apiClient.post('/client/billing/cash-payment', {
         invoiceId: cashModalInvoice.id,
-        amount: cashModalInvoice.amount,
-        amountPaid: cashModalInvoice.amount,
+        amount: cashModalInvoice.remaining,
+        amountPaid: cashModalInvoice.remaining,
         cashReceivedBy: cashReceiver || user.fullName || 'Property Manager',
       });
-      toast.success(`Cash payment of ৳${cashModalInvoice.amount.toLocaleString()} recorded and verified in Supabase!`);
+      toast.success(`Cash payment of ৳${cashModalInvoice.remaining.toLocaleString()} recorded.`);
       setCashModalInvoice(null);
       setCashReceiver('');
       loadInvoices();
@@ -146,7 +150,7 @@ export const OwnerInvoicesPage: React.FC = () => {
   );
 
   const totalCollected = invoices.filter((i) => i.status === 'Paid').reduce((s, i) => s + i.amount, 0);
-  const totalPending = invoices.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.amount, 0);
+  const totalPending = invoices.filter((i) => i.status !== 'Paid').reduce((s, i) => s + i.remaining, 0);
 
   return (
     <div className="space-y-6">
@@ -177,6 +181,8 @@ export const OwnerInvoicesPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <PendingPayments onChanged={loadInvoices} />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -231,7 +237,7 @@ export const OwnerInvoicesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching invoices from Supabase...</p>
+          <p className="text-slate-500 font-medium">Fetching invoices...</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
@@ -258,7 +264,7 @@ export const OwnerInvoicesPage: React.FC = () => {
                       )}
                     </div>
                     <p className="text-xs text-slate-500">
-                      {inv.property} · {inv.roomSeat} · <span className="font-semibold text-slate-700">{inv.month}</span>
+                      {inv.property}{inv.roomSeat && ` · ${inv.roomSeat}`} · <span className="font-semibold text-slate-700">{inv.month}</span>
                     </p>
                     <p className="text-xs text-slate-400">
                       Tenant Phone: {inv.tenantPhone} {inv.paidAt ? `· Paid on: ${inv.paidAt}` : ''}
@@ -269,6 +275,9 @@ export const OwnerInvoicesPage: React.FC = () => {
                     <div className="text-right">
                       <p className="text-xs text-slate-400">Amount</p>
                       <p className="text-xl font-extrabold text-teal-700">৳{inv.amount.toLocaleString()}</p>
+                      {inv.status !== 'Paid' && inv.remaining < inv.amount && (
+                        <p className="text-xs font-semibold text-amber-700">Still due ৳{inv.remaining.toLocaleString()}</p>
+                      )}
                     </div>
 
                     {inv.status !== 'Paid' ? (
@@ -284,7 +293,20 @@ export const OwnerInvoicesPage: React.FC = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => toast.success(`Receipt for ${inv.tenantName} downloaded.`)}
+                        onClick={() =>
+                          openReceipt(
+                            inv.month,
+                            [
+                              { label: 'Invoice ID', value: inv.id },
+                              { label: 'Tenant', value: inv.tenantName },
+                              { label: 'Property', value: inv.property },
+                              { label: 'Billing Period', value: inv.month },
+                              { label: 'Payment Method', value: inv.paymentMethod || 'Cash' },
+                              { label: 'Paid Date', value: inv.paidAt || '' },
+                            ],
+                            `BDT ${inv.amount.toLocaleString()}`,
+                          )
+                        }
                       >
                         <Download className="h-4 w-4" /> Receipt
                       </Button>
@@ -308,7 +330,7 @@ export const OwnerInvoicesPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Unit</span>
-                <span className="font-semibold text-slate-700">{cashModalInvoice.roomSeat}</span>
+                <span className="font-semibold text-slate-700">{cashModalInvoice.roomSeat || cashModalInvoice.property}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Billing Period</span>
@@ -317,7 +339,7 @@ export const OwnerInvoicesPage: React.FC = () => {
               <hr className="border-slate-200" />
               <div className="flex justify-between text-base">
                 <span className="font-bold text-slate-800">Cash Received</span>
-                <span className="font-extrabold text-emerald-700 text-lg">৳{cashModalInvoice.amount.toLocaleString()}</span>
+                <span className="font-extrabold text-emerald-700 text-lg">৳{cashModalInvoice.remaining.toLocaleString()}</span>
               </div>
             </div>
 

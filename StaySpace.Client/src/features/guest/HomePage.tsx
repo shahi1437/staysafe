@@ -1,4 +1,5 @@
 import React from 'react';
+import { HeroScene } from './HeroScene';
 import { toolLinks } from '../../components/layout/toolLinks';
 import { DownloadAppButton } from '../../components/pwa/DownloadAppButton';
 import { Link, useNavigate } from 'react-router-dom';
@@ -72,9 +73,8 @@ export const HomePage: React.FC = () => {
   return (
     <div>
       {/* ─── Hero Section ─── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-teal-900 py-20 lg:py-28">
-        <div className="pointer-events-none absolute -top-32 -right-32 h-96 w-96 rounded-full bg-teal-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 -left-20 h-72 w-72 rounded-full bg-teal-400/10 blur-3xl" />
+      <section className="relative overflow-hidden bg-slate-900 pt-20 pb-52 lg:pt-28 lg:pb-48">
+        <HeroScene />
 
         <div className="relative mx-auto max-w-4xl px-6 text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-teal-500/30 bg-teal-500/10 px-4 py-1.5 text-xs sm:text-sm text-teal-300">

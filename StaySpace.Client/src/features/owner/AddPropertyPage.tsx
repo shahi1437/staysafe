@@ -16,6 +16,8 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
 import toast from 'react-hot-toast';
+import { LocationField } from '../../components/properties/LocationField';
+import type { Pin } from '../../components/properties/LocationPicker';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 import { BANGLADESH_DIVISIONS, ALL_DIVISIONS } from '../../data/bangladeshLocations';
@@ -62,6 +64,8 @@ export const AddPropertyPage: React.FC = () => {
   const [step, setStep] = React.useState(1);
   const [submitting, setSubmitting] = React.useState(false);
   const [uploadedImages, setUploadedImages] = React.useState<string[]>([]);
+  // Null until the owner moves the pin, so an untouched map changes nothing.
+  const [pin, setPin] = React.useState<Pin | null>(null);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([
     'WiFi',
     'Generator',
@@ -116,6 +120,8 @@ export const AddPropertyPage: React.FC = () => {
         address: data.address,
         area: data.area,
         city: data.city,
+        latitude: pin?.latitude,
+        longitude: pin?.longitude,
         houseHoldingNumber: data.houseHoldingNumber?.trim() || undefined,
         flatSizeSqFt: data.flatSizeSqFt && !Number.isNaN(Number(data.flatSizeSqFt)) ? Number(data.flatSizeSqFt) : undefined,
         baseRent: Number(data.baseRent),
@@ -255,6 +261,8 @@ export const AddPropertyPage: React.FC = () => {
                   {...register('address', { required: 'Address is required' })}
                 />
               </div>
+
+              <LocationField value={pin} onChange={setPin} />
 
               {(errors.title || errors.area || errors.address) && (
                 <p className="text-xs text-rose-600 font-medium">
@@ -419,7 +427,7 @@ export const AddPropertyPage: React.FC = () => {
                   <ArrowLeft className="h-4 w-4" /> Back
                 </Button>
                 <Button type="submit" variant="primary" size="lg" disabled={submitting}>
-                  {submitting ? 'Submitting to Supabase...' : 'Submit & Publish Property'}
+                  {submitting ? 'Submitting...' : 'Submit & Publish Property'}
                 </Button>
               </div>
             </CardBody>

@@ -11,6 +11,8 @@ import { ListingPhoto } from '../../components/ui/ListingPhoto';
 import { readOfflineListing } from '../../lib/offlineListings';
 import { isOfflineError } from '../../lib/apiHelpers';
 import { usePageMeta } from '../../hooks/usePageMeta';
+import { HomeFacts } from '../living/HomeFacts';
+import { FreshnessNote, ReportListing } from './ReportListing';
 import { ListingInsightNote, VisitBooking, useListingInsight } from './ListingExtras';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -391,6 +393,8 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
           )}
 
+          <HomeFacts propertyId={property.id} />
+
           {/* Rooms & Seats */}
           {property.rooms?.length > 0 && (
             <div>
@@ -509,7 +513,7 @@ export const PropertyDetailPage: React.FC = () => {
             ) : (
               <p className="text-xs text-slate-400 bg-slate-50 rounded-xl px-3 py-2">
                 {isAuthenticated
-                  ? 'Rating submission is restricted exclusively to verified checked-in/former tenants of this property (SRS FR-7).'
+                  ? 'Rating submission is restricted exclusively to verified checked-in/former tenants of this property.'
                   : 'Sign in as a verified tenant of this property to post a 0–5 star review.'}
               </p>
             )}
@@ -549,6 +553,7 @@ export const PropertyDetailPage: React.FC = () => {
             </div>
             <div className="px-6 py-5 space-y-4">
               <ListingInsightNote insight={insight} rent={property.baseRent} />
+              <FreshnessNote confirmedAt={property.lastConfirmedAt} />
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">Type</span>
                 <span className="font-medium text-slate-700">{property.propertyType}</span>
@@ -663,6 +668,7 @@ export const PropertyDetailPage: React.FC = () => {
                   </button>
                 )}
               </div>
+              <ReportListing propertyId={property.id} />
             </div>
           </div>
         </div>
@@ -705,7 +711,7 @@ export const PropertyDetailPage: React.FC = () => {
             disabled={submittingBooking}
             onClick={handleConfirmBooking}
           >
-            {submittingBooking ? 'Submitting to Supabase...' : 'Submit Booking Request'}
+            {submittingBooking ? 'Submitting...' : 'Submit Booking Request'}
           </Button>
         </div>
       </Modal>

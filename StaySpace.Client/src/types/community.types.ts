@@ -61,6 +61,8 @@ export interface VisitSlot {
   status: string;
   visitorName?: string;
   isMine: boolean;
+  /** Both sides compare this at the door. */
+  meetCode?: string;
 }
 
 export interface RentIndexRow {

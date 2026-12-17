@@ -15,4 +15,6 @@ public class SubmitOwnerNidDto
     public string NidNumber { get; set; } = string.Empty;
     public string NidFrontUrl { get; set; } = string.Empty;
     public string NidBackUrl { get; set; } = string.Empty;
+    /// <summary>The person read what happens with the document and agreed.</summary>
+    public bool Consent { get; set; }
 }

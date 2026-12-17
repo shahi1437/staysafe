@@ -101,7 +101,20 @@ public class PrivacyService : IPrivacyService
         await _context.RoommateProfiles.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.EmailOtpRecords.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
 
+        await _context.ListingReports.Where(x => x.ReporterId == userId).ExecuteDeleteAsync(ct);
+        await _context.TenancyInvites.Where(x => x.TenantUserId == userId).ExecuteDeleteAsync(ct);
+
+        await _context.HomeRequests.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.HomeOffers.Where(x => x.OwnerId == userId).ExecuteDeleteAsync(ct);
+        await _context.VacancyWaits.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.FamilyLinks.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.MovePlans.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.MoveInterests.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.MovePosts.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+
         // Posts others may rely on stay, without the name.
+        await _context.MessMembers.Where(x => x.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.UserId, (Guid?)null).SetProperty(x => x.Name, "Former member"), ct);
         await _context.VisitSlots.Where(x => x.BookedByUserId == userId && x.Status == "Booked" && x.StartsAt > now)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "Open").SetProperty(x => x.BookedByUserId, (Guid?)null), ct);
         await _context.VisitSlots.Where(x => x.OwnerId == userId && x.StartsAt > now)

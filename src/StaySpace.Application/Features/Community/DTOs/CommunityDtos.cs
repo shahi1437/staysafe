@@ -91,6 +91,8 @@ public class VisitSlotDto
     public string Status { get; set; } = "Open";
     public string? VisitorName { get; set; }
     public bool IsMine { get; set; }
+    /// <summary>Both sides compare this at the door.</summary>
+    public string? MeetCode { get; set; }
 }
 
 public class CreateVisitSlotDto

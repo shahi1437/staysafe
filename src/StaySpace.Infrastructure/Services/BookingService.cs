@@ -15,6 +15,9 @@ namespace StaySpace.Infrastructure.Services;
 
 public class BookingService : IBookingService
 {
+    private const int MaxPendingPerSeeker = 5;
+    public static readonly TimeSpan PendingLifetime = TimeSpan.FromDays(3);
+
     private readonly StaySpaceDbContext _context;
 
     public BookingService(StaySpaceDbContext context)
@@ -48,6 +51,15 @@ public class BookingService : IBookingService
         if (property.OwnerId == seekerId)
             throw new ValidationException("Property owners cannot submit booking requests for their own listing.");
 
+        // Everyone who tries the demo shares one account, so it may not hold somebody's real home.
+        if (applicant.Email.EndsWith(DemoAccountService.EmailDomain, StringComparison.OrdinalIgnoreCase)
+            && !await _context.Users.AnyAsync(u => u.Id == property.OwnerId && u.Email.EndsWith(DemoAccountService.EmailDomain), ct))
+            throw new ValidationException("The demo account cannot book real homes. Please create your own free account.");
+
+        // A request holds the home until the owner answers, so one person may not hold many at once.
+        if (await _context.Bookings.CountAsync(b => b.SeekerId == seekerId && b.Status == BookingStatus.Pending && !b.IsDeleted, ct) >= MaxPendingPerSeeker)
+            throw new ValidationException($"You already have {MaxPendingPerSeeker} booking requests waiting for an answer. Please cancel one first.");
+
         await PickUnitAsync(seekerId, property, dto, ct);
 
         // Prevent duplicate active applications from same user for the same target
@@ -76,6 +88,12 @@ public class BookingService : IBookingService
                 throw new ValidationException($"Selected seat '{seat.SeatLabel}' is currently {seat.Status} and unavailable.");
 
             rent = seat.SeatRent;
+            // The status check inside the update keeps two people from taking the same seat at the same moment.
+            var taken = await _context.Seats
+                .Where(s => s.Id == seat.Id && s.Status == SeatStatus.Available)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.Status, SeatStatus.Reserved), ct);
+            if (taken == 0)
+                throw new ValidationException("Someone else has just requested this unit. Please choose another one.");
             seat.Status = SeatStatus.Reserved;
             seat.UpdatedAt = DateTime.UtcNow;
         }
@@ -291,6 +309,21 @@ public class BookingService : IBookingService
         return true;
     }
 
+    /// <summary>Frees homes held by requests that the owner never answered. A paid request is left for a person to decide.</summary>
+    public async Task<int> ExpireUnansweredRequestsAsync(CancellationToken ct = default)
+    {
+        var limit = DateTime.UtcNow - PendingLifetime;
+        var ids = await _context.Bookings.AsNoTracking()
+            .Where(b => b.Status == BookingStatus.Pending && !b.IsDepositPaid && !b.IsDeleted && b.CreatedAt < limit)
+            .OrderBy(b => b.CreatedAt)
+            .Select(b => b.Id)
+            .Take(200)
+            .ToListAsync(ct);
+        foreach (var id in ids)
+            await UpdateBookingStatusAsync(id, Guid.Empty, BookingStatus.Cancelled, true, ct);
+        return ids.Count;
+    }
+
     private async Task EnsureWholeFlatIsFreeAsync(Booking booking, CancellationToken ct)
     {
         if (booking.Property.RentalTarget == RentalTarget.WholeFlat
@@ -353,6 +386,7 @@ public class BookingService : IBookingService
             StartDate = moveInUtc,
             EndDate = moveInUtc.AddYears(1),
             IsSignedByOwner = true,
+            OwnerSignedAt = DateTime.UtcNow,
             IsSignedByTenant = false,
             IsSigned = false,
             SignedAt = null,

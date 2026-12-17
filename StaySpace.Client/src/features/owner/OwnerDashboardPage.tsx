@@ -17,6 +17,7 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import toast from 'react-hot-toast';
+import { TodayPanel } from './TodayPanel';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
 
@@ -114,7 +115,7 @@ export const OwnerDashboardPage: React.FC = () => {
   const handleUpdateStatus = async (id: string, newStatus: 'Approved' | 'Rejected') => {
     try {
       await apiClient.patch(`/client/bookings/${id}/status?status=${newStatus}`);
-      toast.success(`Booking ${newStatus.toLowerCase()} successfully in Supabase.`);
+      toast.success(`Booking ${newStatus.toLowerCase()}.`);
       loadDashboard();
     } catch {
       toast.error('Failed to update booking status.');
@@ -133,7 +134,7 @@ export const OwnerDashboardPage: React.FC = () => {
             Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'}
           </h1>
           <p className="text-slate-500 mt-1">
-            Real-time portfolio management and tenant activity connected to Supabase.
+            Real-time portfolio management and tenant activity.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -144,6 +145,8 @@ export const OwnerDashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      <TodayPanel pendingBookings={pendingList.length} />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

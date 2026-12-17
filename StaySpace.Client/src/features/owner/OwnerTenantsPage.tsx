@@ -201,7 +201,7 @@ export const OwnerTenantsPage: React.FC = () => {
         moveInDate: new Date(form.moveInDate).toISOString(),
         notes: form.notes.trim() || undefined,
       });
-      toast.success('Tenant checked in with NID record!');
+      toast.success('Tenant added. If they have a StaySpace account, they get a request to accept first.', { duration: 6000 });
       setCheckInOpen(false);
       await fetchAll();
     } catch (err: any) {
@@ -270,7 +270,7 @@ export const OwnerTenantsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Tenants, NID Compliance &amp; History</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Register walk-in or verified tenants with National ID, check occupants out cleanly, and preserve previous tenant history (SRS FR-11).
+            Register walk-in or verified tenants with National ID, check occupants out cleanly, and preserve previous tenant history.
           </p>
         </div>
         <Button onClick={openCheckInModal} disabled={properties.length === 0}>

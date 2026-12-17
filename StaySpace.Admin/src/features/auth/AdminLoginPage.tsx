@@ -15,12 +15,15 @@ import apiClient from '../../lib/apiClient'
 const schema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
+  code: z.string().optional(),
 })
 
 type FormValues = z.infer<typeof schema>
 
 export default function AdminLoginPage() {
   const navigate = useNavigate()
+  // Shown only after the server says this account has two-step sign-in.
+  const [needsCode, setNeedsCode] = useState(false)
   const [searchParams] = useSearchParams()
   const { setAuth } = useAdminAuthStore()
   const { lang } = useAdminUiStore()
@@ -60,6 +63,11 @@ export default function AdminLoginPage() {
       navigate(user.role === 'Police' ? '/police' : '/admin')
     } catch (err: any) {
       const msg = err?.response?.data?.message || 'Invalid credentials or server unavailable.'
+      if (msg === 'TWO_FACTOR_REQUIRED') {
+        setNeedsCode(true)
+        toast(lang === 'bn' ? 'অ্যাপের ৬ সংখ্যার কোড দিন।' : 'Enter the six-digit code from your app.')
+        return
+      }
       toast.error(msg)
     }
   }
@@ -149,6 +157,16 @@ export default function AdminLoginPage() {
               error={errors.password?.message}
               {...register('password')}
             />
+            {needsCode && (
+              <Input
+                label={lang === 'bn' ? 'অ্যাপের ৬ সংখ্যার কোড' : 'Six-digit code'}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                autoFocus
+                {...register('code')}
+              />
+            )}
             <Button type="submit" isLoading={isSubmitting} size="lg" className="mt-2 w-full">
               {lang === 'bn' ? 'সাইন ইন' : 'Sign In'}
             </Button>

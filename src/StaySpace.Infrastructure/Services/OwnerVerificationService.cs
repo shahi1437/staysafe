@@ -67,7 +67,7 @@ public class OwnerVerificationService : IOwnerVerificationService
             Action = "OWNER_NID_SUBMITTED",
             TargetType = "Owner",
             TargetId = userId.ToString(),
-            Details = $"Owner sent a NID ending in {nid[^4..]} for verification."
+            Details = $"Owner sent a NID ending in {nid[^4..]} for verification{(dto.Consent ? " and agreed to the privacy policy" : "")}."
         });
         await _context.SaveChangesAsync(ct);
         return Map(kyc);

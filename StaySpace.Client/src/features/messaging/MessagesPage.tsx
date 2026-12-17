@@ -136,7 +136,7 @@ export const MessagesPage: React.FC = () => {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-teal-600" />
-            Semi-real-time inbox synced with Supabase • Automatic phone privacy masking before booking approval
+            Semi-real-time inbox • Automatic phone privacy masking before booking approval
           </p>
         </div>
         <Badge variant="info">Auto Sync · 4s</Badge>

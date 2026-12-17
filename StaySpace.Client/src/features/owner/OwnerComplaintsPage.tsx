@@ -63,7 +63,7 @@ export const OwnerComplaintsPage: React.FC = () => {
   const updateStatus = async (id: string, newStatus: 'InProgress' | 'Resolved') => {
     try {
       await apiClient.patch(`/client/complaints/${id}/status?status=${newStatus}`);
-      toast.success(`Complaint status marked as ${newStatus} in Supabase.`);
+      toast.success(`Complaint status marked as ${newStatus}.`);
       loadComplaints();
     } catch (err) {
       toast.error('Failed to update complaint status.');
@@ -75,14 +75,14 @@ export const OwnerComplaintsPage: React.FC = () => {
       <div>
         <h1 className="text-2xl font-bold text-slate-800">Maintenance Tickets</h1>
         <p className="text-slate-500 mt-1">
-          Review, assign, and resolve tenant maintenance complaints across your properties live from Supabase.
+          Review, assign, and resolve tenant maintenance complaints across your properties.
         </p>
       </div>
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching maintenance tickets from Supabase...</p>
+          <p className="text-slate-500 font-medium">Fetching maintenance tickets...</p>
         </div>
       ) : tickets.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">

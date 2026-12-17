@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, ShieldCheck, ArrowUpRight, Sparkles, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Modal } from '../ui/Modal';
 import { BrandLogo } from '../ui/BrandLogo';
 import { useI18nStore } from '../../store/i18nStore';
 import { toolLinks } from './toolLinks';
@@ -10,7 +9,6 @@ import { useAuthStore } from '../../store/authStore';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 
 export const Footer: React.FC = () => {
-  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
   const { lang } = useI18nStore();
   const { isAuthenticated, user } = useAuthStore();
   const { canInstallDirect, isIosSafari, isStandalone, promptInstall } = usePwaInstall();
@@ -197,48 +195,15 @@ export const Footer: React.FC = () => {
             {isBn ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
           </p>
           <div className="flex items-center gap-5 text-xs text-slate-400">
-            <button
-              type="button"
-              onClick={() => setLegalDoc('privacy')}
-              className="hover:text-teal-400 transition-colors cursor-pointer"
-            >
+            <Link to="/privacy" className="hover:text-teal-400 transition-colors">
               {isBn ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setLegalDoc('terms')}
-              className="hover:text-teal-400 transition-colors cursor-pointer"
-            >
+            </Link>
+            <Link to="/terms" className="hover:text-teal-400 transition-colors">
               {isBn ? 'ব্যবহারের শর্তাবলি' : 'Terms of Service'}
-            </button>
+            </Link>
           </div>
         </div>
       </div>
-
-      <Modal
-        isOpen={!!legalDoc}
-        onClose={() => setLegalDoc(null)}
-        title={
-          legalDoc === 'privacy'
-            ? isBn ? 'StaySpace গোপনীয়তা নীতি' : 'StaySpace Privacy Policy'
-            : isBn ? 'StaySpace ব্যবহারের শর্তাবলি' : 'StaySpace Terms of Service'
-        }
-        size="md"
-      >
-        <div className="p-6 space-y-3 text-sm text-slate-600 leading-relaxed">
-          {legalDoc === 'privacy' ? (
-            <>
-              <p>StaySpace Bangladesh collects account details, booking records, and optional NID verification documents solely for digital tenancy execution and local law-enforcement verification compliance.</p>
-              <p>Tenant NID records and residency logs are accessible only to the resident, their verified landlord, authorized Bangladesh Police verification officers, and StaySpace SuperAdmins.</p>
-            </>
-          ) : (
-            <>
-              <p>Property owners are responsible for accurate rent pricing, verified ownership, and fair digital rental agreement execution. Applicants must provide truthful contact and identity details when booking.</p>
-              <p>All online advance deposits and rent settlements generate verified payment receipts recorded in the StaySpace billing ledger.</p>
-            </>
-          )}
-        </div>
-      </Modal>
     </footer>
   );
 };

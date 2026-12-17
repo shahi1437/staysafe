@@ -23,8 +23,9 @@ import { useAuthStore } from '../../store/authStore';
 import { BANGLADESH_DIVISIONS, ALL_DIVISIONS, TOP_POPULAR_HUBS } from '../../data/bangladeshLocations';
 import type { BDLocationSelection } from '../../data/bdLocationHierarchy';
 import { BDLocationCascade } from './components/BDLocationCascade';
-import { InteractivePropertyMap } from './components/InteractivePropertyMap';
+import { BANGLADESH_VIEW, InteractivePropertyMap } from './components/InteractivePropertyMap';
 import { PropertyCard } from './components/PropertyCard';
+import { searchProperties } from './services/searchApi';
 import { CommutePicker } from './components/CommutePicker';
 import { postData } from '../../lib/apiHelpers';
 import { extractSearchSlots } from '../../lib/nlu/queryParser';
@@ -79,9 +80,9 @@ export const SearchPage: React.FC = () => {
   const [mobileShowMap, setMobileShowMap] = useState(false);
   const [bdLocation, setBdLocation] = useState<BDLocationSelection>({});
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number; zoom: number }>({
-    lat: filter.latitude ?? 23.8103,
-    lng: filter.longitude ?? 90.4125,
-    zoom: filter.latitude ? 13 : 11,
+    lat: filter.latitude ?? BANGLADESH_VIEW.lat,
+    lng: filter.longitude ?? BANGLADESH_VIEW.lng,
+    zoom: filter.latitude ? 13 : BANGLADESH_VIEW.zoom,
   });
   const [isUserGps, setIsUserGps] = useState(Boolean(filter.latitude));
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -144,13 +145,19 @@ export const SearchPage: React.FC = () => {
 
   // Pan map to first matched city/area result when searching by text/Home hub without active GPS
   useEffect(() => {
-    if (filter.latitude || !data?.items?.length) return;
+    if (filter.latitude) return;
+    if (!filter.query) {
+      // Without a place in the search, jumping to one listing would hide the rest of the country.
+      setMapCenter(BANGLADESH_VIEW);
+      return;
+    }
+    if (!data?.items?.length) return;
     const firstWithGeo = data.items.find((p) => p.latitude != null && p.longitude != null);
     if (firstWithGeo?.latitude != null && firstWithGeo?.longitude != null) {
       setMapCenter({
         lat: firstWithGeo.latitude,
         lng: firstWithGeo.longitude,
-        zoom: filter.query ? 12.2 : 11,
+        zoom: 12.2,
       });
     }
   }, [filter.query, filter.latitude, data?.items?.[0]?.id]);
@@ -327,7 +334,7 @@ export const SearchPage: React.FC = () => {
     setBdLocation({});
     setIsUserGps(false);
     setSelectedId(null);
-    setMapCenter({ lat: 23.8103, lng: 90.4125, zoom: 11 });
+    setMapCenter(BANGLADESH_VIEW);
     resetFilter();
   };
 
@@ -349,6 +356,19 @@ export const SearchPage: React.FC = () => {
   const fallbackItems = data?.relatedSuggestions ?? [];
   const showingFallback = !isLoading && exactItems.length === 0 && fallbackItems.length > 0;
   const visibleProperties = exactItems.length > 0 ? exactItems : fallbackItems;
+
+  // The list shows one page, the map shows up to a hundred homes of the same search.
+  const { data: mapData } = useQuery({
+    queryKey: ['properties', 'map', { ...filter, pageNumber: 1 }],
+    queryFn: () => searchProperties({ ...filter, pageNumber: 1, pageSize: 100 }),
+    enabled: !lowData && (viewMode === 'split' || mobileShowMap) && (data?.totalCount ?? 0) > exactItems.length,
+    staleTime: 60_000,
+  });
+  const mapProperties = useMemo(() => {
+    if (!mapData?.items?.length || exactItems.length === 0) return visibleProperties;
+    const shown = new Set(mapData.items.map((p) => p.id));
+    return [...mapData.items, ...visibleProperties.filter((p) => !shown.has(p.id))];
+  }, [mapData, visibleProperties, exactItems.length]);
 
   const visibleIds = visibleProperties.map((p) => p.id);
   const { data: commutes } = useQuery({
@@ -406,6 +426,9 @@ export const SearchPage: React.FC = () => {
               <option value={10}>10 km</option>
               <option value={25}>25 km</option>
               <option value={65}>65 km</option>
+              {![3, 5, 10, 25, 65].includes(filter.radiusKm ?? 10) && (
+                <option value={filter.radiusKm}>{filter.radiusKm} km</option>
+              )}
             </select>
           )}
 
@@ -739,7 +762,7 @@ export const SearchPage: React.FC = () => {
             )}
           >
             <InteractivePropertyMap
-              properties={visibleProperties}
+              properties={mapProperties}
               center={mapCenter}
               radiusKm={filter.radiusKm ?? 10}
               showRadius={Boolean(filter.latitude)}
@@ -761,6 +784,19 @@ export const SearchPage: React.FC = () => {
                 });
               }}
               onTriggerGps={handleNearMe}
+              onShowCountry={() => {
+                setSearchInput('');
+                setBdLocation({});
+                setMapCenter(BANGLADESH_VIEW);
+                setFilter({
+                  query: undefined,
+                  latitude: undefined,
+                  longitude: undefined,
+                  radiusKm: undefined,
+                  sortBy: undefined,
+                  pageNumber: 1,
+                });
+              }}
             />
           </div>
         </div>

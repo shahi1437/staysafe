@@ -83,6 +83,8 @@ export const OwnerLayout: React.FC = () => {
     { to: '/portal/owner/allocations', label: lang === 'bn' ? 'রুম ও সিট বরাদ্দ' : 'Room Allocations', icon: BedDouble },
     { to: '/portal/owner/invoices', label: lang === 'bn' ? 'ভাড়া লেজার' : 'Rent Ledger', icon: ReceiptText },
     { to: '/portal/owner/deposits', label: lang === 'bn' ? 'ডিপোজিট ট্র্যাকার' : 'Deposits & Disputes', icon: Scale },
+    { to: '/portal/owner/home', label: lang === 'bn' ? 'নোটিশ, খাতা ও নিয়ম' : 'Notices, Book & Rules', icon: Megaphone },
+    { to: '/wanted', label: lang === 'bn' ? 'কারা বাসা চান' : 'Who Needs a Home', icon: Users },
     { to: '/portal/owner/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench },
     { to: '/portal/owner/verification', label: lang === 'bn' ? 'NID যাচাই' : 'NID Verification', icon: ShieldCheck },
     { to: '/portal/owner/widget', label: lang === 'bn' ? 'ওয়েবসাইট উইজেট' : 'Website Widget', icon: Code2 },
