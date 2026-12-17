@@ -129,6 +129,10 @@ if sys.argv[1] == "new":
     check("report a listing", call("POST", "/client/listing-trust/report", seeker, {"propertyId": home, "reason": "Other", "details": "test"}))
 
     # Version 5
+    check("name of a place on the map", call("GET", "/client/commute/places/at?lat=23.875&lng=90.3104"))
+    check("a place abroad", call("GET", "/client/commute/places/at?lat=51&lng=0"), 400)
+    if opens("/barikoi-key.txt")[0] != 404:
+        failed.append("the key file can be read from outside")
     group = check("group", call("POST", "/client/together/groups", seeker, {"title": "Two near DIU", "area": "Ashulia", "city": "Dhaka", "forWhom": "Male", "size": 2, "maxShare": 5000, "moveInMonth": "2027-03"}))
     check("join", call("POST", f"/client/together/groups/{group}/join", tenant))
     check("choose a home", call("POST", f"/client/together/groups/{group}/home", seeker, {"propertyId": home}))

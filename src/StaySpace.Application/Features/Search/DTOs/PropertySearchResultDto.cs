@@ -25,6 +25,8 @@ public class PropertySearchResultDto
     public bool IsBoosted { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    /// <summary>The owner placed no pin: the point is the middle of the area or district.</summary>
+    public bool IsApproximateLocation { get; set; }
     public double? DistanceKm { get; set; }
     public double AverageRating { get; set; }
     public int ReviewCount { get; set; }

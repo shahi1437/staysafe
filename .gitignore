@@ -46,3 +46,6 @@ yarn-error.log*
 .vscode/
 .idea/
 .vs/
+
+# The map service key lives on the server only
+barikoi-key.txt

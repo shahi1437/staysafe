@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import mapWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { LocateFixed, Search } from 'lucide-react';
 import { attachAreaNames } from '../../lib/areaNames';
+import { placeCredit } from '../../lib/geoPlace';
 import { errorText, getData } from '../../lib/apiHelpers';
 import type { CommutePlace } from '../../types/community.types';
 
@@ -20,6 +21,8 @@ interface LocationPickerProps {
   isBn: boolean;
   /** The area and city already typed in the form. */
   hint?: string;
+  /** The map cannot run here, so a pin must not be demanded. */
+  onUnavailable?: () => void;
 }
 
 const STREETS = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
@@ -27,7 +30,7 @@ const round = (n: number) => Number(n.toFixed(6));
 export const isInBangladesh = (p: Pin) => p.latitude > 20.3 && p.latitude < 26.8 && p.longitude > 87.9 && p.longitude < 92.8;
 
 /** Lets the owner put the pin on the actual house. Without it a listing sits in the middle of its district. */
-const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn, hint = '' }) => {
+const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn, hint = '', onUnavailable }) => {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -69,6 +72,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn, 
       mapRef.current = map;
     } catch {
       setFailed(true);
+      onUnavailable?.();
     }
     return () => {
       mapRef.current?.remove();
@@ -176,6 +180,7 @@ const LocationPicker: React.FC<LocationPickerProps> = ({ value, onChange, isBn, 
               </button>
             </li>
           ))}
+          <li className="px-4 py-1.5 text-[11px] text-slate-500">{placeCredit(places)}</li>
         </ul>
       )}
       <div ref={boxRef} data-testid="location-map" className="h-72 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100" />

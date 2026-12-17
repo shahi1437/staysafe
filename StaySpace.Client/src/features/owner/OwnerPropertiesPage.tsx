@@ -41,6 +41,7 @@ interface OwnerProperty {
   isApproved: boolean;
   lastConfirmedAt?: string;
   isVerified: boolean;
+  needsPin: boolean;
 }
 
 export const OwnerPropertiesPage: React.FC = () => {
@@ -101,6 +102,7 @@ export const OwnerPropertiesPage: React.FC = () => {
           isApproved: p.isApproved ?? false,
           lastConfirmedAt: p.lastConfirmedAt,
           isVerified: p.isVerified ?? true,
+          needsPin: Boolean(p.isApproximateLocation),
         };
       });
       setProperties(mapped);
@@ -254,6 +256,15 @@ export const OwnerPropertiesPage: React.FC = () => {
                       style={{ width: `${occupancyRate}%` }}
                     />
                   </div>
+
+                  {p.needsPin && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                      <p className="text-sm font-medium text-slate-800">{isBn ? 'ম্যাপে বাসাটি আনুমানিক জায়গায় আছে' : 'The map shows only a rough place'}</p>
+                      <Link to={`/portal/owner/properties/${p.id}/edit`} className="text-sm font-bold text-teal-700 hover:underline">
+                        {isBn ? 'ঠিক জায়গায় পিন দিন' : 'Put the pin'}
+                      </Link>
+                    </div>
+                  )}
 
                   {p.isApproved && p.occupiedSeats < p.totalSeats && (
                     <div

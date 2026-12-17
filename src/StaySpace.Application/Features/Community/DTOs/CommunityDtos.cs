@@ -171,6 +171,12 @@ public class CommutePlaceDto
     public string Name { get; set; } = string.Empty;
     public double Latitude { get; set; }
     public double Longitude { get; set; }
+    /// <summary>The address, area and district in English where the map service knows them.</summary>
+    public string? Address { get; set; }
+    public string? Area { get; set; }
+    public string? District { get; set; }
+    /// <summary>"barikoi" or "osm"; both must be named beside their results.</summary>
+    public string Source { get; set; } = "osm";
 }
 
 public class CommuteRequestDto

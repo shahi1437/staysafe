@@ -54,6 +54,8 @@ export interface Property {
   houseHoldingNumber?: string;
   latitude?: number;
   longitude?: number;
+  /** No pin from the owner: the point is the middle of the area. */
+  isApproximateLocation?: boolean;
   flatSizeSqFt?: number;
   roomCount?: number;
   baseRent: number;
@@ -94,6 +96,8 @@ export interface PropertySearchFilter {
   area?: string;
   latitude?: number;
   longitude?: number;
+  /** No pin from the owner: the point is the middle of the area. */
+  isApproximateLocation?: boolean;
   radiusKm?: number;
   pageNumber: number;
   pageSize: number;
@@ -134,6 +138,8 @@ export interface PropertySearchResult {
   isBoosted?: boolean;
   latitude?: number;
   longitude?: number;
+  /** No pin from the owner: the point is the middle of the area. */
+  isApproximateLocation?: boolean;
   distanceKm?: number;
   averageRating?: number;
   reviewCount?: number;
@@ -266,6 +272,8 @@ export interface SavedSearchItem {
   maxRent?: number;
   latitude?: number;
   longitude?: number;
+  /** No pin from the owner: the point is the middle of the area. */
+  isApproximateLocation?: boolean;
   radiusKm: number;
   createdAt: string;
 }

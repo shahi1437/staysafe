@@ -17,6 +17,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
 import toast from 'react-hot-toast';
+import { placeAt } from '../../lib/geoPlace';
 import { LocationField } from '../../components/properties/LocationField';
 import type { Pin } from '../../components/properties/LocationPicker';
 import { useI18nStore } from '../../store/i18nStore';
@@ -107,6 +108,7 @@ export const AddPropertyPage: React.FC = () => {
     watch,
     trigger,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<PropertyForm>({
     defaultValues: draft?.form ?? {
@@ -122,6 +124,24 @@ export const AddPropertyPage: React.FC = () => {
       waterBill: 300,
     },
   });
+
+  const [mapWorks, setMapWorks] = React.useState(true);
+  const pinRun = React.useRef(0);
+  /** The pin also fills in the area and address, but never over what the owner has typed. */
+  const placePin = async (at: Pin) => {
+    setPin(at);
+    const run = ++pinRun.current;
+    if (getValues('area')?.trim()) return;
+    const place = await placeAt(at.latitude, at.longitude);
+    if (!place?.area || run !== pinRun.current || getValues('area')?.trim()) return;
+    const division = BANGLADESH_DIVISIONS.find((d) => place.district && d.districts.includes(place.district));
+    if (division) {
+      setValue('division', division.division);
+      setValue('city', place.district!);
+    }
+    setValue('area', place.area, { shouldDirty: true, shouldValidate: true });
+    if (!getValues('address')?.trim() && place.address) setValue('address', place.address, { shouldDirty: true, shouldValidate: true });
+  };
 
   const selectedDivision = watch('division') || 'Dhaka';
 
@@ -318,7 +338,7 @@ export const AddPropertyPage: React.FC = () => {
                 />
               </div>
 
-              <LocationField value={pin} onChange={setPin} hint={[form.area, form.city].filter(Boolean).join(', ')} />
+              <LocationField value={pin} onChange={(at) => void placePin(at)} onUnavailable={() => setMapWorks(false)} hint={[form.area, form.city].filter(Boolean).join(', ')} />
 
               {(errors.title || errors.area || errors.address) && (
                 <p className="text-xs text-rose-600 font-medium">
@@ -333,6 +353,10 @@ export const AddPropertyPage: React.FC = () => {
                     const ok = await trigger(['title', 'area', 'address']);
                     if (!ok) {
                       toast.error(tr("Please enter Property Title, Area, and Address first."));
+                      return;
+                    }
+                    if (!pin && mapWorks) {
+                      toast.error(isBn ? 'ম্যাপ খুলে বাসার ঠিক জায়গায় পিন দিন। তাহলে কাছের মানুষ বাসাটি খুঁজে পাবেন।' : 'Open the map and put the pin on the home, so people nearby can find it.', { duration: 6000 });
                       return;
                     }
                     setStep(2);

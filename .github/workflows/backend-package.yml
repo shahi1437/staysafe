@@ -5,7 +5,7 @@ name: Backend package
 # appsettings.Production.json and the uploads stay on the server.
 on:
   push:
-    branches: [feature/v5-complete]
+    branches: [feature/exact-places]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      PREVIOUS_VERSION: 8ac5530
+      PREVIOUS_VERSION: bb967ea
       ConnectionStrings__PostgreSqlConnection: Host=127.0.0.1;Database=stayspace;Username=postgres;Password=throwaway
       Jwt__Key: only-for-this-throw-away-test-run-0123456789
       ASPNETCORE_URLS: http://127.0.0.1:5080
@@ -49,6 +49,7 @@ jobs:
           start /tmp/previous_backend Development old
           python3 .github/scripts/live_check.py old
           counts > /tmp/before.txt; stop
+          echo not-a-real-key > publish_backend/barikoi-key.txt
           start "$PWD/publish_backend" Production new
           counts > /tmp/after.txt
           echo "Rows that changed in the update (lines with < would be lost or altered data):"; diff /tmp/before.txt /tmp/after.txt || true
@@ -58,15 +59,16 @@ jobs:
           if grep -E "crit:|Unhandled" /tmp/new.log /tmp/again.log; then echo "See the messages above"; fi
       - name: Leave out what belongs to the server
         run: |
-          rm -rf publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json publish_backend/*.db*
+          rm -rf publish_backend/barikoi-key.txt publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json publish_backend/*.db*
           # MonsterASP runs Windows; the other systems' libraries would only fill the disk.
           find publish_backend/runtimes -mindepth 1 -maxdepth 1 ! -name win ! -name win-x64 ! -name win-x86 -exec rm -rf {} +
           find publish_backend/runtimes -name '*.pdb' -delete
           du -sh publish_backend
           test ! -e publish_backend/appsettings.Production.json
+          test ! -e publish_backend/barikoi-key.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: stayspace-backend
+          name: stayspace-backend-v6
           path: publish_backend
 
   windows:
@@ -78,7 +80,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: stayspace-backend
+          name: stayspace-backend-v6
           path: site
       - name: Start the package on Windows
         env:

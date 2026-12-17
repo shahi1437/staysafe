@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { PropertyPhotoUploader } from '../../components/properties/PropertyPhotoUploader';
+import { useI18nStore } from '../../store/i18nStore';
 import { LocationField } from '../../components/properties/LocationField';
 import type { Pin } from '../../components/properties/LocationPicker';
 import apiClient from '../../lib/apiClient';
@@ -53,6 +54,7 @@ const AMENITY_OPTIONS = [
 
 export const EditPropertyPage: React.FC = () => {
   const tr = useTr();
+  const isBn = useI18nStore((s) => s.lang) === 'bn';
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = React.useState(true);
@@ -60,6 +62,7 @@ export const EditPropertyPage: React.FC = () => {
   const [images, setImages] = React.useState<string[]>([]);
   // Null until the owner moves the pin, so an untouched map changes nothing.
   const [pin, setPin] = React.useState<Pin | null>(null);
+  const [needsPin, setNeedsPin] = React.useState(false);
   const [savedPin, setSavedPin] = React.useState<Pin | null>(null);
   const [selectedAmenities, setSelectedAmenities] = React.useState<string[]>([]);
 
@@ -92,7 +95,8 @@ export const EditPropertyPage: React.FC = () => {
         const res = await apiClient.get(`/client/properties/${id}`);
         const p: Property = res.data?.data ?? res.data;
         if (!active || !p) return;
-        if (p.latitude != null && p.longitude != null) setSavedPin({ latitude: p.latitude, longitude: p.longitude });
+        setNeedsPin(Boolean(p.isApproximateLocation));
+        if (!p.isApproximateLocation && p.latitude != null && p.longitude != null) setSavedPin({ latitude: p.latitude, longitude: p.longitude });
 
         const divMatch = BANGLADESH_DIVISIONS.find((d) =>
           d.districts.some((dist) => dist.toLowerCase() === (p.city || '').toLowerCase()),
@@ -280,7 +284,12 @@ export const EditPropertyPage: React.FC = () => {
               <Input label={tr("Full Physical Address")} {...register('address', { required: true })} />
             </div>
 
-            <LocationField value={pin ?? savedPin} onChange={setPin} hint={[watch('area'), watch('city')].filter(Boolean).join(', ')} />
+            {needsPin && !pin && (
+              <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-medium text-slate-800">
+                {isBn ? 'এই বাসার জায়গা এখন আনুমানিক। ম্যাপে ঠিক বাসার ওপর পিন দিয়ে সেভ করুন।' : 'The place of this home is only a guess now. Put the pin on the home and save.'}
+              </p>
+            )}
+            <LocationField startOpen={needsPin} value={pin ?? savedPin} onChange={setPin} hint={[watch('area'), watch('city')].filter(Boolean).join(', ')} />
           </CardBody>
         </Card>
 

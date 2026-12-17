@@ -27,6 +27,8 @@ public class CommuteService : ICommuteService
     private readonly IConfiguration _config;
     private readonly ILogger<CommuteService>? _logger;
     private readonly HttpClient _http;
+    private static BarikoiClient? _sharedBarikoi;
+    private readonly BarikoiClient _barikoi;
 
     [ActivatorUtilitiesConstructor]
     public CommuteService(StaySpaceDbContext context, IConfiguration config, ILogger<CommuteService> logger)
@@ -38,6 +40,8 @@ public class CommuteService : ICommuteService
         _config = config;
         _logger = logger;
         _http = http ?? SharedHttp;
+        // One for the whole site, so that its memory and its pause after a refusal count for every visitor.
+        _barikoi = http == null ? _sharedBarikoi ??= new BarikoiClient(config, SharedHttp) : new BarikoiClient(config, http);
     }
 
     public async Task<List<CommutePlaceDto>> FindPlaceAsync(string query, CancellationToken ct = default)
@@ -46,21 +50,16 @@ public class CommuteService : ICommuteService
         if (text.Length < 2)
             throw new ValidationException("Please type the name of a place.");
 
+        if (await _barikoi.FindAsync(text, ct) is { } exact) return exact;
+
         var key = $"place:{text.ToLowerInvariant()}";
         var cached = await ReadCacheAsync(key, ct);
         if (cached != null)
             return JsonSerializer.Deserialize<List<CommutePlaceDto>>(cached) ?? new();
 
-        await NominatimGate.WaitAsync(ct);
         try
         {
-            // Nominatim allows at most one request per second.
-            var wait = _lastNominatimCall.AddMilliseconds(1100) - DateTime.UtcNow;
-            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
-            _lastNominatimCall = DateTime.UtcNow;
-
-            var baseUrl = _config["Maps:NominatimUrl"] ?? "https://nominatim.openstreetmap.org";
-            using var doc = await GetJsonAsync($"{baseUrl}/search?format=jsonv2&limit=5&countrycodes=bd&q={Uri.EscapeDataString(text)}", ct);
+            using var doc = await AskNominatimAsync($"search?format=jsonv2&limit=5&countrycodes=bd&q={Uri.EscapeDataString(text)}", ct);
             var places = doc.RootElement.EnumerateArray()
                 .Select(e => new CommutePlaceDto
                 {
@@ -76,6 +75,55 @@ public class CommuteService : ICommuteService
         {
             _logger?.LogWarning(ex, "Place lookup is unavailable.");
             throw new ValidationException("Place search is busy right now. Please try again, or pick a place from the list.");
+        }
+    }
+
+    public async Task<CommutePlaceDto?> PlaceAtAsync(double latitude, double longitude, CancellationToken ct = default)
+    {
+        if (latitude is < 20 or > 27 || longitude is < 87.9 or > 93)
+            throw new ValidationException("Please choose a place inside Bangladesh.");
+        if (await _barikoi.AtAsync(latitude, longitude, ct) is { } exact) return exact;
+
+        // About a hundred metres: enough for the name of the area, and nobody's doorstep is written down.
+        var at = string.Create(CultureInfo.InvariantCulture, $"lat={latitude:0.000}&lon={longitude:0.000}");
+        var cached = await ReadCacheAsync($"at:{at}", ct);
+        if (cached != null) return JsonSerializer.Deserialize<CommutePlaceDto>(cached);
+        try
+        {
+            using var doc = await AskNominatimAsync($"reverse?format=jsonv2&zoom=16&addressdetails=1&accept-language=en&{at}", ct);
+            if (!doc.RootElement.TryGetProperty("address", out var address)) return null;
+            string? First(params string[] names) => names
+                .Select(n => address.TryGetProperty(n, out var v) ? v.GetString() : null).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+            var name = Text.Clip(doc.RootElement.GetProperty("display_name").GetString(), 250);
+            var place = new CommutePlaceDto
+            {
+                Name = name,
+                Address = name,
+                Area = First("neighbourhood", "quarter", "suburb", "village", "hamlet", "town", "city_district", "municipality"),
+                District = First("state_district", "county")?.Replace(" District", string.Empty),
+                Latitude = latitude,
+                Longitude = longitude
+            };
+            await WriteCacheAsync(new Dictionary<string, string> { [$"at:{at}"] = JsonSerializer.Serialize(place) }, ct);
+            return place;
+        }
+        catch (Exception ex) when (IsServiceFailure(ex, ct))
+        {
+            _logger?.LogWarning(ex, "The name of a map position is unavailable.");
+            return null;
+        }
+    }
+
+    private async Task<JsonDocument> AskNominatimAsync(string path, CancellationToken ct)
+    {
+        await NominatimGate.WaitAsync(ct);
+        try
+        {
+            // Nominatim allows at most one request per second.
+            var wait = _lastNominatimCall.AddMilliseconds(1100) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
+            _lastNominatimCall = DateTime.UtcNow;
+            return await GetJsonAsync($"{_config["Maps:NominatimUrl"] ?? "https://nominatim.openstreetmap.org"}/{path}", ct);
         }
         finally
         {
