@@ -1,6 +1,8 @@
 name: Backend package
 
-# Builds the folder that goes to MonsterASP. It holds no secrets: appsettings.Production.json stays on the server.
+# Builds the folder that goes to MonsterASP and first proves, on a throw-away database, that a site running
+# the previous version can be updated without losing anything. The package holds no secrets:
+# appsettings.Production.json and the uploads stay on the server.
 on:
   push:
     branches: [chore/backend-package]
@@ -12,16 +14,53 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PREVIOUS_VERSION: 8ac5530
+      ConnectionStrings__PostgreSqlConnection: Host=127.0.0.1;Database=stayspace;Username=postgres;Password=throwaway
+      Jwt__Key: only-for-this-throw-away-test-run-0123456789
+      ASPNETCORE_URLS: http://127.0.0.1:5080
+      PGPASSWORD: throwaway
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: dotnet publish src/StaySpace.API/StaySpace.API.csproj -c Release -o publish_backend
+      - name: Build the new version
+        run: dotnet publish src/StaySpace.API/StaySpace.API.csproj -c Release -o publish_backend
+      - name: Build the previous version
+        run: |
+          git worktree add /tmp/previous "$PREVIOUS_VERSION"
+          dotnet publish /tmp/previous/src/StaySpace.API/StaySpace.API.csproj -c Release -o /tmp/previous_backend
+      - name: Start the previous version, then update it
+        run: |
+          counts() { psql -h 127.0.0.1 -U postgres -d stayspace -Atc "select format('select %L || count(*) from %I', tablename || ' ', tablename) from pg_tables where schemaname='public' order by tablename" | psql -h 127.0.0.1 -U postgres -d stayspace -At; }
+          start() { (cd "$1" && exec env ASPNETCORE_ENVIRONMENT="$2" dotnet StaySpace.API.dll > "/tmp/$3.log" 2>&1) & for i in $(seq 1 60); do curl -fs http://127.0.0.1:5080/api/v1/health >/dev/null && return 0; sleep 2; done; tail -60 "/tmp/$3.log"; return 1; }
+          stop() { pkill -f StaySpace.API.dll || true; sleep 3; }
+          psql -h 127.0.0.1 -U postgres -c 'create database stayspace'
+          start /tmp/previous_backend Development old
+          python3 .github/scripts/live_check.py old
+          counts > /tmp/before.txt; stop
+          start "$PWD/publish_backend" Production new
+          counts > /tmp/after.txt
+          echo "Rows that changed in the update (lines with < would be lost or altered data):"; diff /tmp/before.txt /tmp/after.txt || true
+          python3 .github/scripts/live_check.py new || { grep -nE "fail:|crit:|Exception" /tmp/new.log | head -40; exit 1; }
+          stop
+          start "$PWD/publish_backend" Production again && stop
+          if grep -E "crit:|Unhandled" /tmp/new.log /tmp/again.log; then echo "See the messages above"; fi
       - name: Leave out what belongs to the server
-        run: rm -rf publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json
+        run: |
+          rm -rf publish_backend/wwwroot/uploads publish_backend/appsettings.Production.json publish_backend/appsettings.Development.json publish_backend/*.db*
+          du -sh publish_backend publish_backend/* | sort -h | tail -4; ls publish_backend publish_backend/wwwroot | head -90
       - uses: actions/upload-artifact@v4
         with:
           name: stayspace-backend
           path: publish_backend
-          include-hidden-files: false
