@@ -56,6 +56,31 @@ public static class UploadSecurityHelper
         return ($"/uploads/{subFolder}/{fileName}", fileName, file.Length, file.ContentType);
     }
 
+    private const long MaxVoiceBytes = 1024 * 1024;
+
+    /// <summary>A short voice message. The extension comes from the contents, not from the name that was sent.</summary>
+    public static async Task<string> SaveValidatedVoiceAsync(IFormFile file, string? webRootPath, string contentRootPath, string subFolder, CancellationToken ct)
+    {
+        if (file.Length is 0 or > MaxVoiceBytes)
+            throw new ValidationException("ভয়েস ১ MB-এর ছোট হতে হবে। / A voice message can be 1 MB at most.");
+
+        var header = new byte[12];
+        await using (var peek = file.OpenReadStream())
+            await peek.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+        var ext = header.AsSpan().StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }) ? ".webm"
+            : header.AsSpan().StartsWith("OggS"u8) ? ".ogg"
+            : header.AsSpan(4).StartsWith("ftyp"u8) ? ".m4a"
+            : throw new ValidationException("This is not a voice recording.");
+
+        var root = string.IsNullOrWhiteSpace(webRootPath) ? Path.Combine(contentRootPath, "wwwroot") : webRootPath;
+        var folder = Path.Combine(root, "uploads", subFolder);
+        Directory.CreateDirectory(folder);
+        var name = $"{Guid.NewGuid():N}{ext}";
+        await using var stream = new FileStream(Path.Combine(folder, name), FileMode.Create);
+        await file.CopyToAsync(stream, ct);
+        return $"/uploads/{subFolder}/{name}";
+    }
+
     private static bool IsValidImageMagicBytes(byte[] header, int bytesRead, string ext)
     {
         if (ext is ".jpg" or ".jpeg")

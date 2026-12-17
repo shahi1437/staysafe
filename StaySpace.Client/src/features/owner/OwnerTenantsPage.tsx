@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import {
   Users,
   UserPlus,
@@ -81,6 +82,7 @@ interface OwnerVacateNotice {
 }
 
 export const OwnerTenantsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [tab, setTab] = React.useState<'Active' | 'VacateNotices' | 'CheckedOut' | 'All'>('Active');
   const [loading, setLoading] = React.useState(true);
@@ -126,7 +128,7 @@ export const OwnerTenantsPage: React.FC = () => {
       const propList = propsRes.data?.data ?? propsRes.data ?? [];
       setProperties(propList);
     } catch {
-      toast.error('Failed to load tenant roster & residency history.');
+      toast.error(tr("Failed to load tenant roster & residency history."));
     } finally {
       setLoading(false);
     }
@@ -182,7 +184,7 @@ export const OwnerTenantsPage: React.FC = () => {
   const handleManualCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.propertyId) {
-      toast.error('Please select a property.');
+      toast.error(tr("Please select a property."));
       return;
     }
     try {
@@ -201,11 +203,11 @@ export const OwnerTenantsPage: React.FC = () => {
         moveInDate: new Date(form.moveInDate).toISOString(),
         notes: form.notes.trim() || undefined,
       });
-      toast.success('Tenant added. If they have a StaySpace account, they get a request to accept first.', { duration: 6000 });
+      toast.success(tr("Tenant added. If they have a StaySpace account, they get a request to accept first."), { duration: 6000 });
       setCheckInOpen(false);
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Check-in failed.');
+      toast.error(err?.response?.data?.message || tr("Check-in failed."));
     } finally {
       setSubmitting(false);
     }
@@ -223,7 +225,7 @@ export const OwnerTenantsPage: React.FC = () => {
       setCheckOutTarget(null);
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Check-out failed.');
+      toast.error(err?.response?.data?.message || tr("Check-out failed."));
     } finally {
       setCheckingOut(false);
     }
@@ -235,10 +237,10 @@ export const OwnerTenantsPage: React.FC = () => {
       await apiClient.post(`/client/vacate-notices/${noticeId}/acknowledge`, {
         ownerNote: 'Acknowledged by landlord for upcoming handover and re-listing.',
       });
-      toast.success('Move-out notice acknowledged!');
+      toast.success(tr("Move-out notice acknowledged!"));
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not acknowledge notice.');
+      toast.error(err?.response?.data?.message || tr("Could not acknowledge notice."));
     } finally {
       setBusyNoticeId(null);
     }
@@ -248,10 +250,10 @@ export const OwnerTenantsPage: React.FC = () => {
     try {
       setBusyNoticeId(noticeId);
       await apiClient.post(`/client/vacate-notices/${noticeId}/complete`);
-      toast.success('Move-out finalized and seat marked available!');
+      toast.success(tr("Move-out finalized and seat marked available!"));
       await fetchAll();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not finalize move-out.');
+      toast.error(err?.response?.data?.message || tr("Could not finalize move-out."));
     } finally {
       setBusyNoticeId(null);
     }
@@ -268,13 +270,13 @@ export const OwnerTenantsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Tenants, NID Compliance &amp; History</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Tenants, NID Compliance & History")}</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Register walk-in or verified tenants with National ID, check occupants out cleanly, and preserve previous tenant history.
+            {tr("Register walk-in or verified tenants with National ID, check occupants out cleanly, and preserve previous tenant history.")}
           </p>
         </div>
         <Button onClick={openCheckInModal} disabled={properties.length === 0}>
-          <UserPlus className="h-4 w-4" /> Check In New Tenant
+          <UserPlus className="h-4 w-4" /> {' '}{tr("Check In New Tenant")}
         </Button>
       </div>
 
@@ -283,7 +285,7 @@ export const OwnerTenantsPage: React.FC = () => {
         {[
           { id: 'Active' as const, label: `Current Tenants (${activeCount})`, icon: Users },
           { id: 'VacateNotices' as const, label: `Leave Notices (${openNoticeCount})`, icon: DoorOpen },
-          { id: 'CheckedOut' as const, label: `Previous Tenant History (${previousCount})`, icon: History },
+          { id: 'CheckedOut' as const, label: `${tr("Previous Tenant History")} (${previousCount})`, icon: History },
           { id: 'All' as const, label: `All Records (${records.length})`, icon: IdCard },
         ].map((item) => (
           <button
@@ -309,7 +311,7 @@ export const OwnerTenantsPage: React.FC = () => {
         vacateNotices.length === 0 ? (
           <Card>
             <CardBody className="py-14 text-center text-sm text-slate-500">
-              No 1-month move-out leave notices submitted yet.
+              {tr("No 1-month move-out leave notices submitted yet.")}
             </CardBody>
           </Card>
         ) : (
@@ -334,7 +336,7 @@ export const OwnerTenantsPage: React.FC = () => {
                         >
                           {n.status}
                         </Badge>
-                        {n.isEarlyLeaveException && <Badge variant="warning">Early Leave &lt;30d</Badge>}
+                        {n.isEarlyLeaveException && <Badge variant="warning">{tr("Early Leave <30d")}</Badge>}
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
                         {n.propertyTitle}
@@ -345,23 +347,23 @@ export const OwnerTenantsPage: React.FC = () => {
                     <div className="text-right shrink-0">
                       <span className="text-sm font-bold text-teal-700">৳{n.monthlyRent.toLocaleString()}</span>
                       <span className="text-[11px] text-slate-400 block">
-                        Out: {new Date(n.requestedMoveOutDate).toLocaleDateString()}
+                        {tr("Out:")}{' '} {new Date(n.requestedMoveOutDate).toLocaleDateString()}
                       </span>
                     </div>
                   </div>
 
                   <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs space-y-1">
                     <p className="text-slate-700">
-                      <strong>Reason:</strong> {n.reason} • <strong>Phone:</strong> {n.forwardingPhone || n.tenantPhone}
+                      <strong>{tr("Reason:")}</strong> {n.reason} • <strong>{tr("Phone:")}</strong> {n.forwardingPhone || n.tenantPhone}
                     </p>
                     {n.comments && <p className="text-slate-500">{n.comments}</p>}
                     <p className="text-indigo-700 font-medium flex items-center gap-1 pt-0.5">
                       <BellRing className="h-3.5 w-3.5" />
                       {n.status === 'AdListed'
-                        ? 'Admin already published upcoming vacancy ad on StaySpace!'
+                        ? tr("Admin already published upcoming vacancy ad on StaySpace!")
                         : n.daysUntilMoveOut >= 0
                           ? `${n.daysUntilMoveOut} days until move-out • Admin notified for re-listing`
-                          : 'Target move-out date reached — ready to finalize handover'}
+                          : tr("Target move-out date reached — ready to finalize handover")}
                     </p>
                   </div>
 
@@ -373,7 +375,7 @@ export const OwnerTenantsPage: React.FC = () => {
                         loading={busyNoticeId === n.id}
                         onClick={() => handleAcknowledgeNotice(n.id)}
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Acknowledge
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {' '}{tr("Acknowledge")}
                       </Button>
                     )}
                     {n.status === 'AdListed' && (
@@ -381,7 +383,7 @@ export const OwnerTenantsPage: React.FC = () => {
                         to="/portal/owner/ads"
                         className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline"
                       >
-                        <Megaphone className="h-3.5 w-3.5" /> View Live Vacancy Ad
+                        <Megaphone className="h-3.5 w-3.5" /> {' '}{tr("View Live Vacancy Ad")}
                       </Link>
                     )}
                     {(n.status === 'Acknowledged' || n.status === 'AdListed') && (
@@ -392,7 +394,7 @@ export const OwnerTenantsPage: React.FC = () => {
                         loading={busyNoticeId === n.id}
                         onClick={() => handleCompleteNotice(n.id)}
                       >
-                        <LogOut className="h-3.5 w-3.5" /> Finalize Check-Out
+                        <LogOut className="h-3.5 w-3.5" /> {' '}{tr("Finalize Check-Out")}
                       </Button>
                     )}
                   </div>
@@ -404,7 +406,7 @@ export const OwnerTenantsPage: React.FC = () => {
       ) : visible.length === 0 ? (
         <Card>
           <CardBody className="py-14 text-center text-sm text-slate-500">
-            No tenant occupancy records in this view.
+            {tr("No tenant occupancy records in this view.")}
           </CardBody>
         </Card>
       ) : (
@@ -417,19 +419,19 @@ export const OwnerTenantsPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold text-slate-800">{rec.tenantFullName}</h3>
                       <Badge variant={rec.status === 'Active' ? 'success' : 'neutral'}>
-                        {rec.status === 'CheckedOut' ? 'Previous Tenant' : 'Active'}
+                        {rec.status === 'CheckedOut' ? tr("Previous Tenant") : tr("Active")}
                       </Badge>
                       {rec.tenantVerificationStatus === 'Verified' ? (
                         <Badge variant="success">
-                          <CheckCircle2 className="h-3 w-3 mr-1" /> NID Verified
+                          <CheckCircle2 className="h-3 w-3 mr-1" /> {' '}{tr("NID Verified")}
                         </Badge>
                       ) : rec.tenantVerificationStatus === 'Pending' ? (
                         <Badge variant="warning">
-                          <Clock className="h-3 w-3 mr-1" /> NID Pending
+                          <Clock className="h-3 w-3 mr-1" /> {' '}{tr("NID Pending")}
                         </Badge>
                       ) : (
                         <Badge variant="neutral">
-                          <ShieldAlert className="h-3 w-3 mr-1" /> Manual / Unverified
+                          <ShieldAlert className="h-3 w-3 mr-1" /> {' '}{tr("Manual / Unverified")}
                         </Badge>
                       )}
                     </div>
@@ -447,25 +449,25 @@ export const OwnerTenantsPage: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs">
                   <div>
-                    <span className="text-slate-400">NID Number</span>
-                    <p className="font-mono font-semibold text-slate-800">{rec.tenantNidNumber || 'Not Set'}</p>
+                    <span className="text-slate-400">{tr("NID Number")}</span>
+                    <p className="font-mono font-semibold text-slate-800">{rec.tenantNidNumber || tr("Not Set")}</p>
                   </div>
                   <div>
-                    <span className="text-slate-400">Phone / Emergency</span>
+                    <span className="text-slate-400">{tr("Phone / Emergency")}</span>
                     <p className="font-semibold text-slate-800">
                       {rec.tenantPhone}
                       {rec.emergencyContactPhone ? ` / ${rec.emergencyContactPhone}` : ''}
                     </p>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-400">Permanent Address</span>
-                    <p className="text-slate-700">{rec.permanentAddress || 'Not specified'}</p>
+                    <span className="text-slate-400">{tr("Permanent Address")}</span>
+                    <p className="text-slate-700">{rec.permanentAddress || tr("Not specified")}</p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500">
                   <span>
-                    Move In: <strong>{new Date(rec.moveInDate).toLocaleDateString()}</strong>
+                    {tr("Move In:")}{' '} <strong>{new Date(rec.moveInDate).toLocaleDateString()}</strong>
                     {rec.moveOutDate ? ` • Move Out: ${new Date(rec.moveOutDate).toLocaleDateString()}` : ''}
                   </span>
                   {rec.status === 'Active' && (
@@ -475,7 +477,7 @@ export const OwnerTenantsPage: React.FC = () => {
                       className="text-rose-600 border-rose-200 hover:bg-rose-50"
                       onClick={() => setCheckOutTarget(rec)}
                     >
-                      <LogOut className="h-3.5 w-3.5" /> Check Out
+                      <LogOut className="h-3.5 w-3.5" /> {' '}{tr("Check Out")}
                     </Button>
                   )}
                 </div>
@@ -489,13 +491,13 @@ export const OwnerTenantsPage: React.FC = () => {
       <Modal
         isOpen={checkInOpen}
         onClose={() => setCheckInOpen(false)}
-        title="Check In Tenant (Register + NID Compliance)"
+        title={tr("Check In Tenant (Register + NID Compliance)")}
         size="lg"
       >
         <form onSubmit={handleManualCheckIn} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select
-              label="Property"
+              label={tr("Property")}
               value={form.propertyId}
               options={properties.map((p) => ({ value: p.id, label: p.title }))}
               onChange={(e) => {
@@ -510,10 +512,10 @@ export const OwnerTenantsPage: React.FC = () => {
               }}
             />
             <Select
-              label="Allocate Available Seat (Optional)"
+              label={tr("Allocate Available Seat (Optional)")}
               value={form.seatId}
               options={[
-                { value: '', label: '-- General / Unassigned Seat --' },
+                { value: '', label: tr("-- General / Unassigned Seat --") },
                 ...availableSeats.map((s) => ({ value: s.seatId, label: s.label })),
               ]}
               onChange={(e) => {
@@ -530,15 +532,15 @@ export const OwnerTenantsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
-              label="Tenant Full Name"
-              placeholder="e.g. Md. Jahid Hasan"
+              label={tr("Tenant Full Name")}
+              placeholder={tr("e.g. Md. Jahid Hasan")}
               value={form.tenantFullName}
               onChange={(e) => setForm({ ...form, tenantFullName: e.target.value })}
               required
             />
             <Input
-              label="National ID (NID) Number"
-              placeholder="10, 13, or 17 digits"
+              label={tr("National ID (NID) Number")}
+              placeholder={tr("10, 13, or 17 digits")}
               value={form.tenantNidNumber}
               onChange={(e) => setForm({ ...form, tenantNidNumber: e.target.value })}
               required
@@ -547,44 +549,44 @@ export const OwnerTenantsPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
-              label="Phone Number"
-              placeholder="017XXXXXXXX"
+              label={tr("Phone Number")}
+              placeholder={tr("017XXXXXXXX")}
               value={form.tenantPhone}
               onChange={(e) => setForm({ ...form, tenantPhone: e.target.value })}
               required
             />
             <Input
-              label="Email (Optional — links account)"
+              label={tr("Email (Optional — links account)")}
               type="email"
-              placeholder="tenant@example.com"
+              placeholder={tr("tenant@example.com")}
               value={form.tenantEmail}
               onChange={(e) => setForm({ ...form, tenantEmail: e.target.value })}
             />
             <Input
-              label="Emergency Contact Phone"
-              placeholder="Guardian phone"
+              label={tr("Emergency Contact Phone")}
+              placeholder={tr("Guardian phone")}
               value={form.emergencyContactPhone}
               onChange={(e) => setForm({ ...form, emergencyContactPhone: e.target.value })}
             />
           </div>
 
           <Input
-            label="Permanent Home Address"
-            placeholder="Village / Street, Upazila, District"
+            label={tr("Permanent Home Address")}
+            placeholder={tr("Village / Street, Upazila, District")}
             value={form.permanentAddress}
             onChange={(e) => setForm({ ...form, permanentAddress: e.target.value })}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
-              label="Monthly Rent (BDT)"
+              label={tr("Monthly Rent (BDT)")}
               type="number"
               value={form.monthlyRent}
               onChange={(e) => setForm({ ...form, monthlyRent: Number(e.target.value) })}
               required
             />
             <Input
-              label="Move-In Date"
+              label={tr("Move-In Date")}
               type="date"
               value={form.moveInDate}
               onChange={(e) => setForm({ ...form, moveInDate: e.target.value })}
@@ -594,10 +596,10 @@ export const OwnerTenantsPage: React.FC = () => {
 
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setCheckInOpen(false)}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button type="submit" disabled={submitting}>
-              {submitting ? 'Checking In...' : 'Complete Check-In'}
+              {submitting ? tr("Checking In...") : tr("Complete Check-In")}
             </Button>
           </div>
         </form>
@@ -607,22 +609,22 @@ export const OwnerTenantsPage: React.FC = () => {
       <Modal
         isOpen={!!checkOutTarget}
         onClose={() => setCheckOutTarget(null)}
-        title="Check Out Tenant & Save to History"
+        title={tr("Check Out Tenant & Save to History")}
       >
         <div className="space-y-4">
           <p className="text-sm text-slate-600">
-            Checking out <strong>{checkOutTarget?.tenantFullName}</strong> frees their assigned seat back to{' '}
-            <strong>Available</strong> and archives their stay in <strong>Previous Tenant History</strong>.
+            {tr("Checking out")}{' '} <strong>{checkOutTarget?.tenantFullName}</strong> {' '}{tr("frees their assigned seat back to")}{' '}
+            <strong>{tr("Available")}</strong> {' '}{tr("and archives their stay in")}{' '} <strong>{tr("Previous Tenant History")}</strong>.
           </p>
           <Input
-            label="Move-Out Note / Clearance Status"
+            label={tr("Move-Out Note / Clearance Status")}
             value={checkOutNotes}
             onChange={(e) => setCheckOutNotes(e.target.value)}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setCheckOutTarget(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setCheckOutTarget(null)}>{tr("Cancel")}</Button>
             <Button variant="danger" onClick={handleCheckOut} disabled={checkingOut}>
-              {checkingOut ? 'Checking Out...' : 'Confirm Check-Out'}
+              {checkingOut ? tr("Checking Out...") : tr("Confirm Check-Out")}
             </Button>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { BedDouble, DoorOpen, User, Loader2, Building2 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -45,6 +46,7 @@ const normalizeSeatStatus = (s: unknown): MatrixSeat['status'] => {
 };
 
 export const OwnerAllocationsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [properties, setProperties] = React.useState<OwnerPropertyMatrix[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = React.useState<string>('');
@@ -86,7 +88,7 @@ export const OwnerAllocationsPage: React.FC = () => {
         );
       }
     } catch {
-      toast.error('Failed to load room allocations from database.');
+      toast.error(tr("Failed to load room allocations from database."));
     } finally {
       setLoading(false);
     }
@@ -124,7 +126,7 @@ export const OwnerAllocationsPage: React.FC = () => {
       setSelectedSeat(null);
       toast.success(`Seat marked as ${newStatus} in database.`);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update seat status.');
+      toast.error(err?.response?.data?.message || tr("Failed to update seat status."));
     } finally {
       setUpdating(false);
     }
@@ -134,9 +136,9 @@ export const OwnerAllocationsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Unit & Seat Allocation Matrix</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Unit & Seat Allocation Matrix")}</h1>
           <p className="text-slate-500 mt-1">
-            Live room layout and database-backed bed allocation control.
+            {tr("Live room layout and database-backed bed allocation control.")}
           </p>
         </div>
 
@@ -159,23 +161,23 @@ export const OwnerAllocationsPage: React.FC = () => {
 
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-4 bg-white rounded-xl p-3 border border-slate-100 text-xs">
-        <span className="font-semibold text-slate-700">Status Legend:</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-emerald-500" /> Available</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-400" /> Occupied</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-amber-500" /> Reserved</span>
-        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-rose-500" /> Maintenance</span>
+        <span className="font-semibold text-slate-700">{tr("Status Legend:")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-emerald-500" /> {' '}{tr("Available")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-400" /> {' '}{tr("Occupied")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-amber-500" /> {' '}{tr("Reserved")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-rose-500" /> {' '}{tr("Maintenance")}</span>
       </div>
 
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Loading live seat matrix...</p>
+          <p className="text-slate-500 font-medium">{tr("Loading live seat matrix...")}</p>
         </div>
       ) : properties.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Building2 className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Properties Found</h3>
-          <p className="text-slate-500 text-sm mt-1">Add a property first to manage its room & seat allocation matrix.</p>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Properties Found")}</h3>
+          <p className="text-slate-500 text-sm mt-1">{tr("Add a property first to manage its room & seat allocation matrix.")}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -184,8 +186,8 @@ export const OwnerAllocationsPage: React.FC = () => {
               <CardHeader className="flex items-center justify-between bg-slate-50/60 py-3.5">
                 <div className="flex items-center gap-2">
                   <DoorOpen className="h-4 w-4 text-teal-600" />
-                  <span className="font-bold text-slate-800 text-sm">Room {room.roomNumber}</span>
-                  <span className="text-xs text-slate-400">(Floor {room.floor})</span>
+                  <span className="font-bold text-slate-800 text-sm">{tr("Room")}{' '} {room.roomNumber}</span>
+                  <span className="text-xs text-slate-400">{tr("(Floor")}{' '} {room.floor})</span>
                 </div>
                 <span className="text-xs font-medium text-slate-500">{room.type}</span>
               </CardHeader>
@@ -216,7 +218,7 @@ export const OwnerAllocationsPage: React.FC = () => {
                             <User className="h-3 w-3 text-slate-400" /> {seat.tenantName}
                           </p>
                         ) : (
-                          <p className="text-slate-400 italic">No tenant assigned</p>
+                          <p className="text-slate-400 italic">{tr("No tenant assigned")}</p>
                         )}
                         <p className="text-[11px] font-bold text-teal-700 mt-1">৳{seat.rent.toLocaleString()}/mo</p>
                       </div>
@@ -242,17 +244,17 @@ export const OwnerAllocationsPage: React.FC = () => {
               <p className="font-semibold text-slate-800 text-sm">{selectedSeat.label}</p>
               <p className="text-slate-500">Rent: ৳{selectedSeat.rent.toLocaleString()} / month</p>
               <p className="text-slate-500">
-                Current Status: <span className="font-bold text-teal-700">{selectedSeat.status}</span>
+                {tr("Current Status:")}{' '} <span className="font-bold text-teal-700">{selectedSeat.status}</span>
               </p>
               {selectedSeat.tenantName && (
                 <p className="text-slate-700 font-medium">
-                  Tenant: {selectedSeat.tenantName} {selectedSeat.phone ? `(${selectedSeat.phone})` : ''}
+                  {tr("Tenant:")}{' '} {selectedSeat.tenantName} {selectedSeat.phone ? `(${selectedSeat.phone})` : ''}
                 </p>
               )}
             </div>
 
             <div className="space-y-2">
-              <p className="font-semibold text-slate-700">Change Status:</p>
+              <p className="font-semibold text-slate-700">{tr("Change Status:")}</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button
                   size="sm"
@@ -261,7 +263,7 @@ export const OwnerAllocationsPage: React.FC = () => {
                   onClick={() => updateSeatStatus(selectedSeat.id, 'Available')}
                   className="text-emerald-700 border-emerald-300 hover:bg-emerald-50"
                 >
-                  Mark Available
+                  {tr("Mark Available")}
                 </Button>
                 <Button
                   size="sm"
@@ -270,14 +272,14 @@ export const OwnerAllocationsPage: React.FC = () => {
                   onClick={() => updateSeatStatus(selectedSeat.id, 'Maintenance')}
                   className="text-rose-700 border-rose-300 hover:bg-rose-50"
                 >
-                  Mark Repair
+                  {tr("Mark Repair")}
                 </Button>
               </div>
             </div>
 
             <div className="pt-2">
               <Button variant="secondary" className="w-full" onClick={() => setSelectedSeat(null)}>
-                Close
+                {tr("Close")}
               </Button>
             </div>
           </div>

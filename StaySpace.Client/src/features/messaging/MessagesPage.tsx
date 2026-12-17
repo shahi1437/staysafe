@@ -1,7 +1,9 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { useSearchParams } from 'react-router-dom';
 import { Loader2, MessageSquare, Send, ShieldCheck, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { ChatAttach, ChatAttachment } from './ChatAttach';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -30,12 +32,14 @@ interface ChatMessage {
   senderName: string;
   isMine: boolean;
   body: string;
+  attachmentUrl?: string;
   containsMaskedContact: boolean;
   sentAt: string;
   isRead: boolean;
 }
 
 export const MessagesPage: React.FC = () => {
+  const tr = useTr();
   const { lang } = useI18nStore();
   const [searchParams] = useSearchParams();
   const requestedConvId = searchParams.get('conv');
@@ -56,7 +60,7 @@ export const MessagesPage: React.FC = () => {
       setConversations(list);
       setActiveId((prev) => prev || requestedConvId || list[0]?.id || null);
     } catch {
-      if (!silent) toast.error('Could not load chat conversations.');
+      if (!silent) toast.error(tr("Could not load chat conversations."));
     } finally {
       if (!silent) setLoading(false);
     }
@@ -97,22 +101,22 @@ export const MessagesPage: React.FC = () => {
 
   const activeConv = conversations.find((c) => c.id === activeId) ?? null;
 
+  const post = async (message: { body: string; attachmentUrl?: string }) => {
+    const res = await apiClient.post(`/client/chat/conversations/${activeId}/messages`, message);
+    const created: ChatMessage = res.data?.data;
+    if (created) setMessages((prev) => [...prev, created]);
+    await loadConversations(true);
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeId || !draft.trim()) return;
     try {
       setSending(true);
-      const res = await apiClient.post(`/client/chat/conversations/${activeId}/messages`, {
-        body: draft.trim(),
-      });
-      const created: ChatMessage = res.data?.data;
-      if (created) {
-        setMessages((prev) => [...prev, created]);
-      }
+      await post({ body: draft.trim() });
       setDraft('');
-      await loadConversations(true);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Message could not be sent.');
+      toast.error(err?.response?.data?.message || tr("Message could not be sent."));
     } finally {
       setSending(false);
     }
@@ -122,7 +126,7 @@ export const MessagesPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
         <Loader2 className="h-8 w-8 animate-spin text-teal-600 mb-3" />
-        <p className="text-sm text-slate-500">Loading inbox...</p>
+        <p className="text-sm text-slate-500">{tr("Loading inbox...")}</p>
       </div>
     );
   }
@@ -136,10 +140,10 @@ export const MessagesPage: React.FC = () => {
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5 text-teal-600" />
-            Semi-real-time inbox • Automatic phone privacy masking before booking approval
+            {tr("Semi-real-time inbox • Automatic phone privacy masking before booking approval")}
           </p>
         </div>
-        <Badge variant="info">Auto Sync · 4s</Badge>
+        <Badge variant="info">{tr("Auto Sync · 4s")}</Badge>
       </div>
 
       {conversations.length === 0 ? (
@@ -180,7 +184,7 @@ export const MessagesPage: React.FC = () => {
                     </div>
                     <p className="text-[11px] font-medium text-teal-700 truncate">{c.propertyTitle}</p>
                     <p className="text-xs text-slate-500 truncate mt-1">
-                      {c.lastMessagePreview || 'Conversation started'}
+                      {c.lastMessagePreview || tr("Conversation started")}
                     </p>
                   </button>
                 );
@@ -208,7 +212,7 @@ export const MessagesPage: React.FC = () => {
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/50">
                   {messages.length === 0 ? (
                     <p className="text-center text-xs text-slate-400 py-10">
-                      Say hello! Phone numbers shared inside messages are automatically masked until booking approval.
+                      {tr("Say hello! Phone numbers shared inside messages are automatically masked until booking approval.")}
                     </p>
                   ) : (
                     messages.map((m) => (
@@ -220,14 +224,15 @@ export const MessagesPage: React.FC = () => {
                               : 'bg-white border border-slate-200 text-slate-800 rounded-bl-sm'
                           }`}
                         >
-                          <p className="whitespace-pre-wrap break-words">{m.body}</p>
+                          {m.attachmentUrl && <ChatAttachment url={m.attachmentUrl} />}
+                          {!(m.attachmentUrl && (m.body === '📷' || m.body === '🎤')) && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
                           <div
                             className={`mt-1 flex items-center gap-2 text-[10px] ${
                               m.isMine ? 'text-teal-100' : 'text-slate-400'
                             }`}
                           >
                             <span>{new Date(m.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                            {m.containsMaskedContact && <span>· Contact Masked</span>}
+                            {m.containsMaskedContact && <span>{tr("· Contact Masked")}</span>}
                           </div>
                         </div>
                       </div>
@@ -236,21 +241,22 @@ export const MessagesPage: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleSend} className="p-3 border-t border-slate-100 bg-white flex gap-2">
+                  <ChatAttach onSend={(url) => post({ body: '', attachmentUrl: url })} />
                   <input
                     type="text"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Write a message about rent, room facilities, or visit schedule..."
-                    className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    placeholder={tr("Write a message about rent, room facilities, or visit schedule...")}
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                   />
                   <Button type="submit" loading={sending} disabled={!draft.trim()}>
-                    <Send className="h-4 w-4" /> Send
+                    <Send className="h-4 w-4" /> {' '}{tr("Send")}
                   </Button>
                 </form>
               </div>
             ) : (
               <CardBody className="flex items-center justify-center h-full text-sm text-slate-400">
-                Select a conversation to view messages.
+                {tr("Select a conversation to view messages.")}
               </CardBody>
             )}
           </Card>

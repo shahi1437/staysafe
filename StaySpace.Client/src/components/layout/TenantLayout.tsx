@@ -1,3 +1,4 @@
+import { BottomNav } from './BottomNav';
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate } from 'react-router-dom';
 import {
@@ -242,6 +243,7 @@ export const TenantLayout: React.FC = () => {
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
+        <BottomNav />
       </div>
     </div>
   );

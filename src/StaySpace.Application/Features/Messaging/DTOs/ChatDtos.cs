@@ -24,6 +24,8 @@ public class ChatMessageDto
     public bool IsMine { get; set; }
     public string Body { get; set; } = string.Empty;
     public bool ContainsMaskedContact { get; set; }
+    /// <summary>Signed when it is sent.</summary>
+    public string? AttachmentUrl { get; set; }
     public DateTime SentAt { get; set; }
     public bool IsRead { get; set; }
 }
@@ -36,5 +38,6 @@ public class StartConversationDto
 
 public class SendChatMessageDto
 {
+    public string? AttachmentUrl { get; set; }
     public string Body { get; set; } = string.Empty;
 }

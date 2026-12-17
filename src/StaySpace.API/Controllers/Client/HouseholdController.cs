@@ -130,6 +130,20 @@ public class MessesController : ControllerBase
         return Done();
     }
 
+    [HttpPut("{id:guid}/duty")]
+    public async Task<IActionResult> SetDuty(Guid id, [FromBody] MessDutyInput dto, CancellationToken ct)
+    {
+        await _service.SetDutyAsync(User.GetUserId(), id, dto, ct);
+        return Ok(ApiResponse<bool>.Success(true));
+    }
+
+    [HttpPut("{id:guid}/cutoff")]
+    public async Task<IActionResult> SetCutoff(Guid id, [FromBody] MessCutoffInput dto, CancellationToken ct)
+    {
+        await _service.SetCutoffAsync(User.GetUserId(), id, dto.Hour, ct);
+        return Ok(ApiResponse<bool>.Success(true));
+    }
+
     [HttpPut("{id:guid}/meals")]
     public async Task<IActionResult> SetMeal(Guid id, [FromBody] SetMessMealDto dto, CancellationToken ct)
     {

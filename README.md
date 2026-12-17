@@ -107,6 +107,8 @@ dotnet test .\tests\StaySpace.UnitTests
 - **Database changes:** New tables and columns are added at start-up. Nothing is dropped or renamed. Take a backup (`pg_dump`) before the first start of a new version anyway, because the free Supabase plan keeps no backups.
 - **Quiet listings:** An owner is asked after a while whether a home is still free, and the listing is hidden only if nobody answers for two weeks. One click brings it back.
 - **Home market and home life:** Home requests, the waiting list, moving posts, notices, the repair book, house rules and family links live in `HomeMarketService` and `HomeLifeService`. Waiting people and movers are told by the six-hour cycle of `RentAlertHostedService`.
+- **Groups, swaps and records:** `SharedLivingService` holds groups, seat swaps and visit buddies, `HomeRecordService` holds the tenant card, resident answers, handover photos, the sub-meter and the owner's year. Chat and handover files are stored under `wwwroot/uploads/documents` and open only through signed links.
+- **Backend package:** The `Backend package` workflow updates a throw-away database from the previous version, runs the features against it, starts the package on Windows and offers it as `stayspace-backend`.
 - **Uploads:** Never delete `wwwroot/uploads` on the server; it holds the listing photos.
 - **Monitoring (optional):** Point UptimeRobot at `http://staysafe-bd.runasp.net/api/v1/health` every 5 minutes, which also keeps the safety timers running. Set `Sentry:Dsn` on the server, and `VITE_SENTRY_DSN` and `VITE_CLOUDFLARE_ANALYTICS_TOKEN` in Vercel.
 - **Push notifications (optional):** `WebPush:PublicKey` and `WebPush:PrivateKey` in `appsettings.Production.json`.

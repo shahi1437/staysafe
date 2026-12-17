@@ -45,6 +45,8 @@ public class Mess : BaseEntity
     public string Name { get; set; } = string.Empty;
     public Guid ManagerUserId { get; set; }
     public string JoinCode { get; set; } = string.Empty;
+    /// <summary>From this hour in Dhaka only the manager changes today's meals.</summary>
+    public int? MealCutoffHour { get; set; }
 }
 
 public class MessMember : BaseEntity

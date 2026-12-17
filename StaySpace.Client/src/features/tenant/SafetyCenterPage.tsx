@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import {
   AlertOctagon,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { HoldButton } from '../../components/ui/HoldButton';
 import { Button } from '../../components/ui/Button';
 import apiClient from '../../lib/apiClient';
 import { useI18nStore } from '../../store/i18nStore';
@@ -55,6 +57,7 @@ interface SosAlert {
 }
 
 export const SafetyCenterPage: React.FC = () => {
+  const tr = useTr();
   const { lang } = useI18nStore();
   const [loading, setLoading] = React.useState(true);
   const [savingProfile, setSavingProfile] = React.useState(false);
@@ -107,7 +110,7 @@ export const SafetyCenterPage: React.FC = () => {
       setCountdown(d?.activeCheckIn?.remainingSeconds ?? 0);
       setAlerts(d?.recentAlerts || []);
     } catch {
-      toast.error('Failed to load Safety Center.');
+      toast.error(tr("Failed to load Safety Center."));
     } finally {
       setLoading(false);
     }
@@ -145,7 +148,7 @@ export const SafetyCenterPage: React.FC = () => {
       await apiClient.put('/client/safety/profile', profile);
       toast.success(lang === 'bn' ? 'বিশ্বস্ত যোগাযোগ সেভ হয়েছে!' : 'Trusted contacts & preferences saved!');
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not save safety profile.');
+      toast.error(err?.response?.data?.message || tr("Could not save safety profile."));
     } finally {
       setSavingProfile(false);
     }
@@ -163,12 +166,12 @@ export const SafetyCenterPage: React.FC = () => {
         latitude: coords.lat,
         longitude: coords.lng,
       });
-      toast.success('Safe arrival check-in timer activated!');
+      toast.success(tr("Safe arrival check-in timer activated!"));
       const created = res.data?.data;
       setActiveCheckIn(created);
       setCountdown(created?.remainingSeconds ?? Number(durationMins) * 60);
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not start timer.');
+      toast.error(err?.response?.data?.message || tr("Could not start timer."));
     } finally {
       setTimerBusy(false);
     }
@@ -183,7 +186,7 @@ export const SafetyCenterPage: React.FC = () => {
       setActiveCheckIn(null);
       setCountdown(0);
     } catch {
-      toast.error('Failed to confirm check-in.');
+      toast.error(tr("Failed to confirm check-in."));
     } finally {
       setTimerBusy(false);
     }
@@ -213,7 +216,7 @@ export const SafetyCenterPage: React.FC = () => {
       );
       await loadSafety();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not trigger SOS.');
+      toast.error(err?.response?.data?.message || tr("Could not trigger SOS."));
     } finally {
       setSosBusy(false);
     }
@@ -229,7 +232,7 @@ export const SafetyCenterPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
         <Loader2 className="h-8 w-8 animate-spin text-rose-600 mb-3" />
-        <p className="text-sm text-slate-500">Loading Women &amp; Solo Safety Mode...</p>
+        <p className="text-sm text-slate-500">{tr("Loading Women & Solo Safety Mode...")}</p>
       </div>
     );
   }
@@ -255,43 +258,40 @@ export const SafetyCenterPage: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider">
-              <AlertOctagon className="h-3.5 w-3.5" /> Zero-Cost Emergency Alert
+              <AlertOctagon className="h-3.5 w-3.5" /> {' '}{tr("Zero-Cost Emergency Alert")}
             </span>
             <h2 className="text-xl font-black">
               {lang === 'bn' ? 'এক-ট্যাপ SOS জরুরি অ্যালার্ট' : 'One-Tap SOS Alert'}
             </h2>
             <p className="text-xs text-rose-100 max-w-xl">
-              Location is captured ONLY on SOS press or timer expiry when your location consent toggle is ON. Instant WhatsApp/Telegram location links open without SMS charges.
+              {tr("Location is captured ONLY on SOS press or timer expiry when your location consent toggle is ON. Instant WhatsApp/Telegram location links open without SMS charges.")}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            size="lg"
-            loading={sosBusy}
-            onClick={handleTriggerSos}
-            className="bg-white text-rose-700 hover:bg-rose-50 font-black shrink-0 shadow-lg"
-          >
-            <ShieldAlert className="h-5 w-5 text-rose-600" />
-            {lang === 'bn' ? 'এখনই SOS পাঠান' : 'TRIGGER ONE-TAP SOS'}
-          </Button>
+          <div className="shrink-0 space-y-2 text-center">
+            <HoldButton disabled={sosBusy} onHeld={() => void handleTriggerSos()} className="w-full rounded-xl bg-white px-6 py-4 text-base font-black text-rose-700 shadow-lg cursor-pointer disabled:opacity-60">
+              <ShieldAlert className="h-5 w-5" />
+              {lang === 'bn' ? '৩ সেকেন্ড চেপে ধরুন' : 'Hold for 3 seconds'}
+            </HoldButton>
+            <a href="tel:999" className="block rounded-xl border border-white/60 px-6 py-3 text-base font-bold text-white hover:bg-white/15">{lang === 'bn' ? '৯৯৯-এ কল করুন' : 'Call 999'}</a>
+          </div>
         </div>
 
         <input
           type="text"
           value={sosNote}
           onChange={(e) => setSosNote(e.target.value)}
-          placeholder="Optional emergency message (e.g., Floor 3 staircase felt unsafe / Need immediate callback)..."
+          placeholder={tr("Optional emergency message (e.g., Floor 3 staircase felt unsafe / Need immediate callback)...")}
           className="w-full rounded-xl bg-white/15 border border-white/25 px-3.5 py-2 text-xs text-white placeholder:text-rose-100 outline-none"
         />
 
         {latestAlert && (
           <div className="rounded-2xl bg-white text-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs">
-              <p className="font-bold text-rose-700">SOS Alert Recorded in StaySpace Safety Desk</p>
+              <p className="font-bold text-rose-700">{tr("SOS Alert Recorded in StaySpace Safety Desk")}</p>
               <p className="text-slate-600 mt-0.5">
                 {latestAlert.latitude
                   ? `Consented GPS: ${latestAlert.latitude.toFixed(4)}, ${latestAlert.longitude?.toFixed(4)}`
-                  : 'Alert dispatched without GPS (consent toggle off or unavailable).'}
+                  : tr("Alert dispatched without GPS (consent toggle off or unavailable).")}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -302,7 +302,7 @@ export const SafetyCenterPage: React.FC = () => {
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                 >
-                  <MessageCircle className="h-4 w-4" /> Send via WhatsApp
+                  <MessageCircle className="h-4 w-4" /> {' '}{tr("Send via WhatsApp")}
                 </a>
               )}
               {latestAlert.telegramShareUrl && (
@@ -312,7 +312,7 @@ export const SafetyCenterPage: React.FC = () => {
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-700"
                 >
-                  <Send className="h-4 w-4" /> Send via Telegram
+                  <Send className="h-4 w-4" /> {' '}{tr("Send via Telegram")}
                 </a>
               )}
             </div>
@@ -334,12 +334,12 @@ export const SafetyCenterPage: React.FC = () => {
             {activeCheckIn ? (
               <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-5 space-y-4 text-center">
                 <Badge variant={countdown > 0 ? 'info' : 'danger'}>
-                  {countdown > 0 ? 'Timer Active' : 'Timer Expired — Escalating SOS'}
+                  {countdown > 0 ? tr("Timer Active") : tr("Timer Expired — Escalating SOS")}
                 </Badge>
                 <p className="text-sm font-bold text-slate-800">{activeCheckIn.destinationLabel}</p>
                 <p className="text-4xl font-black font-mono text-teal-700">{fmtCountdown(countdown)}</p>
                 <p className="text-xs text-slate-500">
-                  Tap &ldquo;I am OK&rdquo; before timer hits 00:00 to confirm safe arrival.
+                  {tr("Tap “I am OK” before timer hits 00:00 to confirm safe arrival.")}
                 </p>
                 <div className="flex gap-2 justify-center">
                   <Button variant="primary" loading={timerBusy} onClick={handleConfirmOk}>
@@ -351,7 +351,7 @@ export const SafetyCenterPage: React.FC = () => {
             ) : (
               <form onSubmit={handleStartTimer} className="space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Trip / Activity Label</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">{tr("Trip / Activity Label")}</label>
                   <input
                     type="text"
                     value={destination}
@@ -361,7 +361,7 @@ export const SafetyCenterPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Check-In Duration (Minutes)</label>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">{tr("Check-In Duration (Minutes)")}</label>
                   <select
                     value={durationMins}
                     onChange={(e) => setDurationMins(Number(e.target.value))}
@@ -369,13 +369,13 @@ export const SafetyCenterPage: React.FC = () => {
                   >
                     {[5, 15, 30, 45, 60, 90, 120].map((m) => (
                       <option key={m} value={m}>
-                        {m} minutes
+                        {m} {' '}{tr("minutes")}
                       </option>
                     ))}
                   </select>
                 </div>
                 <Button type="submit" className="w-full" loading={timerBusy}>
-                  <Clock className="h-4 w-4" /> Start Check-In Timer
+                  <Clock className="h-4 w-4" /> {' '}{tr("Start Check-In Timer")}
                 </Button>
               </form>
             )}
@@ -387,14 +387,14 @@ export const SafetyCenterPage: React.FC = () => {
           <CardBody className="space-y-4">
             <div className="flex items-center gap-2">
               <HeartHandshake className="h-5 w-5 text-indigo-600" />
-              <h3 className="text-base font-bold text-slate-800">Trusted Contacts &amp; Privacy Consent</h3>
+              <h3 className="text-base font-bold text-slate-800">{tr("Trusted Contacts & Privacy Consent")}</h3>
             </div>
 
             <form onSubmit={handleSaveProfile} className="space-y-3">
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
-                  placeholder="Primary Contact Name (e.g., Mother)"
+                  placeholder={tr("Primary Contact Name (e.g., Mother)")}
                   value={profile.trustedContact1Name}
                   onChange={(e) => setProfile({ ...profile, trustedContact1Name: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -402,7 +402,7 @@ export const SafetyCenterPage: React.FC = () => {
                 />
                 <input
                   type="tel"
-                  placeholder="WhatsApp / Phone (017...)"
+                  placeholder={tr("WhatsApp / Phone (017...)")}
                   value={profile.trustedContact1Phone}
                   onChange={(e) => setProfile({ ...profile, trustedContact1Phone: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -422,14 +422,14 @@ export const SafetyCenterPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
-                  placeholder="Secondary Contact Name (optional)"
+                  placeholder={tr("Secondary Contact Name (optional)")}
                   value={profile.trustedContact2Name || ''}
                   onChange={(e) => setProfile({ ...profile, trustedContact2Name: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
                 <input
                   type="tel"
-                  placeholder="Secondary Phone (optional)"
+                  placeholder={tr("Secondary Phone (optional)")}
                   value={profile.trustedContact2Phone || ''}
                   onChange={(e) => setProfile({ ...profile, trustedContact2Phone: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -462,12 +462,12 @@ export const SafetyCenterPage: React.FC = () => {
                   className="mt-0.5 rounded border-slate-300 text-teal-600"
                 />
                 <span>
-                  <strong>Consent to attach GPS location ONLY on SOS or expired timer</strong> (never tracked continuously in background).
+                  <strong>{tr("Consent to attach GPS location ONLY on SOS or expired timer")}</strong> {' '}{tr("(never tracked continuously in background).")}
                 </span>
               </label>
 
               <Button type="submit" variant="outline" className="w-full" loading={savingProfile}>
-                Save Safety Contacts
+                {tr("Save Safety Contacts")}
               </Button>
             </form>
           </CardBody>
@@ -477,7 +477,7 @@ export const SafetyCenterPage: React.FC = () => {
       {/* Recent SOS Log */}
       {alerts.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Recent Safety Alert Log</h3>
+          <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">{tr("Recent Safety Alert Log")}</h3>
           <div className="space-y-2">
             {alerts.map((a) => (
               <Card key={a.id}>
@@ -502,7 +502,7 @@ export const SafetyCenterPage: React.FC = () => {
                       rel="noreferrer"
                       className="text-xs font-bold text-emerald-700 hover:underline shrink-0"
                     >
-                      WhatsApp Link →
+                      {tr("WhatsApp Link →")}
                     </a>
                   )}
                 </CardBody>

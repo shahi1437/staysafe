@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Link, useSearchParams } from 'react-router-dom';
 import { errorText, postData } from '../../lib/apiHelpers';
 import { useI18nStore } from '../../store/i18nStore';
@@ -43,6 +44,7 @@ interface OwnerProperty {
 }
 
 export const OwnerPropertiesPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const isBn = useI18nStore((st) => st.lang) === 'bn';
   // The reminder links here with the home it is about.
@@ -127,12 +129,12 @@ export const OwnerPropertiesPage: React.FC = () => {
     if (!user?.id) return;
     try {
       await apiClient.patch(`/client/properties/${id}/toggle-status?ownerId=${user.id}`);
-      toast.success('Property listing visibility updated.');
+      toast.success(tr("Property listing visibility updated."));
       setProperties((prev) =>
         prev.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p))
       );
     } catch (err) {
-      toast.error('Failed to toggle property visibility.');
+      toast.error(tr("Failed to toggle property visibility."));
     }
   };
 
@@ -141,14 +143,14 @@ export const OwnerPropertiesPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">My Properties Portfolio</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("My Properties Portfolio")}</h1>
           <p className="text-slate-500 mt-1">
-            Real-time accommodation units, room allocations, and rental revenues.
+            {tr("Real-time accommodation units, room allocations, and rental revenues.")}
           </p>
         </div>
         <Link to="/portal/owner/properties/new">
           <Button variant="primary" size="md">
-            <PlusCircle className="h-4 w-4" /> Add New Property
+            <PlusCircle className="h-4 w-4" /> {' '}{tr("Add New Property")}
           </Button>
         </Link>
       </div>
@@ -157,17 +159,17 @@ export const OwnerPropertiesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Loading property portfolio...</p>
+          <p className="text-slate-500 font-medium">{tr("Loading property portfolio...")}</p>
         </div>
       ) : properties.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Building2 className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Properties Listed Yet</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Properties Listed Yet")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-            Start expanding your rental business. List your flat, room, sublet, hostel, or mess on StaySpace.
+            {tr("Start expanding your rental business. List your flat, room, sublet, hostel, or mess on StaySpace.")}
           </p>
           <Link to="/portal/owner/properties/new">
-            <Button variant="primary">Add Your First Property</Button>
+            <Button variant="primary">{tr("Add Your First Property")}</Button>
           </Link>
         </div>
       ) : (
@@ -189,10 +191,10 @@ export const OwnerPropertiesPage: React.FC = () => {
                     </Badge>
                     {p.isVerified || p.isApproved ? (
                       <Badge variant="success">
-                        <CheckCircle2 className="h-3 w-3" /> {p.isVerified ? 'Verified' : 'Approved'}
+                        <CheckCircle2 className="h-3 w-3" /> {p.isVerified ? tr("Verified") : tr("Approved")}
                       </Badge>
                     ) : (
-                      <Badge variant="warning">Pending Moderation</Badge>
+                      <Badge variant="warning">{tr("Pending Moderation")}</Badge>
                     )}
                   </div>
                   <div className="absolute top-3 right-3">
@@ -203,7 +205,7 @@ export const OwnerPropertiesPage: React.FC = () => {
                           : 'bg-slate-700/90 text-slate-200'
                       }`}
                     >
-                      {p.isActive ? 'Active' : 'Hidden'}
+                      {p.isActive ? tr("Active") : tr("Hidden")}
                     </span>
                   </div>
                 </div>
@@ -222,15 +224,15 @@ export const OwnerPropertiesPage: React.FC = () => {
                   {/* Stats Grid */}
                   <div className="grid grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3 border border-slate-100 text-center">
                     <div>
-                      <p className="text-xs text-slate-400">Total Rooms</p>
+                      <p className="text-xs text-slate-400">{tr("Total Rooms")}</p>
                       <p className="text-base font-bold text-slate-800 mt-0.5">{p.totalRooms}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Total Beds</p>
+                      <p className="text-xs text-slate-400">{tr("Total Beds")}</p>
                       <p className="text-base font-bold text-slate-800 mt-0.5">{p.totalSeats}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Occupancy</p>
+                      <p className="text-xs text-slate-400">{tr("Occupancy")}</p>
                       <p className="text-base font-bold text-teal-700 mt-0.5">{occupancyRate}%</p>
                     </div>
                   </div>
@@ -238,7 +240,7 @@ export const OwnerPropertiesPage: React.FC = () => {
                   {/* Revenue Bar */}
                   <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
                     <span>
-                      Occupied: <strong className="text-slate-800">{p.occupiedSeats}</strong> / {p.totalSeats} seats
+                      {tr("Occupied:")}{' '} <strong className="text-slate-800">{p.occupiedSeats}</strong> / {p.totalSeats} {' '}{tr("seats")}
                     </span>
                     <span className="font-semibold text-emerald-700">
                       ৳{p.monthlyRevenue.toLocaleString()} /mo estimated
@@ -280,17 +282,17 @@ export const OwnerPropertiesPage: React.FC = () => {
                   <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
                     <Link to={`/property/${p.id}`} className="flex-1">
                       <Button variant="outline" size="sm" className="w-full">
-                        <Eye className="h-4 w-4" /> Preview
+                        <Eye className="h-4 w-4" /> {' '}{tr("Preview")}
                       </Button>
                     </Link>
                     <Link to={`/portal/owner/properties/${p.id}/edit`} className="flex-1">
                       <Button variant="outline" size="sm" className="w-full">
-                        <Pencil className="h-4 w-4" /> Edit
+                        <Pencil className="h-4 w-4" /> {' '}{tr("Edit")}
                       </Button>
                     </Link>
                     <Link to="/portal/owner/allocations" className="flex-1">
                       <Button variant="ghost" size="sm" className="w-full">
-                        <DoorOpen className="h-4 w-4" /> Units
+                        <DoorOpen className="h-4 w-4" /> {' '}{tr("Units")}
                       </Button>
                     </Link>
                     <Button
@@ -299,7 +301,7 @@ export const OwnerPropertiesPage: React.FC = () => {
                       onClick={() => toggleActive(p.id)}
                       className={p.isActive ? 'text-slate-500' : 'text-emerald-600'}
                     >
-                      {p.isActive ? 'Hide' : 'Activate'}
+                      {p.isActive ? tr("Hide") : tr("Activate")}
                     </Button>
                   </div>
                 </CardBody>

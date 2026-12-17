@@ -110,6 +110,12 @@ public class PrivacyService : IPrivacyService
         await _context.FamilyLinks.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.MovePlans.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.MoveInterests.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.HomeGroups.Where(x => x.CreatorId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, "Closed"), ct);
+        await _context.HomeGroupMembers.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.SeatSwaps.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.VisitBuddyRequests.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.TenantCards.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.HomeRealities.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.MovePosts.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
 
         // Posts others may rely on stay, without the name.

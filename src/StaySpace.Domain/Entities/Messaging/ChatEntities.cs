@@ -18,6 +18,8 @@ public class ChatMessage : BaseEntity
     public Guid SenderId { get; set; }
     public string Body { get; set; } = string.Empty;
     public bool ContainsMaskedContact { get; set; }
+    /// <summary>A private photo or voice message.</summary>
+    public string? AttachmentUrl { get; set; }
     public DateTime SentAt { get; set; } = DateTime.UtcNow;
     public bool IsRead { get; set; } = false;
 }

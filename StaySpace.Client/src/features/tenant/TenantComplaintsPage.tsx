@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { useForm } from 'react-hook-form';
 import { Wrench, CheckCircle2, Clock, AlertCircle, PlusCircle, Loader2, Sparkles } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -30,6 +31,7 @@ interface ActiveResidencyOption {
 }
 
 export const TenantComplaintsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [complaints, setComplaints] = React.useState<Complaint[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -118,11 +120,11 @@ export const TenantComplaintsPage: React.FC = () => {
 
   const onSubmit = async (data: { category: string; title: string; description: string }) => {
     if (!user?.id) {
-      toast.error('Please log in.');
+      toast.error(tr("Please log in."));
       return;
     }
     if (!propertyId) {
-      toast.error('Active check-in residency is required before filing a maintenance ticket.');
+      toast.error(tr("Active check-in residency is required before filing a maintenance ticket."));
       return;
     }
     try {
@@ -133,7 +135,7 @@ export const TenantComplaintsPage: React.FC = () => {
         title: data.title,
         description: data.description,
       });
-      toast.success('Complaint submitted to property owner!');
+      toast.success(tr("Complaint submitted to property owner!"));
       reset();
       setModal(false);
       loadData();
@@ -152,22 +154,22 @@ export const TenantComplaintsPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Maintenance &amp; Complaints</h1>
-          <p className="text-slate-500 mt-1">Report issues and track real-time resolution directly with your owner.</p>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Maintenance & Complaints")}</h1>
+          <p className="text-slate-500 mt-1">{tr("Report issues and track real-time resolution directly with your owner.")}</p>
         </div>
         <button
           onClick={() => setModal(true)}
           disabled={!propertyId}
-          title={!propertyId ? 'Requires an active Checked-In residency' : 'Submit maintenance ticket'}
+          title={!propertyId ? tr("Requires an active Checked-In residency") : tr("Submit maintenance ticket")}
           className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors self-start sm:self-auto"
         >
-          <PlusCircle className="h-4 w-4" /> Report Issue
+          <PlusCircle className="h-4 w-4" /> {' '}{tr("Report Issue")}
         </button>
       </div>
 
       {!loading && !propertyId && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Maintenance tickets can only be submitted once a property owner marks your tenancy as Checked-In / Active.
+          {tr("Maintenance tickets can only be submitted once a property owner marks your tenancy as Checked-In / Active.")}
         </div>
       )}
 
@@ -175,14 +177,14 @@ export const TenantComplaintsPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Loading complaints...</p>
+          <p className="text-slate-500 font-medium">{tr("Loading complaints...")}</p>
         </div>
       ) : complaints.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <Wrench className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Complaints Reported</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Complaints Reported")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-            Everything is running smoothly! If you face any maintenance issues, click 'Report Issue' above.
+            {tr("Everything is running smoothly! If you face any maintenance issues, click 'Report Issue' above.")}
           </p>
         </div>
       ) : (
@@ -202,13 +204,13 @@ export const TenantComplaintsPage: React.FC = () => {
                           <span className="text-xs font-semibold text-teal-600 uppercase tracking-wide bg-teal-50 px-2 py-0.5 rounded">
                             {c.category}
                           </span>
-                          <span className="text-xs text-slate-400">Filed on {c.createdAt}</span>
+                          <span className="text-xs text-slate-400">{tr("Filed on")}{' '} {c.createdAt}</span>
                         </div>
                         <h3 className="font-semibold text-slate-800 mt-1">{c.title}</h3>
                         <p className="text-sm text-slate-500 mt-1">{c.description}</p>
                         {c.resolvedAt && (
                           <p className="text-xs text-emerald-600 mt-2 font-medium flex items-center gap-1">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Resolved on {c.resolvedAt}
+                            <CheckCircle2 className="h-3.5 w-3.5" /> {' '}{tr("Resolved on")}{' '} {c.resolvedAt}
                           </p>
                         )}
                       </div>
@@ -226,12 +228,12 @@ export const TenantComplaintsPage: React.FC = () => {
       )}
 
       {/* New Complaint Modal */}
-      <Modal isOpen={modal} onClose={() => setModal(false)} title="Report Maintenance Issue" size="md">
+      <Modal isOpen={modal} onClose={() => setModal(false)} title={tr("Report Maintenance Issue")} size="md">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 p-6">
           {residencies.length > 0 && (
             <div>
               <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">
-                Active Residence
+                {tr("Active Residence")}
               </label>
               <select
                 value={propertyId ?? ''}
@@ -249,7 +251,7 @@ export const TenantComplaintsPage: React.FC = () => {
           )}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Category</label>
+              <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide">{tr("Category")}</label>
               {predictedCat && (
                 <button
                   type="button"
@@ -257,7 +259,7 @@ export const TenantComplaintsPage: React.FC = () => {
                   className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full hover:bg-teal-100 transition-colors animate-pulse"
                 >
                   <Sparkles className="h-3 w-3 text-teal-600" />
-                  AI Auto-Detect: {predictedCat} (Apply)
+                  {tr("AI Auto-Detect:")}{' '} {predictedCat} {' '}{tr("(Apply)")}
                 </button>
               )}
             </div>
@@ -271,20 +273,20 @@ export const TenantComplaintsPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">Issue Title</label>
+            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">{tr("Issue Title")}</label>
             <input
-              {...register('title', { required: 'Title is required' })}
-              placeholder="e.g. Bathroom tap leaking"
+              {...register('title', { required: tr("Title is required") })}
+              placeholder={tr("e.g. Bathroom tap leaking")}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
             {errors.title && <p className="text-xs text-rose-500 mt-1">{errors.title.message}</p>}
           </div>
           <div>
-            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">Description</label>
+            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">{tr("Description")}</label>
             <textarea
-              {...register('description', { required: 'Description is required' })}
+              {...register('description', { required: tr("Description is required") })}
               rows={4}
-              placeholder="Provide specific details so the property manager can send maintenance staff quickly..."
+              placeholder={tr("Provide specific details so the property manager can send maintenance staff quickly...")}
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
             />
             {errors.description && <p className="text-xs text-rose-500 mt-1">{errors.description.message}</p>}
@@ -295,7 +297,7 @@ export const TenantComplaintsPage: React.FC = () => {
               onClick={() => setModal(false)}
               className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
             >
-              Cancel
+              {tr("Cancel")}
             </button>
             <button
               type="submit"
@@ -303,7 +305,7 @@ export const TenantComplaintsPage: React.FC = () => {
               className="flex-1 rounded-xl bg-teal-600 py-2.5 text-sm font-medium text-white hover:bg-teal-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Submit to Owner
+              {tr("Submit to Owner")}
             </button>
           </div>
         </form>

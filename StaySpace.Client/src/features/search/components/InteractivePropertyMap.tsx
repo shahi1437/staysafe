@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Layers,
 } from 'lucide-react';
+import { MapExtras, type AreaPoints } from './MapExtras';
 import { resolveMediaUrl } from '../../../lib/apiClient';
 import { useThemeStore } from '../../../store/themeStore';
 import { useI18nStore } from '../../../store/i18nStore';
@@ -205,9 +206,13 @@ interface InteractivePropertyMapProps {
   onSearchBounds: (lat: number, lng: number, radiusKm: number) => void;
   onTriggerGps: () => void;
   onShowCountry: () => void;
+  area: AreaPoints | null;
+  onArea: (area: AreaPoints | null) => void;
 }
 
 export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
+  area,
+  onArea,
   properties,
   center,
   radiusKm = 5,
@@ -541,6 +546,7 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
       )}
 
       {/* Top-Right: 3 Map Theme Switcher (Light | Dark | Streets/Teal) */}
+      <MapExtras mapRef={mapRef} area={area} onArea={onArea} isBn={isBn} />
       <div className="absolute top-3 right-3 z-20 inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur p-1 shadow-md">
         <Layers className="h-3.5 w-3.5 text-slate-400 ml-1.5 hidden sm:block" />
         {(

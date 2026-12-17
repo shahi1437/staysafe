@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { FileText, Download, CheckCircle2, Loader2, AlertCircle, PenLine, Clock, QrCode, ShieldCheck, MailCheck, ExternalLink } from 'lucide-react';
 import QRCode from 'qrcode';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -37,6 +38,7 @@ interface AgreementData {
 }
 
 export const TenantAgreementPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [agreement, setAgreement] = React.useState<AgreementData | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -115,9 +117,9 @@ export const TenantAgreementPage: React.FC = () => {
       const data = res.data?.data;
       setDevOtpPreview(data?.devOtpPreview || null);
       setOtpPanelOpen(true);
-      toast.success(data?.message || '6-digit verification OTP sent to your email!');
+      toast.success(data?.message || tr("6-digit verification OTP sent to your email!"));
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Could not send signing OTP.');
+      toast.error(err?.response?.data?.message || tr("Could not send signing OTP."));
     } finally {
       setRequestingOtp(false);
     }
@@ -132,13 +134,13 @@ export const TenantAgreementPage: React.FC = () => {
         otpCode: signOtp.trim(),
         requireOtp: true,
       });
-      toast.success('Agreement signed via Email OTP & logged with SHA-256 hash!');
+      toast.success(tr("Agreement signed via Email OTP & logged with SHA-256 hash!"));
       setOtpPanelOpen(false);
       setSignOtp('');
       setDevOtpPreview(null);
       await loadAgreement();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'OTP verification failed or agreement could not be signed.');
+      toast.error(err?.response?.data?.message || tr("OTP verification failed or agreement could not be signed."));
     } finally {
       setSigning(false);
     }
@@ -161,7 +163,7 @@ export const TenantAgreementPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
         <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-        <p className="text-slate-500 font-medium">Loading your legal tenancy agreement...</p>
+        <p className="text-slate-500 font-medium">{tr("Loading your legal tenancy agreement...")}</p>
       </div>
     );
   }
@@ -170,9 +172,9 @@ export const TenantAgreementPage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
         <AlertCircle className="h-12 w-12 text-slate-300 mb-3" />
-        <h3 className="text-lg font-bold text-slate-700">No Active Rental Agreement</h3>
+        <h3 className="text-lg font-bold text-slate-700">{tr("No Active Rental Agreement")}</h3>
         <p className="text-slate-500 max-w-sm mt-1 mb-6 text-sm">
-          Once your booking application is approved and you check in, your digital tenancy agreement will appear here for review and signature.
+          {tr("Once your booking application is approved and you check in, your digital tenancy agreement will appear here for review and signature.")}
         </p>
       </div>
     );
@@ -184,15 +186,15 @@ export const TenantAgreementPage: React.FC = () => {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Rental Agreement</h1>
-          <p className="text-slate-500 mt-1">Review terms and manage digital consent with your property owner.</p>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Rental Agreement")}</h1>
+          <p className="text-slate-500 mt-1">{tr("Review terms and manage digital consent with your property owner.")}</p>
         </div>
         <button
           onClick={() => void handleSavePdf()}
           disabled={savingPdf}
           className="flex items-center gap-2 rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700 transition-colors"
         >
-          <Download className="h-4 w-4" /> {savingPdf ? 'PDF...' : 'Download PDF'}
+          <Download className="h-4 w-4" /> {savingPdf ? tr("PDF...") : tr("Download PDF")}
         </button>
       </div>
 
@@ -201,9 +203,9 @@ export const TenantAgreementPage: React.FC = () => {
         <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-6 py-4">
           <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
           <div>
-            <p className="font-semibold text-emerald-800">Agreement Active & Signed</p>
+            <p className="font-semibold text-emerald-800">{tr("Agreement Active & Signed")}</p>
             <p className="text-sm text-emerald-600 mt-0.5">
-              Digitally executed on {agreement.signedAt || 'file'} by both Owner and Tenant.
+              {tr("Digitally executed on")}{' '} {agreement.signedAt || tr("file")} {' '}{tr("by both Owner and Tenant.")}
             </p>
           </div>
         </div>
@@ -212,9 +214,9 @@ export const TenantAgreementPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <Clock className="h-6 w-6 text-amber-600 shrink-0" />
             <div>
-              <p className="font-semibold text-amber-900">Pending Tenant Digital Consent</p>
+              <p className="font-semibold text-amber-900">{tr("Pending Tenant Digital Consent")}</p>
               <p className="text-sm text-amber-700 mt-0.5">
-                Please carefully review the rent, deposit, and terms below and sign to activate full execution.
+                {tr("Please carefully review the rent, deposit, and terms below and sign to activate full execution.")}
               </p>
             </div>
           </div>
@@ -227,7 +229,7 @@ export const TenantAgreementPage: React.FC = () => {
                 onClick={handleRequestSignOtp}
                 className="shrink-0"
               >
-                <PenLine className="h-4 w-4" /> Send Email OTP &amp; Sign
+                <PenLine className="h-4 w-4" /> {' '}{tr("Send Email OTP & Sign")}
               </Button>
             )}
           </div>
@@ -240,14 +242,14 @@ export const TenantAgreementPage: React.FC = () => {
             <form onSubmit={handleSignAgreement} className="space-y-3">
               <div className="flex items-center gap-2 text-indigo-900">
                 <MailCheck className="h-5 w-5 text-indigo-600" />
-                <h3 className="font-bold text-sm">Enter 6-Digit Email OTP to Legally Sign</h3>
+                <h3 className="font-bold text-sm">{tr("Enter 6-Digit Email OTP to Legally Sign")}</h3>
               </div>
               <p className="text-xs text-slate-600">
-                Your signature records timestamp, IP address, and SHA-256 document hash in the immutable StaySpace Audit Log.
+                {tr("Your signature records timestamp, IP address, and SHA-256 document hash in the immutable StaySpace Audit Log.")}
               </p>
               {devOtpPreview && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
-                  Sandbox OTP Preview (Brevo key pending): <strong className="font-mono text-sm">{devOtpPreview}</strong>
+                  {tr("Sandbox OTP Preview (Brevo key pending):")}{' '} <strong className="font-mono text-sm">{devOtpPreview}</strong>
                 </div>
               )}
               <div className="flex flex-col sm:flex-row gap-2.5">
@@ -255,17 +257,17 @@ export const TenantAgreementPage: React.FC = () => {
                   <Input
                     type="text"
                     maxLength={6}
-                    placeholder="Enter 6-digit Email OTP"
+                    placeholder={tr("Enter 6-digit Email OTP")}
                     value={signOtp}
                     onChange={(e) => setSignOtp(e.target.value)}
                     required
                   />
                 </div>
                 <Button type="submit" loading={signing}>
-                  <ShieldCheck className="h-4 w-4" /> Verify &amp; Sign Now
+                  <ShieldCheck className="h-4 w-4" /> {' '}{tr("Verify & Sign Now")}
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setOtpPanelOpen(false)}>
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
               </div>
             </form>
@@ -281,8 +283,8 @@ export const TenantAgreementPage: React.FC = () => {
             <FileText className="h-6 w-6 text-teal-600" />
           </div>
           <div>
-            <h2 className="font-bold text-slate-800 text-lg">RENTAL TENANCY AGREEMENT</h2>
-            <p className="text-sm text-slate-500">Agreement No: {agreement.agreementNumber}</p>
+            <h2 className="font-bold text-slate-800 text-lg">{tr("RENTAL TENANCY AGREEMENT")}</h2>
+            <p className="text-sm text-slate-500">{tr("Agreement No:")}{' '} {agreement.agreementNumber}</p>
           </div>
         </div>
 
@@ -290,26 +292,26 @@ export const TenantAgreementPage: React.FC = () => {
           {/* Parties */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div className="rounded-xl bg-slate-50 border border-slate-100 p-5">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Property Owner (Lessor)</p>
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">{tr("Property Owner (Lessor)")}</p>
               <p className="font-semibold text-slate-800">{agreement.ownerName}</p>
             </div>
             <div className="rounded-xl bg-teal-50 border border-teal-100 p-5">
-              <p className="text-xs font-semibold text-teal-500 uppercase tracking-wider mb-3">Tenant (Lessee)</p>
+              <p className="text-xs font-semibold text-teal-500 uppercase tracking-wider mb-3">{tr("Tenant (Lessee)")}</p>
               <p className="font-semibold text-slate-800">{agreement.tenantName}</p>
             </div>
           </div>
 
           {/* Property Details */}
           <div>
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">Property Details</h3>
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">{tr("Property Details")}</h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {[
-                { label: 'Property', value: agreement.propertyName },
-                { label: 'Address', value: agreement.propertyAddress },
-                { label: 'Room', value: `Room ${agreement.roomNumber}` },
-                { label: 'Seat/Bed', value: agreement.seatLabel },
-                { label: 'Start Date', value: agreement.startDate },
-                { label: 'End Date', value: agreement.endDate },
+                { label: tr("Property"), value: agreement.propertyName },
+                { label: tr("Address"), value: agreement.propertyAddress },
+                { label: tr("Room"), value: `Room ${agreement.roomNumber}` },
+                { label: tr("Seat/Bed"), value: agreement.seatLabel },
+                { label: tr("Start Date"), value: agreement.startDate },
+                { label: tr("End Date"), value: agreement.endDate },
               ].map((f) => (
                 <div key={f.label}>
                   <p className="text-xs text-slate-400">{f.label}</p>
@@ -321,24 +323,24 @@ export const TenantAgreementPage: React.FC = () => {
 
           {/* Financial Terms */}
           <div>
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">Financial Terms</h3>
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">{tr("Financial Terms")}</h3>
             <div className="grid grid-cols-2 gap-4">
               <div className="rounded-xl border border-teal-100 bg-teal-50 p-5 text-center">
-                <p className="text-xs text-teal-500">Monthly Rent</p>
+                <p className="text-xs text-teal-500">{tr("Monthly Rent")}</p>
                 <p className="text-2xl font-extrabold text-teal-700 mt-1">৳{agreement.monthlyRent.toLocaleString()}</p>
-                <p className="text-xs text-teal-500 mt-0.5">Due by 5th of every month</p>
+                <p className="text-xs text-teal-500 mt-0.5">{tr("Due by 5th of every month")}</p>
               </div>
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-5 text-center">
-                <p className="text-xs text-slate-400">Security Deposit</p>
+                <p className="text-xs text-slate-400">{tr("Security Deposit")}</p>
                 <p className="text-2xl font-extrabold text-slate-700 mt-1">৳{agreement.securityDeposit.toLocaleString()}</p>
-                <p className="text-xs text-slate-400 mt-0.5">Refundable on move-out</p>
+                <p className="text-xs text-slate-400 mt-0.5">{tr("Refundable on move-out")}</p>
               </div>
             </div>
           </div>
 
           {/* Terms */}
           <div>
-            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">Terms & Conditions</h3>
+            <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">{tr("Terms & Conditions")}</h3>
             <ol className="space-y-2">
               {termsList.map((term, i) => (
                 <li key={i} className="flex items-start gap-3 text-sm text-slate-600">
@@ -355,16 +357,16 @@ export const TenantAgreementPage: React.FC = () => {
           <div className="mt-6 grid grid-cols-2 gap-6 border-t border-slate-100 pt-6">
             <div className="text-center">
               <div className={`h-12 border-b-2 mb-2 flex items-center justify-center text-xs font-mono ${agreement.isSignedByOwner ? 'border-teal-400 text-teal-600' : 'border-slate-300 text-slate-400'}`}>
-                {agreement.isSignedByOwner ? '[Digitally Verified Signature]' : '[Awaiting Owner Signature]'}
+                {agreement.isSignedByOwner ? tr("[Digitally Verified Signature]") : tr("[Awaiting Owner Signature]")}
               </div>
-              <p className="text-xs text-slate-500">Owner Signature</p>
+              <p className="text-xs text-slate-500">{tr("Owner Signature")}</p>
               <p className="text-sm font-medium text-slate-700 mt-0.5">{agreement.ownerName}</p>
             </div>
             <div className="text-center">
               <div className={`h-12 border-b-2 mb-2 flex items-center justify-center text-xs font-mono ${agreement.isSignedByTenant ? 'border-teal-400 text-teal-600' : 'border-amber-300 text-amber-600'}`}>
-                {agreement.isSignedByTenant ? '[Digitally Signed by Tenant]' : '[Pending Tenant Consent]'}
+                {agreement.isSignedByTenant ? tr("[Digitally Signed by Tenant]") : tr("[Pending Tenant Consent]")}
               </div>
-              <p className="text-xs text-slate-500">Tenant Signature</p>
+              <p className="text-xs text-slate-500">{tr("Tenant Signature")}</p>
               <p className="text-sm font-medium text-slate-700 mt-0.5">{agreement.tenantName}</p>
             </div>
           </div>
@@ -375,33 +377,33 @@ export const TenantAgreementPage: React.FC = () => {
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
-                  alt="Agreement QR Verification Code"
+                  alt={tr("Agreement QR Verification Code")}
                   className="h-28 w-28 rounded-xl border border-slate-200 bg-white p-1.5 shrink-0"
                 />
               )}
               <div className="flex-1 space-y-1.5 text-xs min-w-0">
                 <div className="flex items-center gap-2 font-bold text-slate-800">
                   <QrCode className="h-4 w-4 text-teal-700" />
-                  <span>QR Tamper-Proof Verification Certificate</span>
+                  <span>{tr("QR Tamper-Proof Verification Certificate")}</span>
                 </div>
                 <p className="text-slate-600">
-                  Verification Code: <strong className="font-mono text-slate-900">{agreement.verificationCode}</strong>
+                  {tr("Verification Code:")}{' '} <strong className="font-mono text-slate-900">{agreement.verificationCode}</strong>
                 </p>
                 {agreement.documentHash && (
                   <p className="text-slate-500 font-mono text-[11px] break-all">
-                    SHA-256: {agreement.documentHash}
+                    {tr("SHA-256:")}{' '} {agreement.documentHash}
                   </p>
                 )}
                 {(agreement.tenantSignedIp || agreement.tenantSignedAt) && (
                   <p className="text-slate-500 text-[11px]">
-                    Tenant Audit: {agreement.tenantSignedAt || ''} {agreement.tenantSignedIp ? `• IP ${agreement.tenantSignedIp}` : ''}
+                    {tr("Tenant Audit:")}{' '} {agreement.tenantSignedAt || ''} {agreement.tenantSignedIp ? `• IP ${agreement.tenantSignedIp}` : ''}
                   </p>
                 )}
                 <Link
                   to={`/verify-agreement/${encodeURIComponent(agreement.verificationCode || agreement.agreementNumber)}`}
                   className="inline-flex items-center gap-1 font-bold text-teal-700 hover:underline pt-1"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" /> Open Public QR Verification Page
+                  <ExternalLink className="h-3.5 w-3.5" /> {' '}{tr("Open Public QR Verification Page")}
                 </Link>
               </div>
             </div>

@@ -1,3 +1,5 @@
+using StaySpace.Application.Features.Household.DTOs;
+using StaySpace.Application.Features.Messaging.DTOs;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization.Metadata;
@@ -22,7 +24,7 @@ public sealed partial class PrivateFiles
     public PrivateFiles(string secret) =>
         _key = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), "private-file-links"u8);
 
-    [GeneratedRegex(@"^(?:https?://[^/]+)?(/uploads/(?:documents|kyc)/[A-Za-z0-9_\-]+\.(?:jpe?g|png|webp))(?:\?(.*))?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:https?://[^/]+)?(/uploads/(?:documents|kyc)/[A-Za-z0-9_\-]+\.(?:jpe?g|png|webp|webm|ogg|m4a))(?:\?(.*))?$", RegexOptions.IgnoreCase)]
     private static partial Regex PrivateUrl();
 
     /// <summary>The stored path behind a link, or null when it is not a private file.</summary>
@@ -59,6 +61,8 @@ public sealed partial class PrivateFiles
         string[] names = type.Type == typeof(TenantDocumentDto) ? [nameof(TenantDocumentDto.FileUrl)]
             : type.Type == typeof(OwnerKycSummaryDto) ? [nameof(OwnerKycSummaryDto.NidDocumentUrl), nameof(OwnerKycSummaryDto.NidBackDocumentUrl)]
             : type.Type == typeof(OwnerVerificationDto) ? [nameof(OwnerVerificationDto.NidFrontUrl), nameof(OwnerVerificationDto.NidBackUrl)]
+            : type.Type == typeof(HandoverPhotoDto) ? [nameof(HandoverPhotoDto.Url)]
+            : type.Type == typeof(ChatMessageDto) ? [nameof(ChatMessageDto.AttachmentUrl)]
             : [];
 
         foreach (var name in names)

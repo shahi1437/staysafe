@@ -98,6 +98,7 @@ public class PropertyService : IPropertyService
             PoliceVerificationExpiresAt = property.PoliceVerificationExpiresAt,
             IsApproved = property.IsApproved,
             IsActive = property.IsActive,
+            VideoUrl = property.VideoUrl,
             LastConfirmedAt = property.LastConfirmedAt is { } at ? Text.AsUtc(at) : null,
             IsBoosted = isBoosted,
             AverageRating = ratingAgg != null ? Math.Round(ratingAgg.Avg, 1) : 0,
@@ -168,6 +169,7 @@ public class PropertyService : IPropertyService
             IsVerified = p.IsVerified,
             IsApproved = p.IsApproved,
             IsActive = p.IsActive,
+            VideoUrl = p.VideoUrl,
             LastConfirmedAt = p.LastConfirmedAt is { } at ? Text.AsUtc(at) : null,
             Latitude = p.Latitude,
             Longitude = p.Longitude,
@@ -212,6 +214,7 @@ public class PropertyService : IPropertyService
             OwnerId = ownerId,
             Title = dto.Title.Trim(),
             Description = dto.Description.Trim(),
+            VideoUrl = string.IsNullOrWhiteSpace(dto.VideoUrl) ? null : VideoLink.Require(dto.VideoUrl.Trim()),
             PropertyType = dto.PropertyType,
             GenderTarget = dto.GenderTarget,
             RentalTarget = dto.RentalTarget,
@@ -331,7 +334,8 @@ public class PropertyService : IPropertyService
         // An approval covers what the administrator saw. Changing the place, the text or the photos needs a new look,
         // otherwise an approved listing could be turned into a different one.
         var newPhotos = dto.ImageUrls.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u.Trim()).ToList();
-        var contentChanged = property.Title != dto.Title.Trim() || property.Description != dto.Description.Trim()
+        var videoUrl = string.IsNullOrWhiteSpace(dto.VideoUrl) ? null : VideoLink.Require(dto.VideoUrl.Trim());
+        var contentChanged = property.VideoUrl != videoUrl || property.Title != dto.Title.Trim() || property.Description != dto.Description.Trim()
             || property.Address != dto.Address.Trim() || property.Area != dto.Area.Trim() || property.City != dto.City.Trim()
             || (property.TermsAndConditions ?? string.Empty) != (dto.TermsAndConditions?.Trim() ?? string.Empty)
             || newPhotos.Any(u => u != property.CoverImageUrl && property.Images.All(i => i.ImageUrl != u));
@@ -346,6 +350,7 @@ public class PropertyService : IPropertyService
 
         property.Title = dto.Title.Trim();
         property.Description = dto.Description.Trim();
+        property.VideoUrl = videoUrl;
         property.PropertyType = dto.PropertyType;
         property.GenderTarget = dto.GenderTarget;
         property.RentalTarget = dto.RentalTarget;

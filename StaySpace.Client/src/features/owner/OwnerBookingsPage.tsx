@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import {
   CalendarCheck,
   CheckCircle,
@@ -45,6 +46,7 @@ const statusVariant: Record<BookingStatus, 'warning' | 'info' | 'success' | 'dan
 };
 
 export const OwnerBookingsPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [bookings, setBookings] = React.useState<BookingEntry[]>([]);
   const [filter, setFilter] = React.useState<string>('All');
@@ -92,17 +94,17 @@ export const OwnerBookingsPage: React.FC = () => {
       toast.success(`Booking request marked as ${newStatus}.`);
       loadBookings();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update booking status.');
+      toast.error(err?.response?.data?.message || tr("Failed to update booking status."));
     }
   };
 
   const handleCheckIn = async (id: string) => {
     try {
       await apiClient.post(`/client/bookings/${id}/check-in`);
-      toast.success('Tenant checked in successfully! Seat marked Occupied.');
+      toast.success(tr("Tenant checked in successfully! Seat marked Occupied."));
       loadBookings();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to execute check-in.');
+      toast.error(err?.response?.data?.message || tr("Failed to execute check-in."));
     }
   };
 
@@ -113,9 +115,9 @@ export const OwnerBookingsPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Booking Applications</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Booking Applications")}</h1>
           <p className="text-slate-500 mt-1">
-            Review seeker rental requests, verify deposit payments, approve agreements, and check in tenants.
+            {tr("Review seeker rental requests, verify deposit payments, approve agreements, and check in tenants.")}
           </p>
         </div>
 
@@ -141,15 +143,15 @@ export const OwnerBookingsPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching booking applications...</p>
+          <p className="text-slate-500 font-medium">{tr("Fetching booking applications...")}</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
           <CalendarCheck className="h-12 w-12 text-slate-300 mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Applications Found</h3>
+          <h3 className="text-lg font-bold text-slate-700">{tr("No Applications Found")}</h3>
           <p className="text-slate-500 max-w-sm mt-1 text-sm">
             {filter === 'All'
-              ? 'No booking applications have been submitted yet.'
+              ? tr("No booking applications have been submitted yet.")
               : `No requests with status '${filter}'.`}
           </p>
         </div>
@@ -170,7 +172,7 @@ export const OwnerBookingsPage: React.FC = () => {
                           <h3 className="font-bold text-slate-800">{b.applicantName}</h3>
                           <Badge variant={statusVariant[b.status]}>{b.status}</Badge>
                           <Badge variant={b.isDepositPaid ? 'success' : 'warning'}>
-                            {b.isDepositPaid ? 'Deposit Paid' : 'Deposit Unpaid'}
+                            {b.isDepositPaid ? tr("Deposit Paid") : tr("Deposit Unpaid")}
                           </Badge>
                         </div>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-0.5">
@@ -188,19 +190,19 @@ export const OwnerBookingsPage: React.FC = () => {
 
                     <div className="bg-slate-50 rounded-xl p-3 border border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                       <div>
-                        <p className="text-slate-400">Target Property</p>
+                        <p className="text-slate-400">{tr("Target Property")}</p>
                         <p className="font-semibold text-slate-800 mt-0.5">{b.propertyTitle}</p>
                       </div>
                       <div>
-                        <p className="text-slate-400">Allocated Unit</p>
-                        <p className="font-semibold text-teal-700 mt-0.5">Room {b.roomNumber} ({b.seatLabel})</p>
+                        <p className="text-slate-400">{tr("Allocated Unit")}</p>
+                        <p className="font-semibold text-teal-700 mt-0.5">{tr("Room")}{' '} {b.roomNumber} ({b.seatLabel})</p>
                       </div>
                       <div>
-                        <p className="text-slate-400">Move-In Date</p>
+                        <p className="text-slate-400">{tr("Move-In Date")}</p>
                         <p className="font-semibold text-slate-700 mt-0.5">{b.moveInDate}</p>
                       </div>
                       <div>
-                        <p className="text-slate-400">Agreed Rent</p>
+                        <p className="text-slate-400">{tr("Agreed Rent")}</p>
                         <p className="font-semibold text-slate-800 mt-0.5">৳{b.monthlyRent.toLocaleString()} /mo</p>
                       </div>
                     </div>
@@ -208,7 +210,7 @@ export const OwnerBookingsPage: React.FC = () => {
 
                   {/* Right: Actions */}
                   <div className="flex flex-row lg:flex-col items-end justify-between gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
-                    <span className="text-xs text-slate-400">Applied: {b.createdAt}</span>
+                    <span className="text-xs text-slate-400">{tr("Applied:")}{' '} {b.createdAt}</span>
 
                     <div className="flex gap-2">
                       {b.status === 'Pending' && (
@@ -219,7 +221,7 @@ export const OwnerBookingsPage: React.FC = () => {
                             className="bg-emerald-600 hover:bg-emerald-700"
                             onClick={() => handleUpdateStatus(b.id, 'Approved')}
                           >
-                            <CheckCircle className="h-4 w-4" /> Approve
+                            <CheckCircle className="h-4 w-4" /> {' '}{tr("Approve")}
                           </Button>
                           <Button
                             variant="ghost"
@@ -227,7 +229,7 @@ export const OwnerBookingsPage: React.FC = () => {
                             className="text-rose-600 hover:bg-rose-50"
                             onClick={() => handleUpdateStatus(b.id, 'Rejected')}
                           >
-                            <XCircle className="h-4 w-4" /> Reject
+                            <XCircle className="h-4 w-4" /> {' '}{tr("Reject")}
                           </Button>
                         </>
                       )}
@@ -239,19 +241,19 @@ export const OwnerBookingsPage: React.FC = () => {
                           className="bg-teal-600 hover:bg-teal-700"
                           onClick={() => handleCheckIn(b.id)}
                         >
-                          <UserCheck className="h-4 w-4" /> Complete Check-In
+                          <UserCheck className="h-4 w-4" /> {' '}{tr("Complete Check-In")}
                         </Button>
                       )}
 
                       {b.status === 'Completed' && (
                         <span className="text-xs font-semibold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-                          Moved out
+                          {tr("Moved out")}
                         </span>
                       )}
 
                       {b.status === 'CheckedIn' && (
                         <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-100 flex items-center gap-1.5">
-                          <CheckCircle className="h-3.5 w-3.5" /> Checked-In & Resident
+                          <CheckCircle className="h-3.5 w-3.5" /> {' '}{tr("Checked-In & Resident")}
                         </span>
                       )}
                     </div>

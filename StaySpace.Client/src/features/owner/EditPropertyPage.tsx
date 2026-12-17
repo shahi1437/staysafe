@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, CheckCircle, Loader2, Save } from 'lucide-react';
@@ -31,6 +32,7 @@ interface EditPropertyForm {
   totalFloors: number;
   totalRooms: number;
   description: string;
+  videoUrl?: string;
   termsAndConditions?: string;
 }
 
@@ -50,6 +52,7 @@ const AMENITY_OPTIONS = [
 ];
 
 export const EditPropertyPage: React.FC = () => {
+  const tr = useTr();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = React.useState(true);
@@ -112,6 +115,7 @@ export const EditPropertyPage: React.FC = () => {
           totalFloors: Math.max(1, ...(p.rooms?.map((r) => r.floorNumber || 1) ?? [1])),
           totalRooms: p.roomCount || p.rooms?.length || 1,
           description: p.description || '',
+          videoUrl: p.videoUrl || '',
           termsAndConditions: p.termsAndConditions || '',
         });
 
@@ -129,7 +133,7 @@ export const EditPropertyPage: React.FC = () => {
           setImages([p.coverImageUrl]);
         }
       } catch {
-        toast.error('Failed to load property details.');
+        toast.error(tr("Failed to load property details."));
         navigate('/portal/owner/properties');
       } finally {
         if (active) setLoading(false);
@@ -154,6 +158,7 @@ export const EditPropertyPage: React.FC = () => {
       await apiClient.put(`/client/properties/${id}`, {
         title: data.title,
         description: data.description,
+        videoUrl: data.videoUrl?.trim() || undefined,
         propertyType: data.propertyType,
         genderTarget: data.genderTarget,
         rentalTarget: data.rentalTarget,
@@ -177,10 +182,10 @@ export const EditPropertyPage: React.FC = () => {
         coverImageUrl: images[0] || undefined,
         imageUrls: images,
       });
-      toast.success('Saved! If you changed the text, address or photos, the listing goes live again after admin approval.', { duration: 6000 });
+      toast.success(tr("Saved! If you changed the text, address or photos, the listing goes live again after admin approval."), { duration: 6000 });
       navigate('/portal/owner/properties');
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to update property.');
+      toast.error(err?.response?.data?.message || tr("Failed to update property."));
     } finally {
       setSaving(false);
     }
@@ -203,11 +208,11 @@ export const EditPropertyPage: React.FC = () => {
             onClick={() => navigate('/portal/owner/properties')}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-teal-700 mb-2"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to My Properties
+            <ArrowLeft className="h-3.5 w-3.5" /> {' '}{tr("Back to My Properties")}
           </button>
-          <h1 className="text-2xl font-bold text-slate-800">Edit Property Listing</h1>
+          <h1 className="text-2xl font-bold text-slate-800">{tr("Edit Property Listing")}</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Update rent, gas/water utility bills, house holding info, terms, and photos (&le; 3 MB)
+            {tr("Update rent, gas/water utility bills, house holding info, terms, and photos (≤ 3 MB)")}
           </p>
         </div>
       </div>
@@ -215,42 +220,42 @@ export const EditPropertyPage: React.FC = () => {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         <Card>
           <CardHeader>
-            <h2 className="font-bold text-slate-800 text-base">Property Details & Location</h2>
+            <h2 className="font-bold text-slate-800 text-base">{tr("Property Details & Location")}</h2>
           </CardHeader>
           <CardBody className="space-y-4">
             <Input
-              label="Property Listing Title"
+              label={tr("Property Listing Title")}
               {...register('title', { required: true })}
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <Select
-                label="Property Type"
+                label={tr("Property Type")}
                 options={[
-                  { value: 'Hostel', label: 'Hostel' },
-                  { value: 'Mess', label: 'Mess' },
-                  { value: 'Apartment', label: 'Apartment' },
-                  { value: 'Sublet', label: 'Sublet' },
-                  { value: 'Room', label: 'Single Room' },
+                  { value: 'Hostel', label: tr("Hostel") },
+                  { value: 'Mess', label: tr("Mess") },
+                  { value: 'Apartment', label: tr("Apartment") },
+                  { value: 'Sublet', label: tr("Sublet") },
+                  { value: 'Room', label: tr("Single Room") },
                 ]}
                 {...register('propertyType')}
               />
               <Select
-                label="Target Tenants"
+                label={tr("Target Tenants")}
                 options={[
-                  { value: 'Male', label: 'Male / Boys' },
-                  { value: 'Female', label: 'Female / Girls' },
-                  { value: 'Family', label: 'Family' },
-                  { value: 'Any', label: 'Any / Bachelor' },
+                  { value: 'Male', label: tr("Male / Boys") },
+                  { value: 'Female', label: tr("Female / Girls") },
+                  { value: 'Family', label: tr("Family") },
+                  { value: 'Any', label: tr("Any / Bachelor") },
                 ]}
                 {...register('genderTarget')}
               />
               <Select
-                label="Rental Mode"
+                label={tr("Rental Mode")}
                 options={[
-                  { value: 'PerSeat', label: 'Per Seat / Bed (Hostel)' },
-                  { value: 'SingleRoom', label: 'Single Private Room' },
-                  { value: 'WholeFlat', label: 'Entire Flat / Apartment' },
+                  { value: 'PerSeat', label: tr("Per Seat / Bed (Hostel)") },
+                  { value: 'SingleRoom', label: tr("Single Private Room") },
+                  { value: 'WholeFlat', label: tr("Entire Flat / Apartment") },
                 ]}
                 {...register('rentalTarget')}
               />
@@ -258,21 +263,21 @@ export const EditPropertyPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Select
-                label="Division"
+                label={tr("Division")}
                 options={ALL_DIVISIONS.map((d) => ({ value: d, label: `${d} Division` }))}
                 {...register('division')}
               />
               <Select
-                label="District / City"
+                label={tr("District / City")}
                 options={availableDistricts.map((city) => ({ value: city, label: city }))}
                 {...register('city')}
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Input label="Area / Neighborhood" {...register('area', { required: true })} />
-              <Input label="House / Holding Number" {...register('houseHoldingNumber')} />
-              <Input label="Full Physical Address" {...register('address', { required: true })} />
+              <Input label={tr("Area / Neighborhood")} {...register('area', { required: true })} />
+              <Input label={tr("House / Holding Number")} {...register('houseHoldingNumber')} />
+              <Input label={tr("Full Physical Address")} {...register('address', { required: true })} />
             </div>
 
             <LocationField value={pin ?? savedPin} onChange={setPin} />
@@ -281,27 +286,27 @@ export const EditPropertyPage: React.FC = () => {
 
         <Card>
           <CardHeader>
-            <h2 className="font-bold text-slate-800 text-base">Rent, Size, Utilities & Terms</h2>
+            <h2 className="font-bold text-slate-800 text-base">{tr("Rent, Size, Utilities & Terms")}</h2>
           </CardHeader>
           <CardBody className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <Input
-                label="Base Rent (BDT/mo)"
+                label={tr("Base Rent (BDT/mo)")}
                 type="number"
                 {...register('baseRent', { valueAsNumber: true })}
               />
               <Input
-                label="Gas Bill (BDT/mo)"
+                label={tr("Gas Bill (BDT/mo)")}
                 type="number"
                 {...register('gasBill', { valueAsNumber: true })}
               />
               <Input
-                label="Water Bill (BDT/mo)"
+                label={tr("Water Bill (BDT/mo)")}
                 type="number"
                 {...register('waterBill', { valueAsNumber: true })}
               />
               <Input
-                label="Flat Size (sq ft)"
+                label={tr("Flat Size (sq ft)")}
                 type="number"
                 {...register('flatSizeSqFt', { valueAsNumber: true })}
               />
@@ -309,15 +314,16 @@ export const EditPropertyPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-slate-700">Detailed Description</label>
+                <label className="text-sm font-medium text-slate-700">{tr("Detailed Description")}</label>
                 <textarea
                   rows={4}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
                   {...register('description')}
                 />
               </div>
+            <Input label={tr("Video link (YouTube, Facebook or Google Drive)")} type="url" {...register('videoUrl')} />
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-slate-700">House Rules & Terms</label>
+                <label className="text-sm font-medium text-slate-700">{tr("House Rules & Terms")}</label>
                 <textarea
                   rows={4}
                   className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
@@ -330,11 +336,11 @@ export const EditPropertyPage: React.FC = () => {
 
         <Card>
           <CardHeader>
-            <h2 className="font-bold text-slate-800 text-base">Amenities & Photos</h2>
+            <h2 className="font-bold text-slate-800 text-base">{tr("Amenities & Photos")}</h2>
           </CardHeader>
           <CardBody className="space-y-6">
             <div>
-              <label className="text-sm font-medium text-slate-700 block mb-2">Included Amenities</label>
+              <label className="text-sm font-medium text-slate-700 block mb-2">{tr("Included Amenities")}</label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {AMENITY_OPTIONS.map((name) => {
                   const active = selectedAmenities.includes(name);
@@ -365,11 +371,11 @@ export const EditPropertyPage: React.FC = () => {
                 variant="outline"
                 onClick={() => navigate('/portal/owner/properties')}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button type="submit" variant="primary" size="lg" disabled={saving}>
                 <Save className="h-4 w-4" />
-                {saving ? 'Saving Changes...' : 'Save Property Updates'}
+                {saving ? tr("Saving Changes...") : tr("Save Property Updates")}
               </Button>
             </div>
           </CardBody>

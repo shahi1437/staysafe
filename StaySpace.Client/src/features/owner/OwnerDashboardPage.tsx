@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTr } from '../../lib/tr';
 import { Link } from 'react-router-dom';
 import {
   Building2,
@@ -32,6 +33,7 @@ interface BookingRequest {
 }
 
 export const OwnerDashboardPage: React.FC = () => {
+  const tr = useTr();
   const { user } = useAuthStore();
   const [requests, setRequests] = React.useState<BookingRequest[]>([]);
   const [stats, setStats] = React.useState({
@@ -118,7 +120,7 @@ export const OwnerDashboardPage: React.FC = () => {
       toast.success(`Booking ${newStatus.toLowerCase()}.`);
       loadDashboard();
     } catch {
-      toast.error('Failed to update booking status.');
+      toast.error(tr("Failed to update booking status."));
     }
   };
 
@@ -131,16 +133,16 @@ export const OwnerDashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">
-            Welcome back, {user?.fullName?.split(' ')[0] || 'Landlord'}
+            {tr("Welcome back,")}{' '} {user?.fullName?.split(' ')[0] || tr("Landlord")}
           </h1>
           <p className="text-slate-500 mt-1">
-            Real-time portfolio management and tenant activity.
+            {tr("Real-time portfolio management and tenant activity.")}
           </p>
         </div>
         <div className="flex items-center gap-3">
           <Link to="/portal/owner/properties/new">
             <Button variant="primary" size="md">
-              <PlusCircle className="h-4 w-4" /> Add Property
+              <PlusCircle className="h-4 w-4" /> {' '}{tr("Add Property")}
             </Button>
           </Link>
         </div>
@@ -154,10 +156,10 @@ export const OwnerDashboardPage: React.FC = () => {
           <CardBody className="p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Properties Listed</p>
+                <p className="text-xs text-slate-400 font-medium">{tr("Properties Listed")}</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">{stats.totalProperties}</p>
                 <span className="text-xs text-emerald-600 font-medium flex items-center gap-0.5 mt-1">
-                  All Active
+                  {tr("All Active")}
                 </span>
               </div>
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-50 text-teal-600">
@@ -171,10 +173,10 @@ export const OwnerDashboardPage: React.FC = () => {
           <CardBody className="p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Bed Occupancy</p>
+                <p className="text-xs text-slate-400 font-medium">{tr("Bed Occupancy")}</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">{occupancyRate}%</p>
                 <span className="text-xs text-slate-500 font-medium mt-1 block">
-                  {stats.occupiedBeds} / {stats.totalBeds} beds
+                  {stats.occupiedBeds} / {stats.totalBeds} {' '}{tr("beds")}
                 </span>
               </div>
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
@@ -188,10 +190,10 @@ export const OwnerDashboardPage: React.FC = () => {
           <CardBody className="p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Estimated Revenue</p>
+                <p className="text-xs text-slate-400 font-medium">{tr("Estimated Revenue")}</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">৳{(stats.monthlyRevenue / 1000).toFixed(0)}k</p>
                 <span className="text-xs text-emerald-600 font-medium flex items-center gap-0.5 mt-1">
-                  Active Leases
+                  {tr("Active Leases")}
                 </span>
               </div>
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
@@ -205,10 +207,10 @@ export const OwnerDashboardPage: React.FC = () => {
           <CardBody className="p-5">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-400 font-medium">Pending Requests</p>
+                <p className="text-xs text-slate-400 font-medium">{tr("Pending Requests")}</p>
                 <p className="text-2xl font-bold text-slate-800 mt-1">{stats.pendingRequests}</p>
                 <span className="text-xs text-amber-600 font-medium mt-1 block">
-                  Action Required
+                  {tr("Action Required")}
                 </span>
               </div>
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
@@ -224,13 +226,13 @@ export const OwnerDashboardPage: React.FC = () => {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-bold text-slate-800">Pending Booking Applications</h2>
+              <h2 className="text-base font-bold text-slate-800">{tr("Pending Booking Applications")}</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Applicants and residents waiting for your approval to pay deposit.
+                {tr("Applicants and residents waiting for your approval to pay deposit.")}
               </p>
             </div>
             <Link to="/portal/owner/bookings" className="text-xs font-semibold text-teal-600 hover:text-teal-700 flex items-center gap-1">
-              View All ({requests.length}) <ArrowUpRight className="h-3.5 w-3.5" />
+              {tr("View All (")}{requests.length}) <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </CardHeader>
@@ -238,12 +240,12 @@ export const OwnerDashboardPage: React.FC = () => {
           {loading ? (
             <div className="flex items-center justify-center py-10">
               <Loader2 className="h-6 w-6 text-teal-600 animate-spin mr-2" />
-              <span className="text-sm text-slate-500">Checking pending requests...</span>
+              <span className="text-sm text-slate-500">{tr("Checking pending requests...")}</span>
             </div>
           ) : pendingList.length === 0 ? (
             <div className="py-12 text-center text-slate-400 text-sm">
               <CheckCircle className="h-8 w-8 mx-auto mb-2 text-emerald-500" />
-              No pending applications! All incoming requests have been processed.
+              {tr("No pending applications! All incoming requests have been processed.")}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -252,13 +254,13 @@ export const OwnerDashboardPage: React.FC = () => {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-slate-800 text-sm">{req.applicantName}</span>
-                      <Badge variant="warning">Pending</Badge>
+                      <Badge variant="warning">{tr("Pending")}</Badge>
                     </div>
                     <p className="text-xs text-slate-500">
                       {req.propertyTitle} · <span className="font-medium text-teal-700">{req.unit}</span>
                     </p>
                     <p className="text-xs text-slate-400">
-                      Move-in: {req.moveInDate} · Advance Deposit: ৳{req.depositAmount.toLocaleString()}
+                      {tr("Move-in:")}{' '} {req.moveInDate} · Advance Deposit: ৳{req.depositAmount.toLocaleString()}
                     </p>
                   </div>
 
@@ -269,7 +271,7 @@ export const OwnerDashboardPage: React.FC = () => {
                       className="bg-emerald-600 hover:bg-emerald-700"
                       onClick={() => handleUpdateStatus(req.id, 'Approved')}
                     >
-                      <CheckCircle className="h-4 w-4" /> Approve
+                      <CheckCircle className="h-4 w-4" /> {' '}{tr("Approve")}
                     </Button>
                     <Button
                       variant="ghost"
@@ -277,7 +279,7 @@ export const OwnerDashboardPage: React.FC = () => {
                       className="text-rose-600 hover:bg-rose-50"
                       onClick={() => handleUpdateStatus(req.id, 'Rejected')}
                     >
-                      <XCircle className="h-4 w-4" /> Reject
+                      <XCircle className="h-4 w-4" /> {' '}{tr("Reject")}
                     </Button>
                   </div>
                 </div>

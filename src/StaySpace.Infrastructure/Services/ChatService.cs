@@ -161,6 +161,7 @@ public partial class ChatService : IChatService
             IsMine = m.SenderId == userId,
             Body = m.Body,
             ContainsMaskedContact = m.ContainsMaskedContact,
+            AttachmentUrl = m.AttachmentUrl,
             SentAt = m.SentAt,
             IsRead = m.IsRead
         }).ToList();
@@ -168,7 +169,7 @@ public partial class ChatService : IChatService
 
     public async Task<ChatMessageDto> SendMessageAsync(Guid userId, Guid conversationId, SendChatMessageDto dto, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(dto.Body))
+        if (string.IsNullOrWhiteSpace(dto.Body) && dto.AttachmentUrl == null)
             throw new ValidationException("Message cannot be empty.");
 
         var conv = await _context.ChatConversations
@@ -178,7 +179,9 @@ public partial class ChatService : IChatService
         if (conv.ParticipantUserId != userId && conv.OwnerId != userId)
             throw new UnauthorizedAccessException("Access denied to this conversation.");
 
-        var rawBody = dto.Body.Trim();
+        var rawBody = string.IsNullOrWhiteSpace(dto.Body)
+            ? dto.AttachmentUrl!.EndsWith(".jpg") || dto.AttachmentUrl.EndsWith(".jpeg") || dto.AttachmentUrl.EndsWith(".png") || dto.AttachmentUrl.EndsWith(".webp") ? "📷" : "🎤"
+            : dto.Body.Trim();
         if (rawBody.Length > 1400) rawBody = rawBody[..1400];
 
         bool masked = false;
@@ -199,6 +202,7 @@ public partial class ChatService : IChatService
             SenderId = userId,
             Body = sanitizedBody,
             ContainsMaskedContact = masked,
+            AttachmentUrl = dto.AttachmentUrl,
             SentAt = now,
             IsRead = false
         };
@@ -233,6 +237,7 @@ public partial class ChatService : IChatService
             IsMine = true,
             Body = msg.Body,
             ContainsMaskedContact = msg.ContainsMaskedContact,
+            AttachmentUrl = msg.AttachmentUrl,
             SentAt = msg.SentAt,
             IsRead = false
         };

@@ -87,6 +87,16 @@ public class StaySpaceDbContext : DbContext
     public DbSet<MovePlan> MovePlans => Set<MovePlan>();
     public DbSet<MovePost> MovePosts => Set<MovePost>();
     public DbSet<MoveInterest> MoveInterests => Set<MoveInterest>();
+    public DbSet<HomeGroup> HomeGroups => Set<HomeGroup>();
+    public DbSet<HomeGroupMember> HomeGroupMembers => Set<HomeGroupMember>();
+    public DbSet<SeatSwap> SeatSwaps => Set<SeatSwap>();
+    public DbSet<SeatSwapRequest> SeatSwapRequests => Set<SeatSwapRequest>();
+    public DbSet<VisitBuddyRequest> VisitBuddyRequests => Set<VisitBuddyRequest>();
+    public DbSet<TenantCard> TenantCards => Set<TenantCard>();
+    public DbSet<HomeReality> HomeRealities => Set<HomeReality>();
+    public DbSet<HandoverPhoto> HandoverPhotos => Set<HandoverPhoto>();
+    public DbSet<MeterReading> MeterReadings => Set<MeterReading>();
+    public DbSet<MessDuty> MessDuties => Set<MessDuty>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

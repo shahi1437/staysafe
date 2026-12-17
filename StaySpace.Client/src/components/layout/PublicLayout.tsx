@@ -1,6 +1,7 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { Navbar } from './Navbar';
+import { BottomNav } from './BottomNav';
 import { Footer } from './Footer';
 
 export const PublicLayout: React.FC = () => (
@@ -10,6 +11,7 @@ export const PublicLayout: React.FC = () => (
       <Outlet />
     </main>
     <Footer />
+    <BottomNav />
   </div>
 );
 

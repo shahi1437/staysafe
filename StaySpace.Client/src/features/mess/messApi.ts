@@ -47,6 +47,8 @@ export interface MessMonth {
   members: MessMemberMonth[];
   meals: { memberId: string; day: string; meals: number }[];
   entries: MessEntry[];
+  duties?: { day: string; memberId: string }[];
+  mealCutoffHour?: number;
 }
 
 const base = '/client/messes';
