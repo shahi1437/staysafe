@@ -12,6 +12,7 @@ namespace StaySpace.API.Controllers.Client;
 
 [ApiController]
 [AllowAnonymous]
+[EnableRateLimiting("auth")]
 [Route("api/v1/client/[controller]")]
 [Produces("application/json")]
 public class AuthController : ControllerBase

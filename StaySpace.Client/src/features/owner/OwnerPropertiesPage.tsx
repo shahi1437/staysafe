@@ -1,5 +1,9 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { errorText, postData } from '../../lib/apiHelpers';
+import { useI18nStore } from '../../store/i18nStore';
+import { printToLet } from '../../lib/toLetPoster';
+import { FreshnessNote } from '../properties/ReportListing';
 import {
   Building2,
   PlusCircle,
@@ -8,6 +12,7 @@ import {
   DoorOpen,
   DollarSign,
   Eye,
+  QrCode,
   Pencil,
   CheckCircle2,
   Loader2,
@@ -32,11 +37,16 @@ interface OwnerProperty {
   occupiedSeats: number;
   monthlyRevenue: number;
   isActive: boolean;
+  isApproved: boolean;
+  lastConfirmedAt?: string;
   isVerified: boolean;
 }
 
 export const OwnerPropertiesPage: React.FC = () => {
   const { user } = useAuthStore();
+  const isBn = useI18nStore((st) => st.lang) === 'bn';
+  // The reminder links here with the home it is about.
+  const askedId = useSearchParams()[0].get('confirm');
   const [properties, setProperties] = React.useState<OwnerProperty[]>([]);
   const [loading, setLoading] = React.useState(true);
 
@@ -86,6 +96,8 @@ export const OwnerPropertiesPage: React.FC = () => {
           occupiedSeats: occupiedSeats,
           monthlyRevenue: revenue > 0 ? revenue : (p.baseRent * Math.max(1, occupiedSeats)),
           isActive: p.isActive ?? true,
+          isApproved: p.isApproved ?? false,
+          lastConfirmedAt: p.lastConfirmedAt,
           isVerified: p.isVerified ?? true,
         };
       });
@@ -101,11 +113,21 @@ export const OwnerPropertiesPage: React.FC = () => {
     fetchProperties();
   }, [fetchProperties]);
 
+  const confirmAvailable = async (id: string) => {
+    try {
+      await postData(`/client/listing-trust/${id}/still-available`);
+      toast.success(isBn ? 'ধন্যবাদ, বিজ্ঞাপন চালু আছে।' : 'Thank you, the listing stays public.');
+      setProperties((prev) => prev.map((p) => (p.id === id ? { ...p, isActive: true, lastConfirmedAt: new Date().toISOString() } : p)));
+    } catch (err) {
+      toast.error(errorText(err, isBn));
+    }
+  };
+
   const toggleActive = async (id: string) => {
     if (!user?.id) return;
     try {
       await apiClient.patch(`/client/properties/${id}/toggle-status?ownerId=${user.id}`);
-      toast.success('Property listing visibility updated in Supabase.');
+      toast.success('Property listing visibility updated.');
       setProperties((prev) =>
         prev.map((p) => (p.id === id ? { ...p, isActive: !p.isActive } : p))
       );
@@ -121,7 +143,7 @@ export const OwnerPropertiesPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">My Properties Portfolio</h1>
           <p className="text-slate-500 mt-1">
-            Real-time accommodation units, room allocations, and rental revenues from Supabase.
+            Real-time accommodation units, room allocations, and rental revenues.
           </p>
         </div>
         <Link to="/portal/owner/properties/new">
@@ -135,7 +157,7 @@ export const OwnerPropertiesPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Loading property portfolio from Supabase...</p>
+          <p className="text-slate-500 font-medium">Loading property portfolio...</p>
         </div>
       ) : properties.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">
@@ -165,9 +187,9 @@ export const OwnerPropertiesPage: React.FC = () => {
                     <Badge variant={p.gender === 'Female' ? 'danger' : p.gender === 'Male' ? 'info' : 'neutral'}>
                       {p.gender}
                     </Badge>
-                    {p.isVerified ? (
+                    {p.isVerified || p.isApproved ? (
                       <Badge variant="success">
-                        <CheckCircle2 className="h-3 w-3" /> Verified
+                        <CheckCircle2 className="h-3 w-3" /> {p.isVerified ? 'Verified' : 'Approved'}
                       </Badge>
                     ) : (
                       <Badge variant="warning">Pending Moderation</Badge>
@@ -230,6 +252,29 @@ export const OwnerPropertiesPage: React.FC = () => {
                       style={{ width: `${occupancyRate}%` }}
                     />
                   </div>
+
+                  {p.isApproved && p.occupiedSeats < p.totalSeats && (
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${
+                        askedId === p.id ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'
+                      }`}
+                    >
+                      {p.lastConfirmedAt ? (
+                        <FreshnessNote confirmedAt={p.lastConfirmedAt} />
+                      ) : (
+                        <p className="text-sm font-medium text-slate-700">{isBn ? 'বাসাটি কি এখনো খালি?' : 'Is it still available?'}</p>
+                      )}
+                      <Button size="sm" variant="primary" onClick={() => confirmAvailable(p.id)}>
+                        {isBn ? 'হ্যাঁ, খালি আছে' : 'Yes, still available'}
+                      </Button>
+                    </div>
+                  )}
+
+                  {p.isApproved && (
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => void printToLet(p)}>
+                      <QrCode className="h-4 w-4" /> {isBn ? 'গেটের জন্য QR টু-লেট' : 'QR to-let for the gate'}
+                    </Button>
+                  )}
 
                   {/* Action Buttons */}
                   <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">

@@ -14,6 +14,9 @@ public class CreatePropertyDto
     public string Area { get; set; } = string.Empty;
     public string City { get; set; } = "Dhaka";
     public string? HouseHoldingNumber { get; set; }
+    /// <summary>Where the owner put the pin. Left out when the owner did not touch the map.</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
 
     public int? FlatSizeSqFt { get; set; }
     public decimal BaseRent { get; set; }

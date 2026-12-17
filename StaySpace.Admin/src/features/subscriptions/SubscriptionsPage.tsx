@@ -47,7 +47,7 @@ async function fetchPlans(): Promise<SubscriptionPlan[]> {
       isActive: p.isActive,
     }))
   } catch (err) {
-    console.error('Failed to load subscription plans from Supabase', err)
+    console.error('Failed to load subscription plans', err)
     return []
   }
 }
@@ -83,7 +83,7 @@ export default function SubscriptionsPage() {
       })
     },
     onSuccess: () => {
-      toast.success('Subscription plan updated and saved to Supabase!')
+      toast.success('Subscription plan updated.')
       setEditPlan(null)
       qc.invalidateQueries({ queryKey: ['subscription-plans'] })
     },
@@ -100,7 +100,7 @@ export default function SubscriptionsPage() {
       {isLoading ? (
         <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-6 w-6 text-indigo-600 animate-spin mr-2" />
-          <span className="text-sm text-slate-500">Loading subscription tiers from Supabase...</span>
+          <span className="text-sm text-slate-500">Loading subscription tiers...</span>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -149,7 +149,7 @@ export default function SubscriptionsPage() {
                 <Input label="Commission (%)" type="number" step="0.1" {...register('platformCommissionPct', { valueAsNumber: true })} error={errors.platformCommissionPct?.message} />
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                   <Button variant="secondary" type="button" onClick={() => setEditPlan(null)}>Cancel</Button>
-                  <Button variant="primary" type="submit" disabled={isSubmitting || updateMutation.isPending}>Save to Supabase</Button>
+                  <Button variant="primary" type="submit" disabled={isSubmitting || updateMutation.isPending}>Save</Button>
                 </div>
               </CardBody>
             </form>

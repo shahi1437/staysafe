@@ -21,6 +21,7 @@ import {
   MessageSquare,
   ShieldAlert as SafetyShield,
   Scale,
+  UtensilsCrossed,
 } from 'lucide-react';
 import apiClient from '../../lib/apiClient';
 import { useAuthStore } from '../../store/authStore';
@@ -102,6 +103,7 @@ export const TenantLayout: React.FC = () => {
   const isSeekerOnly = user.role === 'Seeker';
 
   const roommates = { to: '/roommates', label: lang === 'bn' ? 'রুমমেট খুঁজুন' : 'Find a Roommate', icon: Users, end: false };
+  const mess = { to: '/mess', label: lang === 'bn' ? 'মেসের হিসাব' : 'Mess Manager', icon: UtensilsCrossed, end: false };
   const navItems = isSeekerOnly
     ? [
         { to: '/portal/tenant/bookings', label: lang === 'bn' ? 'আমার বুকিং' : 'My Bookings', icon: CalendarCheck, end: false },
@@ -110,6 +112,7 @@ export const TenantLayout: React.FC = () => {
         { to: '/portal/tenant/profile', label: lang === 'bn' ? 'প্রোফাইল ও এনআইডি' : 'My Profile & NID', icon: ShieldCheck, end: false },
         { to: '/search', label: lang === 'bn' ? 'বাসা / সিট খুঁজুন' : 'Search Properties', icon: Search, end: false },
         roommates,
+        mess,
         { to: '/favorites', label: lang === 'bn' ? 'পছন্দ ও অ্যালার্ট' : 'Favorites & Alerts', icon: Heart, end: false },
       ]
     : [
@@ -118,11 +121,13 @@ export const TenantLayout: React.FC = () => {
         { to: '/portal/tenant/bookings', label: lang === 'bn' ? 'আমার বুকিং' : 'My Bookings', icon: CalendarCheck, end: false },
         { to: '/portal/tenant/messages', label: lang === 'bn' ? 'মেসেজ ও চ্যাট' : 'Messages', icon: MessageSquare, end: false },
         roommates,
+        mess,
         { to: '/portal/tenant/invoices', label: lang === 'bn' ? 'ভাড়া ও বিল' : 'Rent & Invoices', icon: CreditCard, end: false },
         { to: '/portal/tenant/deposits', label: lang === 'bn' ? 'ডিপোজিট ও বিরোধ' : 'Deposits & Disputes', icon: Scale, end: false },
         { to: '/portal/tenant/leave-notice', label: lang === 'bn' ? 'বাসা ছাড়ার ফর্ম' : 'Leave Notice Form', icon: DoorOpen, end: false },
         { to: '/portal/tenant/safety', label: lang === 'bn' ? 'সুরক্ষা ও SOS' : 'Safety & SOS', icon: SafetyShield, end: false },
         { to: '/portal/tenant/agreement', label: lang === 'bn' ? 'চুক্তিপত্র' : 'Agreement', icon: FileText, end: false },
+        { to: '/portal/tenant/home', label: lang === 'bn' ? 'আমার বাসা ও নোটিশ' : 'My Home & Notices', icon: Home, end: false },
         { to: '/portal/tenant/complaints', label: lang === 'bn' ? 'মেইনটেন্যান্স' : 'Maintenance', icon: Wrench, end: false },
       ];
 

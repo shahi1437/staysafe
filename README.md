@@ -92,10 +92,21 @@ dotnet test .\tests\StaySpace.UnitTests
   ```
   Zip the contents of `publish_backend` and upload to `/wwwroot` after stopping the site in the MonsterASP dashboard.
 - **Secrets:** Never put secrets in `appsettings.json`. Production values (`ConnectionStrings:PostgreSqlConnection`, `Jwt:Key`, `SslCommerz:StorePassword`) live in the Git-ignored `src/StaySpace.API/appsettings.Production.json`, which `dotnet publish` copies into the output. Local development uses `dotnet user-secrets`.
+- **First administrator (required):** Set `Seed:AdminEmail` (an address with no account yet) and `Seed:AdminPassword` (12+ characters) in `appsettings.Production.json` and restart. The site creates that administrator and switches off every sample account that still uses a password from this repository. Remove `Seed:AdminPassword` again afterwards. Sample people and homes are only created in Development or with `Seed:SampleData: true`.
+- **Presentation switches (off on the live site):** `Payments:AllowDemo: true` on the server together with `VITE_ALLOW_DEMO_PAYMENTS=true` in Vercel turns on the demo wallet and card. `Swagger:Enabled: true` shows the API documentation. `Auth:DemoLogin: false` switches the one-click demo login off.
 - **Email (required):** Sign-up codes are sent through Brevo. Add this to `appsettings.Production.json` before publishing, otherwise nobody can register:
   ```json
   "Email": { "BrevoApiKey": "...", "SenderEmail": "an address verified in Brevo", "SenderName": "StaySpace Bangladesh" }
   ```
+- **Two-step sign-in for administrators:** Turn it on in the admin panel under Account Security. If the phone is lost and the key was not written down, run this in the Supabase SQL Editor: `UPDATE "Users" SET "TotpSecret" = NULL WHERE "Email" = 'the admin address';`
+- **Double bills:** New databases allow one bill per tenant, home and month. If an existing database already holds doubles, the rule is skipped and the site works as before. Find them with:
+  ```sql
+  SELECT "TenantId", "PropertyId", "Year", "Month", COUNT(*) FROM "Invoices" WHERE "IsDeleted" = false GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1;
+  ```
+  Remove the doubles and restart the site.
+- **Database changes:** New tables and columns are added at start-up. Nothing is dropped or renamed. Take a backup (`pg_dump`) before the first start of a new version anyway, because the free Supabase plan keeps no backups.
+- **Quiet listings:** An owner is asked after a while whether a home is still free, and the listing is hidden only if nobody answers for two weeks. One click brings it back.
+- **Home market and home life:** Home requests, the waiting list, moving posts, notices, the repair book, house rules and family links live in `HomeMarketService` and `HomeLifeService`. Waiting people and movers are told by the six-hour cycle of `RentAlertHostedService`.
 - **Uploads:** Never delete `wwwroot/uploads` on the server; it holds the listing photos.
 - **Monitoring (optional):** Point UptimeRobot at `http://staysafe-bd.runasp.net/api/v1/health` every 5 minutes, which also keeps the safety timers running. Set `Sentry:Dsn` on the server, and `VITE_SENTRY_DSN` and `VITE_CLOUDFLARE_ANALYTICS_TOKEN` in Vercel.
 - **Push notifications (optional):** `WebPush:PublicKey` and `WebPush:PrivateKey` in `appsettings.Production.json`.

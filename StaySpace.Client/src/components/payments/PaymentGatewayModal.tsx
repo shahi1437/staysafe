@@ -68,6 +68,9 @@ const GATEWAY_THEMES: Record<'DigitalPayment' | 'Card', { label: string; bg: str
   },
 };
 
+// For presentations only. The server also needs Payments:AllowDemo, otherwise it refuses these payments.
+const DEMO_PAYMENTS = import.meta.env.DEV || import.meta.env.VITE_ALLOW_DEMO_PAYMENTS === 'true';
+
 export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
   isOpen,
   onClose,
@@ -203,6 +206,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
               />
             </button>
 
+            {DEMO_PAYMENTS && (
             <div className="grid grid-cols-2 gap-3">
               {(['DigitalPayment', 'Card'] as const).map((method) => (
                 <button
@@ -220,6 +224,7 @@ export const PaymentGatewayModal: React.FC<PaymentGatewayModalProps> = ({
                 </button>
               ))}
             </div>
+            )}
           </div>
 
           <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2.5 text-[11px] text-indigo-800 flex items-start gap-2">

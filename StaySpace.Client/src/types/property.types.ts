@@ -70,6 +70,7 @@ export interface Property {
   policeVerificationExpiresAt?: string;
   isApproved: boolean;
   isActive?: boolean;
+  lastConfirmedAt?: string;
   isBoosted?: boolean;
   averageRating?: number;
   reviewCount?: number;

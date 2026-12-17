@@ -35,7 +35,7 @@ export default defineConfig({
             if (id.includes('lucide-react')) return 'icons';
             if (id.includes('@tanstack')) return 'query';
             // Loaded only when needed, so they stay out of the first download.
-            if (/signalr|sentry|jspdf|html2canvas|dompurify|canvg|core-js|fflate|fast-png|iobuffer|pako/.test(id)) return;
+            if (/signalr|sentry|maplibre|jspdf|html2canvas|dompurify|canvg|core-js|fflate|fast-png|iobuffer|pako/.test(id)) return;
             return 'vendor';
           }
         },

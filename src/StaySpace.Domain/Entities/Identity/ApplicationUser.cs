@@ -18,6 +18,10 @@ public class ApplicationUser : BaseEntity
     public bool IsVerified { get; set; } = false;
     public bool IsEmailVerified { get; set; } = true;
     public DateTime? EmailVerifiedAt { get; set; }
+    /// <summary>Goes up when the password is reset, which ends every earlier sign-in.</summary>
+    public int TokenVersion { get; set; }
+    /// <summary>Set when an administrator switched on codes from an authenticator app.</summary>
+    public string? TotpSecret { get; set; }
 
     // Navigation properties
     public OwnerKycDocument? KycDocument { get; set; }

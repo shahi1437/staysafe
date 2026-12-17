@@ -28,6 +28,7 @@ var config = new ConfigurationBuilder()
         ["Jwt:Key"] = "StaySpace_Test_Signing_Secret_Minimum_32_Chars_Long_2026!",
         ["Jwt:Issuer"] = "StaySpace.Tests",
         ["Jwt:Audience"] = "StaySpace.Tests",
+        ["Payments:AllowDemo"] = "true",
         ["PaymentGateway:WebhookSecret"] = "StaySpace_Payment_Test_Webhook_HMAC_Secret_2026!"
     })
     .Build();

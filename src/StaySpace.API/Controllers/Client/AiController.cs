@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Assistant.DTOs;
 using StaySpace.Application.Features.Assistant.Services;
@@ -9,6 +10,7 @@ namespace StaySpace.API.Controllers.Client;
 
 [ApiController]
 [AllowAnonymous]
+[EnableRateLimiting("ai")]
 [Route("api/v1/client/ai")]
 [Produces("application/json")]
 public class AiController : ControllerBase

@@ -1,5 +1,12 @@
 /** Tools for people looking for a home, shown in the footer, the mobile menu and on the home page. */
 export const toolLinks = (isBn: boolean) => [
+  { to: '/wanted', label: isBn ? 'বাসা চাই' : 'Home wanted', hint: isBn ? 'চাহিদা লিখুন, মালিক আপনাকে খুঁজবেন' : 'Say what you need, owners answer' },
+  { to: '/coming-soon', label: isBn ? 'শিগগির খালি হবে' : 'Free soon', hint: isBn ? 'খালি হওয়ার আগেই নাম লেখান' : 'Get in line before a home is empty' },
+  { to: '/fit', label: isBn ? 'কোন এলাকায় খরচ কম' : 'Cheapest area for you', hint: isBn ? 'ভাড়া আর যাতায়াত মিলিয়ে' : 'Rent and travel together' },
+  { to: '/check-message', label: isBn ? 'মেসেজটি কি প্রতারণা?' : 'Is this a scam?', hint: isBn ? 'পেস্ট করে সন্দেহজনক কথা দেখুন' : 'Paste a message and see' },
+  { to: '/moving', label: isBn ? 'বাসা বদলের সহকারী' : 'Moving helper', hint: isBn ? 'কাজের তালিকা, ভাগে পিকআপ' : 'Checklist and shared vans' },
+  { to: '/mess', label: isBn ? 'মেসের হিসাব' : 'Mess manager', hint: isBn ? 'মিল, বাজার ও মাস শেষের হিসাব' : 'Meals, shopping and who owes what' },
+  { to: '/near/diu', label: isBn ? 'ক্যাম্পাসের কাছে বাসা' : 'Homes near campus', hint: isBn ? 'DIU, DU, BUET, NSU, JU' : 'DIU, DU, BUET, NSU, JU' },
   { to: '/roommates', label: isBn ? 'রুমমেট খুঁজুন' : 'Find a roommate', hint: isBn ? 'অভ্যাস মিলিয়ে ১০০-তে নম্বর' : 'A match score out of 100' },
   { to: '/rent-index', label: isBn ? 'এলাকার গড় ভাড়া' : 'Average rents', hint: isBn ? 'কোন এলাকায় ভাড়া কত' : 'What each area costs' },
   { to: '/neighborhood', label: isBn ? 'এলাকার প্রশ্নোত্তর' : 'Ask locals', hint: isBn ? 'পানি, গ্যাস, নিরাপত্তা' : 'Water, gas and safety' },

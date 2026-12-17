@@ -14,6 +14,7 @@ import {
 import toast from 'react-hot-toast';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { ConsentCheck } from '../../components/ui/ConsentCheck';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -170,11 +171,13 @@ export const TenantProfilePage: React.FC = () => {
     }
   };
 
+  const [consent, setConsent] = React.useState(false);
+
   const handleUploadDoc = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     const file = files[0];
     if (file.size === 0 || file.size > MAX_DOC_BYTES) {
-      toast.error('Document image must be 3 MB or smaller (SRS DR-1).');
+      toast.error('Document image must be 3 MB or smaller.');
       return;
     }
     if (!/\.(jpe?g|png|webp)$/i.test(file.name)) {
@@ -193,6 +196,7 @@ export const TenantProfilePage: React.FC = () => {
       await apiClient.post('/client/tenant-compliance/documents', {
         documentType: docType,
         fileUrl: url,
+        consent,
         documentNumber: docNumber.trim() || form.nidNumber.trim() || undefined,
       });
 
@@ -231,7 +235,7 @@ export const TenantProfilePage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">My Profile & NID Verification</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Maintain verified National ID (NID), permanent address, and emergency contact details required for Bangladesh tenant compliance (SRS FR-11).
+            Maintain verified National ID (NID), permanent address, and emergency contact details required for Bangladesh tenant compliance.
           </p>
         </div>
         <div>{statusBadge(profile?.verificationStatus ?? 'Unverified')}</div>
@@ -344,6 +348,7 @@ export const TenantProfilePage: React.FC = () => {
           </div>
         </CardHeader>
         <CardBody className="space-y-5">
+          <ConsentCheck checked={consent} onChange={setConsent} />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <Select
               label="Document Type"
@@ -375,7 +380,7 @@ export const TenantProfilePage: React.FC = () => {
                 type="button"
                 variant="outline"
                 className="w-full"
-                disabled={uploading}
+                disabled={uploading || !consent}
                 onClick={() => docInputRef.current?.click()}
               >
                 {uploading ? (

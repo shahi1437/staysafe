@@ -139,8 +139,20 @@ public class VisitService : IVisitService
             DurationMinutes = r.Slot.DurationMinutes,
             Status = r.Slot.Status,
             VisitorName = asOwner ? r.VisitorName : null,
-            IsMine = viewerId != null && r.Slot.BookedByUserId == viewerId
+            IsMine = viewerId != null && r.Slot.BookedByUserId == viewerId,
+            MeetCode = r.Slot.Status == "Booked" && (asOwner || (viewerId != null && r.Slot.BookedByUserId == viewerId)) ? MeetCode(r.Slot) : null
         }).ToList();
+    }
+
+    /// <summary>
+    /// Four digits that only the owner and the visitor of this booking see. The slot's id is public,
+    /// the visitor's id and the moment of booking are not.
+    /// </summary>
+    private static string MeetCode(VisitSlot slot)
+    {
+        var moment = slot.BookedAt is { } at ? new DateTimeOffset(Text.AsUtc(at)).ToUnixTimeSeconds() : 0;
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{slot.Id:N}{slot.BookedByUserId:N}{moment}"));
+        return (BitConverter.ToUInt32(hash) % 10000).ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static string DhakaTime(DateTime value) =>

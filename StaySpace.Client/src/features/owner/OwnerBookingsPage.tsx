@@ -141,7 +141,7 @@ export const OwnerBookingsPage: React.FC = () => {
       {loading ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-8 w-8 text-teal-600 animate-spin mb-3" />
-          <p className="text-slate-500 font-medium">Fetching booking applications from Supabase...</p>
+          <p className="text-slate-500 font-medium">Fetching booking applications...</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-100 text-center px-4">

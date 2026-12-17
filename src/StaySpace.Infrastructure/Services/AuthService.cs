@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,11 @@ public class AuthService : IAuthService
     private const int Pbkdf2Iterations = 100_000;
     private const int SaltSize = 16;
     private const int KeySize = 32;
+
+    private const int MaxFailedLogins = 10;
+    private const int MaxOtpsPerHour = 6;
+    private static readonly TimeSpan FailedLoginWindow = TimeSpan.FromMinutes(15);
+    private static readonly ConcurrentDictionary<string, (int Count, DateTime Since)> FailedLogins = new();
 
     private readonly StaySpaceDbContext _context;
     private readonly TokenService _tokenService;
@@ -52,15 +58,35 @@ public class AuthService : IAuthService
         string.Equals(_config?["Auth:RequireEmailOtpVerification"], "true", StringComparison.OrdinalIgnoreCase) ||
         !string.IsNullOrWhiteSpace(_config?["Email:BrevoApiKey"]);
 
+    /// <summary>Counted per account, because an attacker can change the visitor address but not the account.</summary>
+    private static void EnsureLoginAllowed(string email)
+    {
+        if (FailedLogins.TryGetValue(email, out var f) && f.Count >= MaxFailedLogins && DateTime.UtcNow - f.Since < FailedLoginWindow)
+            throw new ValidationException("Too many failed sign-in attempts. Please try again in 15 minutes or reset your password.");
+    }
+
+    private static void CountFailedLogin(string email)
+    {
+        var now = DateTime.UtcNow;
+        // Made-up addresses must not fill the memory.
+        if (FailedLogins.Count > 10_000)
+            foreach (var old in FailedLogins.Where(x => now - x.Value.Since > FailedLoginWindow).ToList())
+                FailedLogins.TryRemove(old.Key, out _);
+        FailedLogins.AddOrUpdate(email, (1, now), (_, f) => now - f.Since > FailedLoginWindow ? (1, now) : (f.Count + 1, f.Since));
+    }
+
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
         var email = request.Email.Trim().ToLowerInvariant();
+        EnsureLoginAllowed(email);
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
         if (user == null || !VerifyPassword(request.Password, user.PasswordHash))
         {
+            CountFailedLogin(email);
             throw new ValidationException("Invalid email or password.");
         }
+        FailedLogins.TryRemove(email, out _);
 
         if (!user.IsActive)
         {
@@ -132,7 +158,9 @@ public class AuthService : IAuthService
             .Include(u => u.KycDocument)
             .FirstOrDefaultAsync(u => u.Email.ToLower() == email, ct);
 
-        if (existingUser != null && existingUser.IsEmailVerified)
+        // Only an unfinished sign-up may be repeated. Staff and switched-off accounts must never be taken over this way.
+        if (existingUser != null && (existingUser.IsEmailVerified || !existingUser.IsActive || existingUser.IsDeleted
+                                     || existingUser.Role is UserRole.SuperAdmin or UserRole.Police))
         {
             throw new ValidationException("Email address is already in use.");
         }
@@ -186,7 +214,7 @@ public class AuthService : IAuthService
 
         if (requireOtp)
         {
-            var dispatch = await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, "EmailVerification", enforceCooldown: false, ct);
+            var dispatch = await IssueOtpInternalAsync(user.Id, user.Email, user.FullName, "EmailVerification", enforceCooldown: existingUser != null, ct);
             return new AuthResponse
             {
                 User = new UserDto
@@ -320,7 +348,9 @@ public class AuthService : IAuthService
 
         await ConsumeOtpInternalAsync(email, "PasswordReset", request.OtpCode, ct);
 
+        FailedLogins.TryRemove(email, out _);
         user.PasswordHash = HashPassword(request.NewPassword);
+        user.TokenVersion++;
         user.IsEmailVerified = true;
         user.EmailVerifiedAt ??= DateTime.UtcNow;
         user.UpdatedAt = DateTime.UtcNow;
@@ -375,6 +405,12 @@ public class AuthService : IAuthService
             var waitSec = Math.Max(1, 45 - (int)(now - latest.CreatedAt).TotalSeconds);
             throw new ValidationException($"Please wait {waitSec}s before requesting a new verification code.");
         }
+
+        // Each code allows five guesses, so the number of codes has to be limited too. It also keeps one address
+        // from using up the daily allowance of the free email plan.
+        var hourAgo = now.AddHours(-1);
+        if (await _context.EmailOtpRecords.CountAsync(o => o.Email == email && o.Purpose == purpose && o.CreatedAt > hourAgo, ct) >= MaxOtpsPerHour)
+            throw new ValidationException("Too many codes were requested for this email. Please try again in an hour.");
 
         if (latest != null)
         {
@@ -487,11 +523,23 @@ public class AuthService : IAuthService
         string inactiveMsg,
         CancellationToken ct)
     {
-        var email = request.Email.Trim().ToLower();
+        var email = request.Email.Trim().ToLowerInvariant();
+        EnsureLoginAllowed(email);
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct);
 
         if (user == null || user.Role != requiredRole || !VerifyPassword(request.Password, user.PasswordHash))
+        {
+            CountFailedLogin(email);
             throw new ValidationException(invalidMsg);
+        }
+        if (user.TotpSecret != null && !TwoFactor.Verify(user.TotpSecret, request.Code))
+        {
+            // Asking for the code is not a failed attempt, a wrong code is.
+            if (string.IsNullOrWhiteSpace(request.Code)) throw new ValidationException("TWO_FACTOR_REQUIRED");
+            CountFailedLogin(email);
+            throw new ValidationException("The code from your authenticator app is not right.");
+        }
+        FailedLogins.TryRemove(email, out _);
 
         if (!user.IsActive)
             throw new ValidationException(inactiveMsg);

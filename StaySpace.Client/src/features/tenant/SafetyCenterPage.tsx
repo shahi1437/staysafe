@@ -246,7 +246,7 @@ export const SafetyCenterPage: React.FC = () => {
         <p className="text-sm text-slate-500 mt-1">
           {lang === 'bn'
             ? 'সেফ চেক-ইন টাইমার, বিশ্বস্ত পরিচিতি এবং সম্মতিভিত্তিক লোকেশনসহ এক-ট্যাপ WhatsApp / Telegram SOS।'
-            : 'Time-boxed safe arrival check-in, trusted contacts, and consent-based one-tap WhatsApp / Telegram SOS stored in Supabase.'}
+            : 'Time-boxed safe arrival check-in, trusted contacts, and consent-based one-tap WhatsApp / Telegram SOS.'}
         </p>
       </div>
 

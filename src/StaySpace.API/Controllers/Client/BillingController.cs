@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
@@ -134,11 +135,15 @@ public class BillingController : ControllerBase
 
     [HttpGet("agreements/verify/{code}")]
     [AllowAnonymous]
+    [EnableRateLimiting("maps")]
     [SwaggerOperation(Summary = "Public QR certificate authenticity verification for a StaySpace rental agreement")]
     [ProducesResponseType(typeof(ApiResponse<AgreementVerificationResultDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> VerifyAgreement([FromRoute] string code, CancellationToken ct)
     {
         var res = await _billingService.VerifyAgreementByCodeAsync(code, ct);
+        // Anyone can open this page, so it does not show from where the two people signed.
+        res.OwnerSignedIp = null;
+        res.TenantSignedIp = null;
         return Ok(ApiResponse<AgreementVerificationResultDto>.Success(res));
     }
 

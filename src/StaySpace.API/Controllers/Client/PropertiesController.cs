@@ -87,7 +87,7 @@ public class PropertiesController : ControllerBase
         if (!result)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse<object>.Failure("Property not found or access denied."));
 
-        return Ok(ApiResponse<bool>.Success(result, "Property updated successfully."));
+        return Ok(ApiResponse<bool>.Success(result, isAdmin ? "Property updated successfully." : "Saved. If you changed the text, address or photos, the listing goes live again after admin approval."));
     }
 
     [HttpPost("upload-image")]

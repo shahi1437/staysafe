@@ -153,7 +153,7 @@ export const FavoritesPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">My Favorites &amp; Saved Search Alerts</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Shortlisted properties and automated nearby rental alerts (SRS FR-3, FR-4).
+            Shortlisted properties and automated nearby rental alerts.
           </p>
         </div>
         <Link to="/search">

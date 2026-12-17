@@ -2,6 +2,7 @@ import React from 'react';
 import { BedDouble, CreditCard, FileText, Home, TrendingUp, Wrench, Loader2, MapPin, DoorOpen } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { TenancyInvites } from './TenancyInvites';
 import { RentAlertBanner } from '../../components/billing/RentAlertBanner';
 import { useAuthStore } from '../../store/authStore';
 import { Link } from 'react-router-dom';
@@ -127,11 +128,12 @@ export const TenantDashboardPage: React.FC = () => {
         <h1 className="text-2xl font-bold text-slate-800">
           Good morning, {user?.fullName?.split(' ')[0] || 'Tenant'}
         </h1>
-        <p className="text-slate-500 mt-1">Here is your verified accommodation portal loaded live from Supabase.</p>
+        <p className="text-slate-500 mt-1">Here is your verified accommodation portal.</p>
       </div>
 
       {/* Automated 1st-5th Monthly Rent Reminder Banner */}
       <RentAlertBanner />
+      <TenancyInvites />
 
       {/* Current Tenancy Card */}
       {activeTenancy ? (

@@ -56,14 +56,67 @@ public static class CommunitySchema
 
         $@"CREATE TABLE IF NOT EXISTS ""ImageFingerprints"" (
             ""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""ImageUrl"" {{v500}} NOT NULL, ""Hash"" bigint NOT NULL, {Common})",
-        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ImageFingerprints_ImageUrl"" ON ""ImageFingerprints"" (""ImageUrl"")"
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ImageFingerprints_ImageUrl"" ON ""ImageFingerprints"" (""ImageUrl"")",
+
+        $@"CREATE TABLE IF NOT EXISTS ""ManualPayments"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""InvoiceId"" {{uuid}} NOT NULL, ""TenantId"" {{uuid}} NOT NULL, ""OwnerId"" {{uuid}} NOT NULL, ""Channel"" {{v20}} NOT NULL, ""TrxId"" {{v40}} NOT NULL, ""SenderPhone"" {{v20}} NOT NULL, ""Amount"" {{money}} NOT NULL, ""Status"" {{v20}} NOT NULL, ""RejectReason"" {{v300}} NULL, ""DecidedAt"" {{ts}} NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_ManualPayments_InvoiceId"" ON ""ManualPayments"" (""InvoiceId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_ManualPayments_OwnerId_Status"" ON ""ManualPayments"" (""OwnerId"", ""Status"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_ManualPayments_TrxId"" ON ""ManualPayments"" (""TrxId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""ListingReports"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""ReporterId"" {{uuid}} NOT NULL, ""Reason"" {{v30}} NOT NULL, ""Details"" {{v500}} NOT NULL, ""Status"" {{v20}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_ListingReports_PropertyId_ReporterId"" ON ""ListingReports"" (""PropertyId"", ""ReporterId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""TenancyInvites"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""HistoryId"" {{uuid}} NOT NULL, ""TenantUserId"" {{uuid}} NOT NULL, ""OwnerId"" {{uuid}} NOT NULL, ""Status"" {{v20}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_TenancyInvites_TenantUserId_Status"" ON ""TenancyInvites"" (""TenantUserId"", ""Status"")",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_TenancyInvites_HistoryId"" ON ""TenancyInvites"" (""HistoryId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""Messes"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""Name"" {{v80}} NOT NULL, ""ManagerUserId"" {{uuid}} NOT NULL, ""JoinCode"" {{v12}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_Messes_JoinCode"" ON ""Messes"" (""JoinCode"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_Messes_ManagerUserId"" ON ""Messes"" (""ManagerUserId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MessMembers"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""MessId"" {{uuid}} NOT NULL, ""UserId"" {{uuid}} NULL, ""Name"" {{v80}} NOT NULL, ""IsActive"" {{bool}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MessMembers_MessId"" ON ""MessMembers"" (""MessId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MessMembers_UserId"" ON ""MessMembers"" (""UserId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MessMeals"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""MessId"" {{uuid}} NOT NULL, ""MemberId"" {{uuid}} NOT NULL, ""Day"" {{v10}} NOT NULL, ""Meals"" {{money}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MessMeals_MemberId_Day"" ON ""MessMeals"" (""MemberId"", ""Day"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MessMeals_MessId_Day"" ON ""MessMeals"" (""MessId"", ""Day"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MessEntries"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""MessId"" {{uuid}} NOT NULL, ""MemberId"" {{uuid}} NULL, ""Day"" {{v10}} NOT NULL, ""Kind"" {{v20}} NOT NULL, ""Amount"" {{money}} NOT NULL, ""Note"" {{v200}} NOT NULL, ""AddedByUserId"" {{uuid}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MessEntries_MessId_Day"" ON ""MessEntries"" (""MessId"", ""Day"")",
+
+        $@"CREATE TABLE IF NOT EXISTS ""HomeRequests"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""Area"" {{v120}} NOT NULL, ""City"" {{v80}} NOT NULL, ""Kind"" {{v10}} NOT NULL, ""ForWhom"" {{v10}} NOT NULL, ""MaxRent"" {{money}} NOT NULL, ""MoveInMonth"" {{v10}} NOT NULL, ""Note"" {{v300}} NOT NULL, ""Status"" {{v20}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_HomeRequests_UserId"" ON ""HomeRequests"" (""UserId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_HomeRequests_Status_CreatedAt"" ON ""HomeRequests"" (""Status"", ""CreatedAt"")",
+        $@"CREATE TABLE IF NOT EXISTS ""HomeOffers"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""RequestId"" {{uuid}} NOT NULL, ""OwnerId"" {{uuid}} NOT NULL, ""PropertyId"" {{uuid}} NOT NULL, ""Message"" {{v300}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_HomeOffers_RequestId_PropertyId"" ON ""HomeOffers"" (""RequestId"", ""PropertyId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_HomeOffers_OwnerId"" ON ""HomeOffers"" (""OwnerId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""VacancyWaits"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""UserId"" {{uuid}} NOT NULL, ""NotifiedAt"" {{ts}} NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_VacancyWaits_PropertyId_UserId"" ON ""VacancyWaits"" (""PropertyId"", ""UserId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_VacancyWaits_NotifiedAt"" ON ""VacancyWaits"" (""NotifiedAt"")",
+        $@"CREATE TABLE IF NOT EXISTS ""HouseRules"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""Bachelors"" {{v10}} NOT NULL, ""Guests"" {{v10}} NOT NULL, ""Cooking"" {{v10}} NOT NULL, ""Pets"" {{v10}} NOT NULL, ""Smoking"" {{v10}} NOT NULL, ""GateClosesAt"" {{v10}} NOT NULL, ""Note"" {{v300}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_HouseRules_PropertyId"" ON ""HouseRules"" (""PropertyId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""HomeLogEntries"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""AuthorId"" {{uuid}} NOT NULL, ""Day"" {{v10}} NOT NULL, ""Title"" {{v200}} NOT NULL, ""Cost"" {{money}} NOT NULL, ""PaidBy"" {{v10}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_HomeLogEntries_PropertyId_Day"" ON ""HomeLogEntries"" (""PropertyId"", ""Day"")",
+        $@"CREATE TABLE IF NOT EXISTS ""HomeNotices"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""AuthorId"" {{uuid}} NOT NULL, ""Title"" {{v120}} NOT NULL, ""Body"" {{v500}} NOT NULL, ""EndsAt"" {{ts}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_HomeNotices_PropertyId_EndsAt"" ON ""HomeNotices"" (""PropertyId"", ""EndsAt"")",
+        $@"CREATE TABLE IF NOT EXISTS ""RentChanges"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PropertyId"" {{uuid}} NOT NULL, ""OldRent"" {{money}} NOT NULL, ""NewRent"" {{money}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_RentChanges_PropertyId"" ON ""RentChanges"" (""PropertyId"")",
+        $@"CREATE TABLE IF NOT EXISTS ""FamilyLinks"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""Token"" {{v64}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_FamilyLinks_UserId"" ON ""FamilyLinks"" (""UserId"")",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_FamilyLinks_Token"" ON ""FamilyLinks"" (""Token"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MovePlans"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""MoveDate"" {{v10}} NOT NULL, ""DoneTasks"" {{v500}} NOT NULL, ""RemindedAtDays"" integer NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MovePlans_UserId"" ON ""MovePlans"" (""UserId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MovePlans_MoveDate"" ON ""MovePlans"" (""MoveDate"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MovePosts"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""Kind"" {{v10}} NOT NULL, ""Title"" {{v120}} NOT NULL, ""Area"" {{v120}} NOT NULL, ""ToArea"" {{v120}} NOT NULL, ""Day"" {{v10}} NOT NULL, ""Price"" {{money}} NOT NULL, ""Status"" {{v20}} NOT NULL, {Common})",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MovePosts_UserId"" ON ""MovePosts"" (""UserId"")",
+        @"CREATE INDEX IF NOT EXISTS ""IX_MovePosts_Status_CreatedAt"" ON ""MovePosts"" (""Status"", ""CreatedAt"")",
+        $@"CREATE TABLE IF NOT EXISTS ""MoveInterests"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""PostId"" {{uuid}} NOT NULL, ""UserId"" {{uuid}} NOT NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_MoveInterests_PostId_UserId"" ON ""MoveInterests"" (""PostId"", ""UserId"")"
     };
 
     private static readonly (string Table, string Column, string Type)[] NewColumns =
     {
         ("SafetyProfiles", "TrustedContact1Email", "{v150} NULL"),
         ("SafetyProfiles", "TrustedContact2Email", "{v150} NULL"),
-        ("SosAlerts", "ContactsNotified", "integer NOT NULL DEFAULT 0")
+        ("SosAlerts", "ContactsNotified", "integer NOT NULL DEFAULT 0"),
+        ("Users", "TokenVersion", "integer NOT NULL DEFAULT 0"),
+        ("Users", "TotpSecret", "{v64} NULL"),
+        ("Properties", "LastConfirmedAt", "{ts} NULL")
     };
 
     public static async Task EnsureAsync(StaySpaceDbContext context, CancellationToken ct = default)
@@ -80,6 +133,17 @@ public static class CommunitySchema
             var guard = isPostgres ? "IF NOT EXISTS " : string.Empty;
             await context.Database.ExecuteSqlRawAsync(
                 ForProvider($@"ALTER TABLE ""{table}"" ADD COLUMN {guard}""{column}"" {type}", isPostgres), ct);
+        }
+
+        // One bill per tenant, home and month, also when two requests make it at the same moment.
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(ForProvider(
+                @"CREATE UNIQUE INDEX IF NOT EXISTS ""UX_Invoices_OnePerMonth"" ON ""Invoices"" (""TenantId"", ""PropertyId"", ""Year"", ""Month"") WHERE ""IsDeleted"" = {false}", isPostgres), ct);
+        }
+        catch (System.Data.Common.DbException)
+        {
+            // The database already holds double bills. The site works as before; see README for how to find them.
         }
     }
 

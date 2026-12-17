@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.API.Extensions;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
@@ -27,6 +28,7 @@ public class PolicePortalController : ControllerBase
 
     [HttpPost("auth/login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth")]
     [SwaggerOperation(Summary = "Authenticate a verified Police Officer for the Verification Portal")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {

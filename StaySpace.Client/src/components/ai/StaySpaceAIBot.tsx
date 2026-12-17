@@ -387,20 +387,20 @@ export const StaySpaceAIBot: React.FC = () => {
   return (
     <>
       {/* Sleek Floating Launcher: below the z-50 drawers and dialogs, so it never covers their buttons */}
-      <div className="fixed bottom-5 right-5 z-40">
+      <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-40">
         {!isOpen && !onChatPage && (
           <button
             onClick={() => setIsOpen(true)}
-            className="group relative inline-flex items-center gap-2.5 h-13 px-3.5 sm:px-4 rounded-full bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 text-white shadow-xl hover:shadow-2xl hover:scale-[1.03] transition-all duration-200 focus:outline-none cursor-pointer border border-teal-400/30"
+            className="group relative inline-flex items-center gap-2.5 h-11 w-11 sm:h-13 sm:w-auto sm:px-4 justify-center rounded-full bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 text-white shadow-xl hover:shadow-2xl hover:scale-[1.03] transition-all duration-200 focus:outline-none cursor-pointer border border-teal-400/30"
             aria-label="Open StaySpace AI Assistant"
           >
-            <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
+            <span className="relative flex h-7 w-7 items-center justify-center rounded-full sm:bg-white/15">
               <Bot className="h-4 w-4 transition-transform group-hover:rotate-12" />
             </span>
             <span className="hidden sm:inline text-xs font-bold tracking-wide">
               {lang === 'bn' ? 'AI সহায়তা' : 'Ask StaySpace AI'}
             </span>
-            <span className="relative flex h-2.5 w-2.5">
+            <span className="relative hidden sm:flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-300" />
             </span>

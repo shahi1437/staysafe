@@ -37,6 +37,7 @@ public class PropertyDetailsDto
     public DateTime? PoliceVerificationExpiresAt { get; set; }
     public bool IsApproved { get; set; }
     public bool IsActive { get; set; }
+    public DateTime? LastConfirmedAt { get; set; }
     public bool IsBoosted { get; set; }
     public double AverageRating { get; set; }
     public int ReviewCount { get; set; }

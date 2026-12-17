@@ -66,6 +66,7 @@ public class BillingService : IBillingService
             : all.Where(o => o.TenantId == i.TenantId && o.PropertyId == i.PropertyId
                              && (o.Year < i.Year || (o.Year == i.Year && o.Month < i.Month))).Sum(Remaining),
         TotalAmount = i.OwnAmount,
+        RemainingAmount = Remaining(i),
         Status = i.Status,
         DueDate = i.DueDate,
         PaidAt = i.PaidAt,
@@ -622,7 +623,16 @@ public class BillingService : IBillingService
 
         if (generated > 0)
         {
-            await _context.SaveChangesAsync(ct);
+            try
+            {
+                await _context.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Another request made the same bills a moment earlier; the next run adds whatever is still missing.
+                _context.ChangeTracker.Clear();
+                generated = 0;
+            }
         }
 
         var unpaidQuery = _context.Invoices
@@ -720,7 +730,8 @@ public class BillingService : IBillingService
                 existingNotifs.Add(notif);
                 sent++;
 
-                if (_emailService != null && tenantUsers.TryGetValue(inv.TenantId, out var tUser) && !string.IsNullOrWhiteSpace(tUser.Email))
+                if (_emailService != null && tenantUsers.TryGetValue(inv.TenantId, out var tUser) && !string.IsNullOrWhiteSpace(tUser.Email)
+                    && EmailAllowance.TryUseRoutine())
                 {
                     await _emailService.SendNotificationEmailAsync(
                         tUser.Email,

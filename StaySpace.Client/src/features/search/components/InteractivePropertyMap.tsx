@@ -25,7 +25,11 @@ import { cn } from '../../../lib/cn';
 // address the library looks for a file that is not part of the site.
 maplibregl.setWorkerUrl(mapWorkerUrl);
 
-export type MapVisualTheme = 'light' | 'dark' | 'teal';
+/** The whole country, from Teknaf to Tetulia. A zoom below 7 in `center` asks the map to show exactly this. */
+const BANGLADESH_BOUNDS: [[number, number], [number, number]] = [[88.0, 20.55], [92.7, 26.65]];
+export const BANGLADESH_VIEW = { lat: 23.7, lng: 90.35, zoom: 6 };
+
+export type MapVisualTheme = 'light' | 'dark' | 'teal' | 'satellite';
 
 function buildRasterStyle(theme: MapVisualTheme): maplibregl.StyleSpecification {
   if (theme === 'dark') {
@@ -49,6 +53,21 @@ function buildRasterStyle(theme: MapVisualTheme): maplibregl.StyleSpecification 
           tileSize: 256,
           maxzoom: 16,
         },
+      },
+      layers: [
+        { id: 'base-layer', type: 'raster', source: 'base' },
+        { id: 'labels-layer', type: 'raster', source: 'labels' },
+      ],
+    };
+  }
+
+  if (theme === 'satellite') {
+    const esri = (name: string) => `https://server.arcgisonline.com/ArcGIS/rest/services/${name}/MapServer/tile/{z}/{y}/{x}`;
+    return {
+      version: 8,
+      sources: {
+        base: { type: 'raster', tiles: [esri('World_Imagery')], tileSize: 256, attribution: '© Esri, Maxar, Earthstar Geographics', maxzoom: 18 },
+        labels: { type: 'raster', tiles: [esri('Reference/World_Boundaries_and_Places')], tileSize: 256, maxzoom: 18 },
       },
       layers: [
         { id: 'base-layer', type: 'raster', source: 'base' },
@@ -154,6 +173,25 @@ function formatCompactPrice(rent: number): string {
   return `৳${rent}`;
 }
 
+/** Labels closer than this on the screen would cover each other. */
+const GROUP_PIXELS = 58;
+/** From here on every home is shown by itself, also when several share a building. */
+const GROUP_UNTIL_ZOOM = 15.5;
+const GROUP_FROM = 3;
+const PINS_PER_COLUMN = 6;
+
+function groupByScreen(map: maplibregl.Map, homes: PropertySearchResult[]): PropertySearchResult[][] {
+    const groups: { x: number; y: number; homes: PropertySearchResult[] }[] = [];
+  for (const home of homes) {
+    if (home.latitude == null || home.longitude == null) continue;
+    const { x, y } = map.project([home.longitude, home.latitude]);
+    const near = groups.find((g) => Math.abs(g.x - x) <= GROUP_PIXELS && Math.abs(g.y - y) <= GROUP_PIXELS);
+    if (near) near.homes.push(home);
+    else groups.push({ x, y, homes: [home] });
+  }
+  return groups.map((g) => g.homes);
+}
+
 interface InteractivePropertyMapProps {
   properties: PropertySearchResult[];
   center: { lat: number; lng: number; zoom: number };
@@ -166,6 +204,7 @@ interface InteractivePropertyMapProps {
   onSelectProperty: (id: string | null) => void;
   onSearchBounds: (lat: number, lng: number, radiusKm: number) => void;
   onTriggerGps: () => void;
+  onShowCountry: () => void;
 }
 
 export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
@@ -180,6 +219,7 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   onSelectProperty,
   onSearchBounds,
   onTriggerGps,
+  onShowCountry,
 }) => {
   const { theme } = useThemeStore();
   const { lang } = useI18nStore();
@@ -195,6 +235,8 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const appliedThemeRef = useRef<MapVisualTheme>(initialMapTheme);
   const markerMapRef = useRef<Map<string, { marker: maplibregl.Marker; el: HTMLButtonElement }>>(new Map());
+  const groupMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const [pinVersion, setPinVersion] = useState(0);
   const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
   // "Search this area" keeps the zoom the person chose instead of fitting the circle.
   const keepZoomAtRef = useRef('');
@@ -250,8 +292,9 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
       const map = new maplibregl.Map({
         container,
         style: buildRasterStyle(startTheme),
-        center: [center.lng, center.lat],
-        zoom: center.zoom,
+        ...(center.zoom < 7
+          ? { bounds: BANGLADESH_BOUNDS, fitBoundsOptions: { padding: 12 } }
+          : { center: [center.lng, center.lat] as [number, number], zoom: center.zoom }),
         attributionControl: { compact: true },
         trackResize: false, // The observer below does this.
       });
@@ -313,6 +356,8 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
         { ...move, padding: 24 },
         automatic,
       );
+    } else if (!showRadius && center.zoom < 7) {
+      map.fitBounds(BANGLADESH_BOUNDS, { ...move, padding: 12 }, automatic);
     } else {
       const zoom = showRadius ? map.getZoom() : center.zoom;
       map.flyTo({ ...move, center: [center.lng, center.lat], zoom }, automatic);
@@ -353,33 +398,67 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
     const map = mapRef.current;
     if (!map) return;
 
-    markerMapRef.current.forEach(({ marker }) => marker.remove());
-    markerMapRef.current.clear();
+    const clear = () => {
+      markerMapRef.current.forEach(({ marker }) => marker.remove());
+      markerMapRef.current.clear();
+      groupMarkersRef.current.forEach((marker) => marker.remove());
+      groupMarkersRef.current = [];
+    };
 
-    properties.forEach((prop) => {
-      if (prop.latitude == null || prop.longitude == null) return;
+    const draw = () => {
+      clear();
+      for (const group of groupByScreen(map, properties)) {
+        if (group.length >= GROUP_FROM && map.getZoom() < GROUP_UNTIL_ZOOM) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'stayspace-group flex h-11 min-w-11 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-teal-700 px-2 text-sm font-extrabold text-white shadow-lg';
+          btn.textContent = group.length.toLocaleString(isBn ? 'bn-BD' : 'en-US');
+          btn.setAttribute('aria-label', isBn ? `${btn.textContent}টি বাসা, কাছে দেখুন` : `${group.length} homes, zoom in`);
+          btn.style.zIndex = '20';
+          const bounds = new maplibregl.LngLatBounds();
+          group.forEach((p) => bounds.extend([p.longitude!, p.latitude!]));
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            map.easeTo({ center: bounds.getCenter(), zoom: Math.min(GROUP_UNTIL_ZOOM, map.getZoom() + 2.5), duration: 500 });
+          });
+          groupMarkersRef.current.push(new maplibregl.Marker({ element: btn }).setLngLat(bounds.getCenter()).addTo(map));
+          continue;
+        }
+        group.forEach((prop, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.propId = prop.id;
+          btn.className =
+            'stayspace-pin cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-md transition-colors duration-150 whitespace-nowrap select-none';
+          btn.textContent = formatCompactPrice(prop.baseRent);
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset.propId = prop.id;
-      btn.className =
-        'stayspace-pin cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-md transition-all duration-150 whitespace-nowrap select-none';
-      btn.textContent = formatCompactPrice(prop.baseRent);
+          btn.addEventListener('mouseenter', () => onHoverProperty(prop.id));
+          btn.addEventListener('mouseleave', () => onHoverProperty(null));
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            onSelectProperty(prop.id);
+          });
 
-      btn.addEventListener('mouseenter', () => onHoverProperty(prop.id));
-      btn.addEventListener('mouseleave', () => onHoverProperty(null));
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        onSelectProperty(prop.id);
-      });
+          // Homes without their own pin share one point. Set side by side, each of them stays within reach.
+          const before = group.slice(0, i).filter((p) => p.latitude === prop.latitude && p.longitude === prop.longitude).length;
+          const offset: [number, number] = [Math.floor(before / PINS_PER_COLUMN) * 68, -(before % PINS_PER_COLUMN) * 30];
+          const marker = new maplibregl.Marker({ element: btn, anchor: 'bottom', offset })
+            .setLngLat([prop.longitude!, prop.latitude!])
+            .addTo(map);
+          markerMapRef.current.set(prop.id, { marker, el: btn });
+        });
+      }
+      setPinVersion((v) => v + 1);
+    };
 
-      const marker = new maplibregl.Marker({ element: btn, anchor: 'bottom' })
-        .setLngLat([prop.longitude, prop.latitude])
-        .addTo(map);
-
-      markerMapRef.current.set(prop.id, { marker, el: btn });
-    });
-  }, [properties]);
+    draw();
+    map.on('zoomend', draw);
+    return () => {
+      map.off('zoomend', draw);
+      clear();
+    };
+  }, [properties, isBn]);
 
   useEffect(() => {
     markerMapRef.current.forEach(({ el }, id) => {
@@ -389,31 +468,31 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
 
       if (isSelected) {
         el.style.zIndex = '30';
-        el.style.transform = 'scale(1.16)';
+        el.style.scale = '1.16';
         el.style.backgroundColor = '#0f172a';
         el.style.color = '#ffffff';
         el.style.borderColor = '#14b8a6';
       } else if (isHovered) {
         el.style.zIndex = '25';
-        el.style.transform = 'scale(1.12)';
+        el.style.scale = '1.12';
         el.style.backgroundColor = '#0d9488';
         el.style.color = '#ffffff';
         el.style.borderColor = '#ffffff';
       } else if (prop?.isBoosted) {
         el.style.zIndex = '15';
-        el.style.transform = 'scale(1)';
+        el.style.scale = '1';
         el.style.backgroundColor = '#f59e0b';
         el.style.color = '#ffffff';
         el.style.borderColor = '#ffffff';
       } else {
         el.style.zIndex = '10';
-        el.style.transform = 'scale(1)';
+        el.style.scale = '1';
         el.style.backgroundColor = mapTheme === 'dark' ? '#1e293b' : '#ffffff';
         el.style.color = mapTheme === 'dark' ? '#f8fafc' : '#0f172a';
         el.style.borderColor = mapTheme === 'dark' ? '#334155' : '#cbd5e1';
       }
     });
-  }, [hoveredId, selectedId, mapTheme, properties]);
+  }, [hoveredId, selectedId, mapTheme, properties, pinVersion]);
 
   const selectedProperty = properties.find((p) => p.id === selectedId) ?? null;
 
@@ -421,8 +500,9 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
     const map = mapRef.current;
     if (!map) return;
     const c = map.getCenter();
-    const zoom = map.getZoom();
-    const estimatedKm = zoom >= 14 ? 3 : zoom >= 12.5 ? 6 : zoom >= 11 ? 15 : 30;
+    // As far as the corner of the visible map, so every place on the screen is searched. The server allows 500 km.
+    const km = c.distanceTo(map.getBounds().getNorthEast()) / 1000;
+    const estimatedKm = Math.min(450, Math.max(2, Math.ceil(km)));
     setMapMoved(false);
     const lat = Number(c.lat.toFixed(5));
     const lng = Number(c.lng.toFixed(5));
@@ -468,6 +548,7 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
             { id: 'light', labelEn: 'Light', labelBn: 'লাইট' },
             { id: 'dark', labelEn: 'Dark', labelBn: 'ডার্ক' },
             { id: 'teal', labelEn: 'Streets', labelBn: 'স্ট্রিট' },
+            { id: 'satellite', labelEn: 'Satellite', labelBn: 'স্যাটেলাইট' },
           ] as const
         ).map((m) => (
           <button
@@ -485,6 +566,20 @@ export const InteractivePropertyMap: React.FC<InteractivePropertyMapProps> = ({
           </button>
         ))}
       </div>
+
+      {/* Bottom-Left: the whole country */}
+      <button
+        type="button"
+        onClick={() => {
+          // Also works when the search is already country-wide and only the map was moved.
+          mapRef.current?.fitBounds(BANGLADESH_BOUNDS, { padding: 12, duration: 700 }, { automatic: true });
+          setMapMoved(false);
+          onShowCountry();
+        }}
+        className="absolute bottom-6 left-3 z-20 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-teal-700 shadow-md hover:bg-teal-50 transition-colors cursor-pointer"
+      >
+        {isBn ? 'সারা বাংলাদেশ' : 'All Bangladesh'}
+      </button>
 
       {/* Bottom-Right: GPS Recenter & Zoom Controls */}
       <div className="absolute bottom-6 right-3 z-20 flex flex-col gap-1.5">

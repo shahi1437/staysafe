@@ -1,4 +1,7 @@
 import React from 'react';
+import { KeyProgress } from '../../components/ui/KeyProgress';
+import { openReceipt } from '../../lib/receipt';
+import { TenancyInvites } from './TenancyInvites';
 import { Link } from 'react-router-dom';
 import { CalendarCheck, MapPin, ArrowRight, XCircle, CreditCard, Download, Loader2 } from 'lucide-react';
 import { Card, CardBody } from '../../components/ui/Card';
@@ -89,6 +92,7 @@ export const TenantBookingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <TenancyInvites />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">My Booking Requests</h1>
@@ -180,6 +184,8 @@ export const TenantBookingsPage: React.FC = () => {
                     </div>
                   </div>
 
+                  <KeyProgress status={b.status} depositPaid={Boolean(b.isDepositPaid)} />
+
                   {/* Actions */}
                   <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
                     <span className="text-xs text-slate-400">
@@ -210,7 +216,20 @@ export const TenantBookingsPage: React.FC = () => {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => toast.success(`Booking voucher for ${b.propertyTitle} ready.`)}
+                          onClick={() =>
+                            openReceipt(
+                              b.createdAt,
+                              [
+                                { label: 'Booking ID', value: b.id },
+                                { label: 'Home', value: b.propertyTitle },
+                                { label: 'Applied on', value: b.createdAt },
+                                { label: 'Status', value: 'Checked in' },
+                                ...(b.depositTransactionId ? [{ label: 'Deposit transaction', value: b.depositTransactionId }] : []),
+                              ],
+                              `BDT ${b.bookingFee.toLocaleString()}`,
+                              { title: 'StaySpace Booking Voucher', totalLabel: 'Booking deposit' },
+                            )
+                          }
                         >
                           <Download className="h-4 w-4" /> Booking Voucher
                         </Button>

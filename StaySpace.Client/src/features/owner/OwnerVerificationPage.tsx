@@ -2,6 +2,7 @@ import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { Camera, CheckCircle2, Clock, Loader2, Lock, ShieldCheck, XCircle } from 'lucide-react';
+import { ConsentCheck } from '../../components/ui/ConsentCheck';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
@@ -87,6 +88,7 @@ export const OwnerVerificationPage: React.FC = () => {
   const [front, setFront] = React.useState('');
   const [back, setBack] = React.useState('');
   const [uploads, setUploads] = React.useState(0);
+  const [consent, setConsent] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -105,7 +107,7 @@ export const OwnerVerificationPage: React.FC = () => {
   );
 
   const submit = useMutation({
-    mutationFn: async () => (await apiClient.put(URL, { nidNumber: nid, nidFrontUrl: front, nidBackUrl: back })).data.data as OwnerVerification,
+    mutationFn: async () => (await apiClient.put(URL, { nidNumber: nid, nidFrontUrl: front, nidBackUrl: back, consent })).data.data as OwnerVerification,
     onSuccess: (saved) => {
       queryClient.setQueryData(QUERY_KEY, saved);
       setEditing(false);
@@ -200,8 +202,9 @@ export const OwnerVerificationPage: React.FC = () => {
                 <PhotoField label={isBn ? 'NID-এর সামনের ছবি' : 'Front of the NID'} hint={isBn ? 'ছবি দিন (৩ MB পর্যন্ত)' : 'Add a photo (up to 3 MB)'} url={front} isBn={isBn} onUploaded={setFront} onBusy={trackUpload} />
                 <PhotoField label={isBn ? 'NID-এর পেছনের ছবি' : 'Back of the NID'} hint={isBn ? 'ছবি দিন (৩ MB পর্যন্ত)' : 'Add a photo (up to 3 MB)'} url={back} isBn={isBn} onUploaded={setBack} onBusy={trackUpload} />
               </div>
+              <ConsentCheck checked={consent} onChange={setConsent} />
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" loading={submit.isPending} disabled={submit.isPending || uploads > 0 || !nid.trim() || !front || !back}>
+                <Button type="submit" loading={submit.isPending} disabled={submit.isPending || uploads > 0 || !consent || !nid.trim() || !front || !back}>
                   {isBn ? 'জমা দিন' : 'Send for verification'}
                 </Button>
                 {editing && (

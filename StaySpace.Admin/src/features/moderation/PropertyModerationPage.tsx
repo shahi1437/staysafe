@@ -7,6 +7,7 @@ import { Table } from '../../components/ui/Table'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { ExportButton } from '../../components/ui/ExportButton'
+import { ListingReports } from './ListingReports'
 import { ScamFlags } from './ScamFlags'
 import { Card, CardHeader, CardBody } from '../../components/ui/Card'
 import apiClient from '../../lib/apiClient'
@@ -53,7 +54,7 @@ export default function PropertyModerationPage() {
       await apiClient.post('/admin/property-moderation/approve', { propertyId: id })
     },
     onSuccess: () => {
-      toast.success('Property approved and published live in Supabase')
+      toast.success('Property approved and published')
       qc.invalidateQueries({ queryKey: ['property-moderation'] })
       qc.invalidateQueries({ queryKey: ['analytics'] })
     },
@@ -212,6 +213,7 @@ export default function PropertyModerationPage() {
         />
       </div>
 
+      <ListingReports onUnpublish={(id) => flagMutation.mutate(id)} busy={flagMutation.isPending} />
       <ScamFlags onUnpublish={(id) => flagMutation.mutate(id)} busy={flagMutation.isPending} />
 
       {data.length > 0 && (
@@ -250,7 +252,7 @@ export default function PropertyModerationPage() {
       {isLoading ? (
         <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-slate-100">
           <Loader2 className="h-6 w-6 text-indigo-600 animate-spin mr-2" />
-          <span className="text-sm text-slate-500">Loading listings from Supabase...</span>
+          <span className="text-sm text-slate-500">Loading listings...</span>
         </div>
       ) : data.length === 0 ? (
         <div className="py-20 text-center bg-white rounded-2xl border border-slate-100">

@@ -111,7 +111,7 @@ export const NotificationsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Notification Center &amp; Alert Preferences</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Real-time nearby property alerts, booking approvals, and payment confirmations (SRS FR-4).
+            Real-time nearby property alerts, booking approvals, and payment confirmations.
           </p>
         </div>
         <div className="flex gap-2">

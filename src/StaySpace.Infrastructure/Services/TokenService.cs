@@ -9,6 +9,7 @@ namespace StaySpace.Infrastructure.Services;
 
 public class TokenService
 {
+    public const string VersionClaim = "ver";
     private readonly IConfiguration _config;
 
     public TokenService(IConfiguration config)
@@ -35,7 +36,8 @@ public class TokenService
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Name, user.FullName),
-            new(ClaimTypes.Role, user.Role.ToString())
+            new(ClaimTypes.Role, user.Role.ToString()),
+            new(VersionClaim, user.TokenVersion.ToString())
         };
 
         var expiresAt = DateTime.UtcNow.AddDays(7);

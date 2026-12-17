@@ -46,6 +46,8 @@ public class AddTenantDocumentDto
     public string DocumentType { get; set; } = "NID_Front";
     public string FileUrl { get; set; } = string.Empty;
     public string? DocumentNumber { get; set; }
+    /// <summary>The person read what happens with the document and agreed.</summary>
+    public bool Consent { get; set; }
 }
 
 public class TenantOccupancyHistoryDto

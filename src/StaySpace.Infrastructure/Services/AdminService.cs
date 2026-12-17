@@ -174,7 +174,8 @@ public class AdminService : IAdminService
         if (property == null) return false;
 
         property.IsApproved = isApproved;
-        property.IsVerified = isApproved;
+        // "Verified" is a promise about the owner, so it needs an owner whose identity was checked.
+        property.IsVerified = isApproved && await _context.Users.AnyAsync(u => u.Id == property.OwnerId && u.IsVerified, ct);
         property.UpdatedAt = DateTime.UtcNow;
 
         _context.AuditLogs.Add(new AuditLog

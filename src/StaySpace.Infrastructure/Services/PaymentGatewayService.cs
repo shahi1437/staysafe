@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StaySpace.Application.Common.Exceptions;
@@ -51,6 +52,8 @@ public class PaymentGatewayService : IPaymentGatewayService
 
         if (dto.Method == PaymentMethod.SSLCommerz)
             GetSslCommerzSettings();
+        else
+            EnsureDemoPaymentsAllowed();
 
         decimal amount;
         string itemDescription;
@@ -214,7 +217,11 @@ public class PaymentGatewayService : IPaymentGatewayService
             };
         }
 
-        if (session.Status != "Pending")
+        // Money can still arrive after a session was closed as failed or expired (slow customer, lost callback).
+        // Such a report is checked with SSLCommerz again below instead of being ignored.
+        var lateSuccess = IsReopenable(session) && !string.IsNullOrWhiteSpace(dto.ValId)
+                          && (dto.Status ?? string.Empty).Trim().ToUpperInvariant() is ("VALID" or "VALIDATED");
+        if (session.Status != "Pending" && !lateSuccess)
         {
             var settled = new PaymentVerificationResultDto
             {
@@ -318,8 +325,20 @@ public class PaymentGatewayService : IPaymentGatewayService
         };
     }
 
+    /// <summary>
+    /// Demo wallet and demo card accept any number and PIN, so they would let anybody mark a real bill as paid.
+    /// They work only where Payments:AllowDemo is set to "true" (presentations and tests).
+    /// </summary>
+    private void EnsureDemoPaymentsAllowed()
+    {
+        if (!string.Equals(_config["Payments:AllowDemo"], "true", StringComparison.OrdinalIgnoreCase))
+            throw new ValidationException("Demo payments are switched off. Please pay through SSLCommerz.");
+    }
+
     public async Task<PaymentVerificationResultDto> ConfirmSimulatedCheckoutAsync(Guid payerId, ConfirmSimulatedGatewayDto dto, CancellationToken ct = default)
     {
+        EnsureDemoPaymentsAllowed();
+
         var session = await _context.PaymentSessions
             .FirstOrDefaultAsync(s => s.Id == dto.SessionId && s.PayerId == payerId && !s.IsDeleted, ct);
 
@@ -392,8 +411,12 @@ public class PaymentGatewayService : IPaymentGatewayService
         if (session == null)
             throw new NotFoundException($"Payment session for order {payload.OrderId} not found.");
 
+        var isSuccess = payload.Status.Trim().ToUpperInvariant() == "SUCCESS";
+        // Only SSLCommerz can vouch for money that arrives late; its payments are validated before they get here.
+        var acceptLate = isSuccess && session.GatewayProvider == PaymentMethod.SSLCommerz;
+
         // Idempotency: return existing final state if already processed
-        if (session.Status != "Pending")
+        if (session.Status != "Pending" && !(acceptLate && IsReopenable(session)))
         {
             return new PaymentVerificationResultDto
             {
@@ -408,7 +431,7 @@ public class PaymentGatewayService : IPaymentGatewayService
             };
         }
 
-        if (session.ExpiresAt < DateTime.UtcNow)
+        if (session.ExpiresAt < DateTime.UtcNow && !acceptLate)
         {
             session.Status = "Expired";
             session.UpdatedAt = DateTime.UtcNow;
@@ -467,7 +490,11 @@ public class PaymentGatewayService : IPaymentGatewayService
                 throw new NotFoundException("Target invoice not found during webhook processing.");
 
             if (invoice.Status == InvoiceStatus.Paid)
-                throw new ValidationException("Invoice is already marked Paid (idempotency violation blocked).");
+            {
+                if (!acceptLate)
+                    throw new ValidationException("Invoice is already marked Paid (idempotency violation blocked).");
+                return await KeepForRefundAsync(session, payload, tx, ct);
+            }
 
             invoice.DropCarriedDue();
             invoice.Status = InvoiceStatus.Paid;
@@ -507,6 +534,9 @@ public class PaymentGatewayService : IPaymentGatewayService
 
             if (booking == null)
                 throw new NotFoundException("Target booking not found during webhook processing.");
+
+            if (acceptLate && (booking.IsDepositPaid || booking.Status is BookingStatus.Cancelled or BookingStatus.Rejected))
+                return await KeepForRefundAsync(session, payload, tx, ct);
 
             booking.IsDepositPaid = true;
             booking.DepositPaidAt = DateTime.UtcNow;
@@ -610,6 +640,43 @@ public class PaymentGatewayService : IPaymentGatewayService
             Message = $"Verified {session.GatewayProvider} payment completed! Receipt #{receiptNo}."
         };
     }
+
+    /// <summary>The customer really paid, but the bill is settled or the booking is gone. An administrator has to return the money.</summary>
+    private async Task<PaymentVerificationResultDto> KeepForRefundAsync(PaymentSession session, PaymentWebhookPayloadDto payload, IDbContextTransaction tx, CancellationToken ct)
+    {
+        session.Status = "NeedsRefund";
+        session.ReceiptNumber = null;
+        session.FailureReason = "Paid, but there was nothing left to pay for. A refund is due.";
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = session.PayerId,
+            Action = "PAYMENT_NEEDS_REFUND",
+            TargetType = session.Purpose,
+            TargetId = session.ReferenceId.ToString(),
+            Details = $"Order {session.OrderId}: ৳{session.ExpectedAmount:N0} arrived (Trx: {payload.GatewayTransactionId}) after the item was settled or cancelled. Refund the payer."
+        });
+        var admins = await _context.Users.AsNoTracking()
+            .Where(u => u.Role == UserRole.SuperAdmin && u.IsActive && !u.IsDeleted).Select(u => u.Id).ToListAsync(ct);
+        foreach (var userId in admins.Append(session.PayerId))
+            _context.Notifications.Add(new Notification
+            {
+                UserId = userId,
+                Title = "ফেরত দিতে হবে / Refund due",
+                Message = $"৳{session.ExpectedAmount:N0} was paid for something already settled or cancelled (order {session.OrderId}). It has to be refunded.",
+                Category = "Payment",
+                TargetUrl = "/notifications"
+            });
+        await _context.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new PaymentVerificationResultDto
+        {
+            Succeeded = false, Status = session.Status, OrderId = session.OrderId, GatewayTransactionId = session.GatewayTransactionId,
+            Amount = session.ExpectedAmount, Currency = session.Currency, Message = session.FailureReason
+        };
+    }
+
+    private static bool IsReopenable(PaymentSession session) =>
+        session.GatewayProvider == PaymentMethod.SSLCommerz && session.Status is ("Failed" or "Cancelled" or "Expired");
 
     private void NotifyOwner(Guid ownerId, string title, string message, string url) =>
         _context.Notifications.Add(new Notification

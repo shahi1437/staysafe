@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StaySpace.Application.Common.Models;
 using StaySpace.Application.Features.Auth.DTOs;
 using StaySpace.Application.Features.Auth.Services;
@@ -10,6 +11,7 @@ namespace StaySpace.API.Controllers.Admin;
 
 [ApiController]
 [AllowAnonymous]
+[EnableRateLimiting("auth")]
 [Route("api/v1/admin/auth")]
 [Produces("application/json")]
 public class AdminAuthController : ControllerBase

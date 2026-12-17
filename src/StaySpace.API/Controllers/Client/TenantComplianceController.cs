@@ -73,6 +73,8 @@ public class TenantComplianceController : ControllerBase
     [SwaggerOperation(Summary = "Attach uploaded NID Front/Back or Work/Institution ID document metadata")]
     public async Task<IActionResult> AddDocument([FromBody] AddTenantDocumentDto dto, CancellationToken ct)
     {
+        if (!dto.Consent)
+            throw new ValidationException("জমা দেওয়ার আগে সম্মতির ঘরে টিক দিন। / Please agree to how your document is used first.");
         // Only a file this person just uploaded can be attached, never someone else's path typed by hand.
         if (!_privateFiles.IsValidLink(dto.FileUrl))
             throw new ValidationException("Please upload the document image again.");

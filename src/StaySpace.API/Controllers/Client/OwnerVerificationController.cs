@@ -46,6 +46,8 @@ public class OwnerVerificationController : ControllerBase
     [SwaggerOperation(Summary = "Send the NID number with front and back photos for verification")]
     public async Task<IActionResult> Submit([FromBody] SubmitOwnerNidDto dto, CancellationToken ct)
     {
+        if (!dto.Consent)
+            throw new ValidationException("জমা দেওয়ার আগে সম্মতির ঘরে টিক দিন। / Please agree to how your document is used first.");
         // Only a photo this person just uploaded can be attached, never someone else's path typed by hand.
         if (!_privateFiles.IsValidLink(dto.NidFrontUrl) || !_privateFiles.IsValidLink(dto.NidBackUrl))
             throw new ValidationException("ছবি দুটো আবার আপলোড করুন। / Please upload both photos again.");

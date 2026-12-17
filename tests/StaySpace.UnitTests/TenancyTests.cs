@@ -160,6 +160,10 @@ public sealed class TenancyTests : IDisposable
             PropertyId = home, SeatId = await FirstSeatAsync(home), TenantFullName = "Asha", TenantPhone = _tenant.Phone,
             TenantNidNumber = "1234567890", MonthlyRent = 9000, MoveInDate = movedIn
         });
+        // The tenant has to agree before bills appear.
+        var trust = new ListingTrustService(_t.Db);
+        Assert.Null((await _t.Db.TenantOccupancyHistories.SingleAsync()).TenantUserId);
+        await trust.AnswerInviteAsync(_tenant.Id, (await trust.GetInvitesAsync(_tenant.Id)).Single().Id, true);
 
         var billing = new BillingService(_t.Db);
         Assert.False((await billing.GetTenantRentAlertStatusAsync(_tenant.Id, movedIn)).IsOverdueWindow);
