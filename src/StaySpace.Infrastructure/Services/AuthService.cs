@@ -543,7 +543,13 @@ public class AuthService : IAuthService
             CountFailedLogin(email);
             throw new ValidationException(invalidMsg);
         }
-        if (user.TotpSecret != null && !TwoFactor.Verify(user.TotpSecret, request.Code))
+        // The main administrator's second step is a code in their own mailbox; a code from the app still works instead.
+        // Where no email account is set up, nothing changes, or nobody could get in.
+        var canMail = _emailService.CanSend || string.Equals(_config?["Email:AllowSandboxOtpPreview"], "true", StringComparison.OrdinalIgnoreCase);
+        var ownMailbox = canMail && requiredRole == UserRole.SuperAdmin && !DatabaseSeeder.IsSampleEmail(user.Email)
+                         && !await _context.AdminMembers.AnyAsync(m => m.UserId == user.Id, ct);
+        var askMailbox = ownMailbox && (user.TotpSecret == null || string.IsNullOrWhiteSpace(request.Code));
+        if (user.TotpSecret != null && !askMailbox && !TwoFactor.Verify(user.TotpSecret, request.Code))
         {
             // Asking for the code is not a failed attempt, a wrong code is.
             if (string.IsNullOrWhiteSpace(request.Code)) throw new ValidationException("TWO_FACTOR_REQUIRED");
@@ -555,6 +561,7 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             throw new ValidationException(inactiveMsg);
 
+        if (askMailbox) await AskAdminMailboxAsync(user, request.EmailCode, ct);
         if (requiredRole == UserRole.SuperAdmin) await AskMainAdminAsync(user, request.OwnerCode, ct);
         if (requiredRole == UserRole.Police) await AskOfficerAsync(user, request.EmailCode, ct);
 
@@ -595,6 +602,26 @@ public class AuthService : IAuthService
             return;
         }
         await SendOnceAsync(user.Id, user.Email.ToLowerInvariant(), user.FullName, purpose, "Police sign-in", ct);
+        throw new ValidationException("EMAIL_CODE_REQUIRED");
+    }
+
+    private async Task AskAdminMailboxAsync(ApplicationUser user, string? emailCode, CancellationToken ct)
+    {
+        const string purpose = "AdminSignIn";
+        if (!string.IsNullOrWhiteSpace(emailCode))
+        {
+            await UseCodeAsync(user.Email, purpose, emailCode, ct);
+            return;
+        }
+        try
+        {
+            await SendOnceAsync(user.Id, user.Email.ToLowerInvariant(), user.FullName, purpose, "Admin sign-in", ct);
+        }
+        catch (ValidationException) when (user.TotpSecret != null)
+        {
+            // No email today must not lock out an administrator who has the app.
+            throw new ValidationException("TWO_FACTOR_REQUIRED");
+        }
         throw new ValidationException("EMAIL_CODE_REQUIRED");
     }
 

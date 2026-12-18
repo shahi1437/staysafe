@@ -28,8 +28,10 @@ export default function AdminLoginPage() {
   const [needsCode, setNeedsCode] = useState(false)
   // Shown to added administrators: the main administrator has received a code.
   const [needsOwner, setNeedsOwner] = useState(false)
-  // Police officers get a code in their own mailbox.
+  // Police officers and the main administrator get a code in their own mailbox.
   const [needsEmail, setNeedsEmail] = useState(false)
+  // The server offered the mailbox, so the app's code is only the other way in.
+  const [mailOffered, setMailOffered] = useState(false)
   const [searchParams] = useSearchParams()
   const { setAuth } = useAdminAuthStore()
   const { lang } = useAdminUiStore()
@@ -49,6 +51,18 @@ export default function AdminLoginPage() {
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
+
+  function choose(next: 'SuperAdmin' | 'Police') {
+    if (next === actor) return
+    setActor(next)
+    setNeedsCode(false)
+    setNeedsOwner(false)
+    setNeedsEmail(false)
+    setMailOffered(false)
+    setValue('code', '')
+    setValue('ownerCode', '')
+    setValue('emailCode', '')
+  }
 
   async function onSubmit(data: FormValues) {
     try {
@@ -72,6 +86,8 @@ export default function AdminLoginPage() {
       const msg = err?.response?.data?.message || 'Invalid credentials or server unavailable.'
       if (msg === 'TWO_FACTOR_REQUIRED') {
         setNeedsCode(true)
+        setNeedsEmail(false)
+        setValue('emailCode', '')
         toast(lang === 'bn' ? 'অ্যাপের ৬ সংখ্যার কোড দিন।' : 'Enter the six-digit code from your app.')
         return
       }
@@ -81,6 +97,9 @@ export default function AdminLoginPage() {
       }
       if (msg === 'EMAIL_CODE_REQUIRED') {
         setNeedsEmail(true)
+        setMailOffered(true)
+        setNeedsCode(false)
+        setValue('code', '')
         return
       }
       const bn: Record<string, string> = {
@@ -128,7 +147,7 @@ export default function AdminLoginPage() {
           <div className="mb-6 grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
               type="button"
-              onClick={() => setActor('SuperAdmin')}
+              onClick={() => choose('SuperAdmin')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all cursor-pointer ${
                 actor === 'SuperAdmin' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -138,7 +157,7 @@ export default function AdminLoginPage() {
             </button>
             <button
               type="button"
-              onClick={() => setActor('Police')}
+              onClick={() => choose('Police')}
               className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold transition-all cursor-pointer ${
                 actor === 'Police' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -189,7 +208,12 @@ export default function AdminLoginPage() {
                 {...register('code')}
               />
             )}
-            {needsEmail && actor === 'Police' && (
+            {needsCode && mailOffered && (
+              <button type="submit" className="self-start text-sm font-semibold text-indigo-700 hover:underline cursor-pointer" onClick={() => setValue('code', '')}>
+                {lang === 'bn' ? 'ইমেইলে কোড পাঠান' : 'Email me a code instead'}
+              </button>
+            )}
+            {needsEmail && (
               <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
                 <p className="text-sm text-slate-700" role="status">
                   {lang === 'bn'
@@ -200,6 +224,19 @@ export default function AdminLoginPage() {
                 <button type="submit" className="text-sm font-semibold text-indigo-700 hover:underline cursor-pointer" onClick={() => setValue('emailCode', '')}>
                   {lang === 'bn' ? 'নতুন কোড পাঠান' : 'Send a new code'}
                 </button>
+                {actor === 'SuperAdmin' && (
+                  <button
+                    type="button"
+                    className="block text-sm text-slate-600 hover:underline cursor-pointer"
+                    onClick={() => {
+                      setValue('emailCode', '')
+                      setNeedsEmail(false)
+                      setNeedsCode(true)
+                    }}
+                  >
+                    {lang === 'bn' ? 'ইমেইল আসেনি? অ্যাপের কোড দিয়ে ঢুকুন' : 'No email? Use the code from your app'}
+                  </button>
+                )}
               </div>
             )}
             {needsOwner && actor === 'SuperAdmin' && (

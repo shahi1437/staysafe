@@ -222,9 +222,11 @@ if sys.argv[1] == "new":
     check("admin sign-in changed", call("PUT", "/admin/security/login", admin, {**change, "emailCode": emailed_code(boss_mail, "AdminEmailChange")}))
     check("earlier admin sign-in ended", call("GET", "/admin/security/login", admin), 401)
     check("old admin password refused", call("POST", "/admin/auth/login", body={"email": "admin@stayspace.com", "password": "Admin@12345"}), 400)
-    boss = (check("new admin sign-in", call("POST", "/admin/auth/login", body={"email": boss_mail, "password": "a-long-test-password"})) or {}).get("token")
-    check("new admin sign-in works at once", call("GET", "/admin/security/login", boss))
     __import__("time").sleep(61)  # sign-in pages answer twenty times a minute
+    boss_login = {"email": boss_mail, "password": "a-long-test-password"}
+    check("new admin sign-in without the code", call("POST", "/admin/auth/login", body=boss_login), 400)
+    boss = (check("new admin sign-in", call("POST", "/admin/auth/login", body={**boss_login, "emailCode": emailed_code(boss_mail, "AdminSignIn")})) or {}).get("token")
+    check("new admin sign-in works at once", call("GET", "/admin/security/login", boss))
     officer = {"email": "officer@example.com", "password": "officer-long-password"}
     check("new officer", call("POST", "/admin/police/officers", boss, {"fullName": "SI Test", "phone": "01700000009", "badgeNumber": "BP-9", "thanaName": "Savar", **officer}))
     check("officer without the code", call("POST", "/police/auth/login", body=officer), 400)
