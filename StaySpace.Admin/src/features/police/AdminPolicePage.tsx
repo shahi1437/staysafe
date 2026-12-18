@@ -69,6 +69,7 @@ const verificationBadge = (status: string) => {
 export default function AdminPolicePage() {
   const [tab, setTab] = useState<'officers' | 'tenants' | 'logs'>('officers')
   const [createOpen, setCreateOpen] = useState(false)
+  const [editing, setEditing] = useState<{ id: string; email: string } | null>(null)
   const [officerForm, setOfficerForm] = useState({
     fullName: '',
     email: '',
@@ -117,6 +118,16 @@ export default function AdminPolicePage() {
       qc.invalidateQueries({ queryKey: ['admin-police-officers'] })
     },
     onError: () => toast.error('Failed to update Police officer verification status'),
+  })
+
+  const emailMutation = useMutation({
+    mutationFn: (v: { id: string; email: string }) => apiClient.put(`/admin/police/officers/${v.id}/email`, { email: v.email }),
+    onSuccess: () => {
+      toast.success('Email saved. Sign-in codes now go there.')
+      setEditing(null)
+      qc.invalidateQueries({ queryKey: ['admin-police-officers'] })
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'The email was not saved.'),
   })
 
   const tenantMutation = useMutation({
@@ -254,7 +265,35 @@ export default function AdminPolicePage() {
                       <tr key={o.id}>
                         <td className="py-3 pr-4">
                           <p className="font-semibold text-slate-800">{o.fullName}</p>
-                          <p className="text-xs text-slate-400">{o.email} &middot; {o.phone}</p>
+                          {editing?.id === o.id ? (
+                            <form
+                              className="mt-1 flex flex-wrap items-center gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault()
+                                emailMutation.mutate(editing)
+                              }}
+                            >
+                              <input
+                                type="email"
+                                required
+                                autoFocus
+                                aria-label="Officer email"
+                                maxLength={150}
+                                className="h-8 w-56 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900"
+                                value={editing.email}
+                                onChange={(e) => setEditing({ id: o.id, email: e.target.value })}
+                              />
+                              <Button size="sm" type="submit" disabled={emailMutation.isPending}>Save</Button>
+                              <button type="button" className="text-xs font-semibold text-slate-600 cursor-pointer" onClick={() => setEditing(null)}>Cancel</button>
+                            </form>
+                          ) : (
+                            <p className="text-xs text-slate-500">
+                              {o.email} &middot; {o.phone}{' '}
+                              <button type="button" className="font-semibold text-indigo-700 hover:underline cursor-pointer" onClick={() => setEditing({ id: o.id, email: o.email })}>
+                                Change email
+                              </button>
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 pr-4">
                           <p className="font-mono text-xs font-bold text-indigo-700">{o.badgeNumber}</p>
@@ -436,6 +475,7 @@ export default function AdminPolicePage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
+            <p className="text-sm text-slate-600">Use the officer's real email. Every sign-in needs a code that is sent there.</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault()

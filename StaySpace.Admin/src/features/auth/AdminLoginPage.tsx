@@ -17,6 +17,7 @@ const schema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
   code: z.string().optional(),
   ownerCode: z.string().optional(),
+  emailCode: z.string().optional(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -27,6 +28,8 @@ export default function AdminLoginPage() {
   const [needsCode, setNeedsCode] = useState(false)
   // Shown to added administrators: the main administrator has received a code.
   const [needsOwner, setNeedsOwner] = useState(false)
+  // Police officers get a code in their own mailbox.
+  const [needsEmail, setNeedsEmail] = useState(false)
   const [searchParams] = useSearchParams()
   const { setAuth } = useAdminAuthStore()
   const { lang } = useAdminUiStore()
@@ -76,7 +79,13 @@ export default function AdminLoginPage() {
         setNeedsOwner(true)
         return
       }
+      if (msg === 'EMAIL_CODE_REQUIRED') {
+        setNeedsEmail(true)
+        return
+      }
       const bn: Record<string, string> = {
+        'This officer account has no working email. Ask the administrator to set one.': 'এই অ্যাকাউন্টে কোনো সচল ইমেইল নেই। অ্যাডমিনকে আসল ইমেইল বসাতে বলুন।',
+        'The verification email could not be sent right now. Please try again in a few minutes.': 'কোডের ইমেইল পাঠানো যায়নি। কয়েক মিনিট পর আবার চেষ্টা করুন।',
         'Enter the 6-digit verification code.': '৬ সংখ্যার কোড লিখুন।',
         'Verification code expired or not found. Please request a new code.': 'কোডের মেয়াদ শেষ। নতুন কোড পাঠান।',
         'Too many incorrect OTP attempts. Please request a new verification code.': 'অনেকবার ভুল হয়েছে। নতুন কোড পাঠান।',
@@ -179,6 +188,19 @@ export default function AdminLoginPage() {
                 autoFocus
                 {...register('code')}
               />
+            )}
+            {needsEmail && actor === 'Police' && (
+              <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+                <p className="text-sm text-slate-700" role="status">
+                  {lang === 'bn'
+                    ? 'আপনার ইমেইলে ৬ সংখ্যার কোড গেছে। Spam ফোল্ডারও দেখুন। ১০ মিনিট চলবে।'
+                    : 'A six-digit code went to your email. Check the spam folder too. It works for 10 minutes.'}
+                </p>
+                <Input id="email-code" label={lang === 'bn' ? 'ইমেইলের কোড' : 'Code from the email'} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus {...register('emailCode')} />
+                <button type="submit" className="text-sm font-semibold text-indigo-700 hover:underline cursor-pointer" onClick={() => setValue('emailCode', '')}>
+                  {lang === 'bn' ? 'নতুন কোড পাঠান' : 'Send a new code'}
+                </button>
+              </div>
             )}
             {needsOwner && actor === 'SuperAdmin' && (
               <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">

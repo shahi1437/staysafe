@@ -12,6 +12,7 @@ using StaySpace.Domain.Entities.Audit;
 using StaySpace.Domain.Entities.Identity;
 using StaySpace.Domain.Enums;
 using StaySpace.Infrastructure.Persistence;
+using StaySpace.Infrastructure.Persistence.Seeders;
 
 namespace StaySpace.Infrastructure.Services;
 
@@ -555,6 +556,7 @@ public class AuthService : IAuthService
             throw new ValidationException(inactiveMsg);
 
         if (requiredRole == UserRole.SuperAdmin) await AskMainAdminAsync(user, request.OwnerCode, ct);
+        if (requiredRole == UserRole.Police) await AskOfficerAsync(user, request.EmailCode, ct);
 
         if (!user.PasswordHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal))
         {
@@ -580,6 +582,30 @@ public class AuthService : IAuthService
         };
     }
 
+    /// <summary>A police officer proves with a code that the mailbox of the account is theirs.</summary>
+    private async Task AskOfficerAsync(ApplicationUser user, string? emailCode, CancellationToken ct)
+    {
+        const string purpose = "PoliceSignIn";
+        // These addresses come from the source code. Nobody may be written to there.
+        if (DatabaseSeeder.IsSampleEmail(user.Email))
+            throw new ValidationException("This officer account has no working email. Ask the administrator to set one.");
+        if (!string.IsNullOrWhiteSpace(emailCode))
+        {
+            await UseCodeAsync(user.Email, purpose, emailCode, ct);
+            return;
+        }
+        await SendOnceAsync(user.Id, user.Email.ToLowerInvariant(), user.FullName, purpose, "Police sign-in", ct);
+        throw new ValidationException("EMAIL_CODE_REQUIRED");
+    }
+
+    /// <summary>Pressing the button twice must not cancel the code that is already on its way.</summary>
+    private async Task SendOnceAsync(Guid userId, string to, string name, string purpose, string label, CancellationToken ct)
+    {
+        var recent = DateTime.UtcNow.AddSeconds(-45);
+        if (!await _context.EmailOtpRecords.AnyAsync(o => o.Email == to && o.Purpose == purpose && o.ConsumedAt == null && o.CreatedAt > recent, ct))
+            await SendCodeAsync(userId, to, name, purpose, label, ct);
+    }
+
     /// <summary>An added administrator gets in only with a code that was emailed to the main administrator.</summary>
     private async Task AskMainAdminAsync(ApplicationUser user, string? ownerCode, CancellationToken ct)
     {
@@ -596,10 +622,7 @@ public class AuthService : IAuthService
 
         if (string.IsNullOrWhiteSpace(ownerCode))
         {
-            var recent = DateTime.UtcNow.AddSeconds(-45);
-            // Pressing the button twice must not cancel the code that is already on its way.
-            if (!await _context.EmailOtpRecords.AnyAsync(o => o.Email == to && o.Purpose == purpose && o.ConsumedAt == null && o.CreatedAt > recent, ct))
-                await SendCodeAsync(main.Id, to, main.FullName, purpose, $"Admin sign-in of {user.FullName} ({user.Email})", ct);
+            await SendOnceAsync(main.Id, to, main.FullName, purpose, $"Admin sign-in of {user.FullName} ({user.Email})", ct);
             throw new ValidationException("OWNER_CODE_REQUIRED");
         }
 

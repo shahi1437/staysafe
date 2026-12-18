@@ -8,6 +8,8 @@ using Swashbuckle.AspNetCore.Annotations;
 
 namespace StaySpace.API.Controllers.Admin;
 
+public record OfficerEmailRequest(string? Email);
+
 [ApiController]
 [Authorize(Roles = "SuperAdmin")]
 [Route("api/v1/admin/police")]
@@ -39,6 +41,14 @@ public class AdminPoliceController : ControllerBase
             User.FindFirstValue(ClaimTypes.Email),
             ct);
         return Ok(created);
+    }
+
+    [HttpPut("officers/{profileId:guid}/email")]
+    [SwaggerOperation(Summary = "Set the email that receives an officer's sign-in codes")]
+    public async Task<IActionResult> ChangeEmail([FromRoute] Guid profileId, [FromBody] OfficerEmailRequest req, CancellationToken ct)
+    {
+        await _policeService.ChangeOfficerEmailAsync(profileId, req.Email, User.GetUserId(), User.FindFirstValue(ClaimTypes.Email), ct);
+        return Ok(new { success = true });
     }
 
     [HttpPost("officers/{profileId}/moderate")]

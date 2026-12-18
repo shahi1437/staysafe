@@ -465,6 +465,24 @@ public class PolicePortalService : IPolicePortalService
         };
     }
 
+    public async Task ChangeOfficerEmailAsync(Guid profileId, string? email, Guid adminId, string? adminEmail, CancellationToken ct = default)
+    {
+        var profile = await _context.PoliceOfficerProfiles.Include(p => p.User).FirstOrDefaultAsync(p => p.Id == profileId, ct)
+                      ?? throw new NotFoundException("Police officer profile not found.");
+        var address = AdminLoginChange.CheckEmail(email);
+        if (await _context.Users.AnyAsync(u => u.Id != profile.User.Id && u.Email.ToLower() == address, ct))
+            throw new ValidationException("An account with this email already exists.");
+        var before = profile.User.Email;
+        profile.User.Email = address;
+        profile.User.TokenVersion++;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = adminId, ActorEmail = adminEmail ?? adminId.ToString(), Action = "POLICE_EMAIL_CHANGED",
+            TargetType = "PoliceOfficerProfile", TargetId = profileId.ToString(), Details = $"{before} -> {address}"
+        });
+        await _context.SaveChangesAsync(ct);
+    }
+
     public async Task<bool> ModeratePoliceOfficerAsync(Guid profileId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default)
     {
         var profile = await _context.PoliceOfficerProfiles

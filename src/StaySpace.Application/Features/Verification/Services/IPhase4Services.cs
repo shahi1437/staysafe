@@ -25,6 +25,8 @@ public interface IPolicePortalService
     // Admin Oversight (Police provisioning/verification + Tenant NID moderation)
     Task<List<PoliceOfficerProfileDto>> GetAllPoliceOfficersAsync(CancellationToken ct = default);
     Task<PoliceOfficerProfileDto> CreatePoliceOfficerAsync(CreatePoliceOfficerDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
+    /// <summary>Sign-in codes go to this address. The officer has to sign in again.</summary>
+    Task ChangeOfficerEmailAsync(Guid profileId, string? email, Guid adminId, string? adminEmail, CancellationToken ct = default);
     Task<bool> ModeratePoliceOfficerAsync(Guid profileId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);
     Task<List<AdminTenantVerificationDto>> GetTenantProfilesForAdminAsync(CancellationToken ct = default);
     Task<bool> ModerateTenantProfileAsync(Guid userId, ModerateVerificationDto dto, Guid adminId, string? adminEmail, CancellationToken ct = default);

@@ -148,6 +148,40 @@ public sealed class AdminTeamTests : IDisposable
     }
 
     [Fact]
+    public async Task An_officer_needs_the_code_from_their_own_mailbox()
+    {
+        var main = await MainAsync("main7@site.com");
+        var police = new PolicePortalService(_t.Db);
+        var made = await police.CreatePoliceOfficerAsync(new() { FullName = "SI Rafiq", Email = "rafiq7@site.com", Phone = "01700000000", Password = Pass, BadgeNumber = "BP1", ThanaName = "Savar" }, main.Id, main.Email);
+        Task<AuthResponse> In(string email, string password, string? code = null) => _auth.PoliceLoginAsync(new LoginRequest { Email = email, Password = password, EmailCode = code });
+
+        await Refused("Invalid Police", () => In("rafiq7@site.com", "wrong password"));
+        Assert.Empty(_post.Sent);
+        await Refused("EMAIL_CODE_REQUIRED", () => In("rafiq7@site.com", Pass));
+        await Refused("EMAIL_CODE_REQUIRED", () => In("rafiq7@site.com", Pass));
+        var mail = Assert.Single(_post.Sent);
+        Assert.Equal("rafiq7@site.com", mail.To);
+        await Refused("Invalid verification code", () => In("rafiq7@site.com", Pass, mail.Code == "111111" ? "222222" : "111111"));
+        Assert.Equal(UserRole.Police, (await In("rafiq7@site.com", Pass, mail.Code)).User.Role);
+        await Refused("expired or not found", () => In("rafiq7@site.com", Pass, mail.Code));
+
+        await Refused("already exists", () => police.ChangeOfficerEmailAsync(made.Id, "taken@site.com", main.Id, null));
+        await police.ChangeOfficerEmailAsync(made.Id, "New7@Site.com", main.Id, null);
+        await Refused("Invalid Police", () => In("rafiq7@site.com", Pass));
+        await Refused("EMAIL_CODE_REQUIRED", () => In("new7@site.com", Pass));
+        Assert.Equal("new7@site.com", _post.Sent[^1].To);
+    }
+
+    [Fact]
+    public async Task No_code_is_mailed_to_the_sample_officers()
+    {
+        _t.Db.Users.Add(new ApplicationUser { FullName = "S", Email = "inspector.rafiq@dmp.gov.bd", PasswordHash = AuthService.HashPassword(Pass), Role = UserRole.Police });
+        await _t.Db.SaveChangesAsync();
+        await Refused("no working email", () => _auth.PoliceLoginAsync(new LoginRequest { Email = "inspector.rafiq@dmp.gov.bd", Password = Pass }));
+        Assert.Empty(_post.Sent);
+    }
+
+    [Fact]
     public async Task Confirming_an_email_is_no_way_into_a_staff_account()
     {
         var main = await MainAsync("main6@site.com");

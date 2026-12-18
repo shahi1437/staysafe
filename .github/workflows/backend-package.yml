@@ -5,7 +5,7 @@ name: Backend package
 # appsettings.Production.json and the uploads stay on the server.
 on:
   push:
-    branches: [feature/sign-in-list]
+    branches: [feature/police-code]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      PREVIOUS_VERSION: 8c6118e
+      PREVIOUS_VERSION: 14c69ea
       ConnectionStrings__PostgreSqlConnection: Host=127.0.0.1;Database=stayspace;Username=postgres;Password=throwaway
       Jwt__Key: only-for-this-throw-away-test-run-0123456789
       ASPNETCORE_URLS: http://127.0.0.1:5080
@@ -68,7 +68,7 @@ jobs:
           test ! -e publish_backend/barikoi-key.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: stayspace-backend-v10
+          name: stayspace-backend-v11
           path: publish_backend
 
   windows:
@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: stayspace-backend-v10
+          name: stayspace-backend-v11
           path: site
       - name: Start the package on Windows
         env:
