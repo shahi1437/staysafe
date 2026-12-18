@@ -27,7 +27,8 @@ public sealed class RecordSignInAttribute : Attribute, IAsyncActionFilter
         };
         var signedIn = !string.IsNullOrEmpty(auth?.Token) && auth.User != null;
         // Asking for a further code is a step of the sign-in, not a failure.
-        var refused = Failures && done.Exception is ValidationException e && e.Message is not ("TWO_FACTOR_REQUIRED" or "OWNER_CODE_REQUIRED");
+        var typed = context.ActionArguments.Values.OfType<LoginRequest>().FirstOrDefault()?.Email;
+        var refused = Failures && typed != null && done.Exception is ValidationException e && e.Message is not ("TWO_FACTOR_REQUIRED" or "OWNER_CODE_REQUIRED");
         if (!signedIn && !refused) return;
 
         var http = context.HttpContext;
@@ -37,7 +38,7 @@ public sealed class RecordSignInAttribute : Attribute, IAsyncActionFilter
             await using var scope = http.RequestServices.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<SignInLog>().AddAsync(
                 signedIn ? auth!.User : null,
-                context.ActionArguments.Values.OfType<LoginRequest>().FirstOrDefault()?.Email,
+                typed,
                 http.Request.Headers.UserAgent.ToString(),
                 http.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim() ?? http.Connection.RemoteIpAddress?.ToString());
         }
