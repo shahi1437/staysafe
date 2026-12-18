@@ -6,6 +6,7 @@ name: Backend package
 on:
   push:
     branches: [chore/scan-package]
+    paths-ignore: [.github/workflows/scan-package.yml, .github/workflows/backend-package.yml]
   workflow_dispatch:
 
 permissions:

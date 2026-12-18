@@ -9,7 +9,7 @@ on:
     inputs:
       artifact:
         description: Artifact number
-        default: "17213364071"
+        default: "17213383806"
 
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          ID: ${{ inputs.artifact || '17213364071' }}
+          ID: ${{ inputs.artifact || '17213383806' }}
         run: |
           $ErrorActionPreference = 'Continue'
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
