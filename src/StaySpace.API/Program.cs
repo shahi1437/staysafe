@@ -84,6 +84,8 @@ builder.Services.AddDbContext<StaySpaceDbContext>((services, options) =>
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<IEmailDeliveryService, BrevoEmailDeliveryService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<AdminLoginChange>();
+builder.Services.AddScoped<AdminTeamService>();
 builder.Services.AddScoped<DemoAccountService>();
 builder.Services.AddScoped<ManualPaymentService>();
 builder.Services.AddScoped<ListingTrustService>();

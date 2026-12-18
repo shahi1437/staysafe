@@ -1010,6 +1010,9 @@ public static class DatabaseSeeder
         ("inspector.rafiq@dmp.gov.bd", "Police@12345"), ("officer.karimul@dmp.gov.bd", "Police@12345")
     };
 
+    /// <summary>True for an address from the source code: nobody reads mail there.</summary>
+    public static bool IsSampleEmail(string email) => SampleAccounts.Any(a => a.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// Makes sure the live site has its own administrator (Seed:AdminEmail and Seed:AdminPassword) and then switches off
     /// sample accounts that still use the password from the source code. Without a new administrator nothing is switched
@@ -1043,7 +1046,9 @@ public static class DatabaseSeeder
         var open = samples.Where(u => AuthService.VerifyPassword(SampleAccounts.First(a => a.Email == u.Email).Password, u.PasswordHash)).ToList();
         if (open.Count == 0) return;
 
-        var hasOwnAdmin = await context.Users.AnyAsync(u => u.Role == UserRole.SuperAdmin && u.IsActive && !u.IsDeleted && !emails.Contains(u.Email));
+        // An added administrator cannot sign in without the main one, so only a main one counts here.
+        var hasOwnAdmin = await context.Users.AnyAsync(u => u.Role == UserRole.SuperAdmin && u.IsActive && !u.IsDeleted && !emails.Contains(u.Email)
+            && !context.AdminMembers.Any(m => m.UserId == u.Id));
         if (!hasOwnAdmin)
         {
             logger.LogCritical("{Count} sample account(s) still use the password from the source code. Set Seed:AdminEmail and Seed:AdminPassword (12+ characters) to replace them.", open.Count);

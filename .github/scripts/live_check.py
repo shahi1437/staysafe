@@ -203,5 +203,36 @@ if sys.argv[1] == "new":
         failed.append("mess turns")
     print("bachelor homes:", (check("bachelor filter", call("GET", "/client/search?bachelorsOk=true&pageSize=50")) or {}).get("totalCount"))
 
+def emailed_code(email, purpose):
+    """There is no mailbox here, so the code is found again from what the database keeps of it."""
+    import hashlib, subprocess
+    kept = subprocess.run(["psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "stayspace", "-Atc",
+                           f"select \"OtpHash\" from \"EmailOtpRecords\" where \"Email\"='{email}' and \"Purpose\" like '{purpose}%' and \"ConsumedAt\" is null order by \"CreatedAt\" desc limit 1",
+                           "-c", f"select \"Purpose\" from \"EmailOtpRecords\" where \"Email\"='{email}' and \"Purpose\" like '{purpose}%' order by \"CreatedAt\" desc limit 1"],
+                          capture_output=True, text=True).stdout.split()
+    return next((str(n) for n in range(100000, 1000000) if hashlib.sha256(f"{email}|{kept[1]}|{n}|STAYSPACE_OTP_2026".encode()).hexdigest() == kept[0]), None)
+
+
+if sys.argv[1] == "new":
+    boss_mail, helper = "boss@example.com", {"email": "helper@example.com", "password": "helper-long-password"}
+    change = {"currentPassword": "Admin@12345", "email": boss_mail, "newPassword": "a-long-test-password"}
+    check("helper before the own email", call("POST", "/admin/team", admin, {"fullName": "Helper", **helper}), 400)
+    check("code to the new email", call("POST", "/admin/security/login/code", admin, change))
+    check("change without the code", call("PUT", "/admin/security/login", admin, change), 400)
+    check("admin sign-in changed", call("PUT", "/admin/security/login", admin, {**change, "emailCode": emailed_code(boss_mail, "AdminEmailChange")}))
+    check("earlier admin sign-in ended", call("GET", "/admin/security/login", admin), 401)
+    check("old admin password refused", call("POST", "/admin/auth/login", body={"email": "admin@stayspace.com", "password": "Admin@12345"}), 400)
+    boss = (check("new admin sign-in", call("POST", "/admin/auth/login", body={"email": boss_mail, "password": "a-long-test-password"})) or {}).get("token")
+    check("new admin sign-in works at once", call("GET", "/admin/security/login", boss))
+    __import__("time").sleep(61)  # sign-in pages answer twenty times a minute
+    team = check("add a helper", call("POST", "/admin/team", boss, {"fullName": "Helper", **helper})) or [{}]
+    check("helper without the code", call("POST", "/admin/auth/login", body=helper), 400)
+    inside = (check("helper with the code", call("POST", "/admin/auth/login", body={**helper, "ownerCode": emailed_code(boss_mail, "Admin-")})) or {}).get("token")
+    check("helper sees the panel", call("GET", "/admin/map-key", inside))
+    check("helper cannot add", call("GET", "/admin/team", inside), 400)
+    check("helper cannot change the key", call("PUT", "/admin/map-key", inside, {"key": ""}), 400)
+    check("remove the helper", call("DELETE", f"/admin/team/{team[0].get('id')}", boss))
+    check("removed helper is out", call("GET", "/admin/map-key", inside), 401)
+
 print("\nFAILED: " + ", ".join(failed) if failed else "\nALL FINE")
 sys.exit(bool(failed))

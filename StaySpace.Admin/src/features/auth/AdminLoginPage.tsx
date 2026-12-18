@@ -16,6 +16,7 @@ const schema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   code: z.string().optional(),
+  ownerCode: z.string().optional(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -24,6 +25,8 @@ export default function AdminLoginPage() {
   const navigate = useNavigate()
   // Shown only after the server says this account has two-step sign-in.
   const [needsCode, setNeedsCode] = useState(false)
+  // Shown to added administrators: the main administrator has received a code.
+  const [needsOwner, setNeedsOwner] = useState(false)
   const [searchParams] = useSearchParams()
   const { setAuth } = useAdminAuthStore()
   const { lang } = useAdminUiStore()
@@ -40,6 +43,7 @@ export default function AdminLoginPage() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
 
@@ -68,7 +72,16 @@ export default function AdminLoginPage() {
         toast(lang === 'bn' ? 'অ্যাপের ৬ সংখ্যার কোড দিন।' : 'Enter the six-digit code from your app.')
         return
       }
-      toast.error(msg)
+      if (msg === 'OWNER_CODE_REQUIRED') {
+        setNeedsOwner(true)
+        return
+      }
+      const bn: Record<string, string> = {
+        'Enter the 6-digit verification code.': '৬ সংখ্যার কোড লিখুন।',
+        'Verification code expired or not found. Please request a new code.': 'কোডের মেয়াদ শেষ। নতুন কোড পাঠান।',
+        'Too many incorrect OTP attempts. Please request a new verification code.': 'অনেকবার ভুল হয়েছে। নতুন কোড পাঠান।',
+      }
+      toast.error(lang === 'bn' ? bn[msg] ?? (msg.startsWith('Invalid verification code') ? 'কোড মেলেনি। আবার দেখে লিখুন।' : msg) : msg)
     }
   }
 
@@ -166,6 +179,31 @@ export default function AdminLoginPage() {
                 autoFocus
                 {...register('code')}
               />
+            )}
+            {needsOwner && actor === 'SuperAdmin' && (
+              <div className="space-y-3 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+                <p className="text-sm text-slate-700" role="status">
+                  {lang === 'bn'
+                    ? 'মূল অ্যাডমিনের ইমেইলে একটি কোড গেছে। তাঁর কাছ থেকে কোডটি নিয়ে এখানে লিখুন। ১০ মিনিট চলবে।'
+                    : 'A code was emailed to the main administrator. Ask for it and enter it here. It works for 10 minutes.'}
+                </p>
+                <Input
+                  id="owner-code"
+                  label={lang === 'bn' ? 'মূল অ্যাডমিনের কোড' : 'Code from the main administrator'}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={6}
+                  autoFocus
+                  {...register('ownerCode')}
+                />
+                <button
+                  type="submit"
+                  className="text-sm font-semibold text-indigo-700 hover:underline cursor-pointer"
+                  onClick={() => setValue('ownerCode', '')}
+                >
+                  {lang === 'bn' ? 'নতুন কোড পাঠান' : 'Send a new code'}
+                </button>
+              </div>
             )}
             <Button type="submit" isLoading={isSubmitting} size="lg" className="mt-2 w-full">
               {lang === 'bn' ? 'সাইন ইন' : 'Sign In'}

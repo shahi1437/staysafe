@@ -259,6 +259,9 @@ public class AuthService : IAuthService
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted, ct)
                    ?? throw new NotFoundException("Account not found for this email address.");
+        // Staff have their own sign-in with more steps; this must not become a way around it.
+        if (user.Role is UserRole.SuperAdmin or UserRole.Police || !user.IsActive)
+            throw new NotFoundException("Account not found for this email address.");
 
         await ConsumeOtpInternalAsync(email, "EmailVerification", request.OtpCode, ct);
 
@@ -386,13 +389,20 @@ public class AuthService : IAuthService
         return true;
     }
 
+    public Task SendCodeAsync(Guid userId, string email, string name, string purpose, string label, CancellationToken ct = default) =>
+        IssueOtpInternalAsync(userId, email.Trim().ToLowerInvariant(), name, purpose, enforceCooldown: true, ct, label);
+
+    public Task UseCodeAsync(string email, string purpose, string code, CancellationToken ct = default) =>
+        ConsumeOtpInternalAsync(email.Trim().ToLowerInvariant(), purpose, code, ct);
+
     private async Task<OtpDispatchResponse> IssueOtpInternalAsync(
         Guid? userId,
         string email,
         string fullName,
         string purpose,
         bool enforceCooldown,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? emailLabel = null)
     {
         var now = DateTime.UtcNow;
         var latest = await _context.EmailOtpRecords
@@ -431,7 +441,7 @@ public class AuthService : IAuthService
         _context.EmailOtpRecords.Add(record);
         await _context.SaveChangesAsync(ct);
 
-        var label = purpose switch
+        var label = emailLabel ?? purpose switch
         {
             "PasswordReset" => "Password Reset",
             "AgreementSign" => "Rental Agreement Digital Signature",
@@ -544,6 +554,8 @@ public class AuthService : IAuthService
         if (!user.IsActive)
             throw new ValidationException(inactiveMsg);
 
+        if (requiredRole == UserRole.SuperAdmin) await AskMainAdminAsync(user, request.OwnerCode, ct);
+
         if (!user.PasswordHash.StartsWith(Pbkdf2Prefix, StringComparison.Ordinal))
         {
             user.PasswordHash = HashPassword(request.Password);
@@ -566,6 +578,39 @@ public class AuthService : IAuthService
             Token = token,
             ExpiresAt = expiresAt
         };
+    }
+
+    /// <summary>An added administrator gets in only with a code that was emailed to the main administrator.</summary>
+    private async Task AskMainAdminAsync(ApplicationUser user, string? ownerCode, CancellationToken ct)
+    {
+        var member = await _context.AdminMembers.FirstOrDefaultAsync(m => m.UserId == user.Id, ct);
+        if (member == null) return;
+
+        var mains = await _context.Users.AsNoTracking()
+            .Where(u => u.Role == UserRole.SuperAdmin && u.IsActive && !u.IsDeleted && !_context.AdminMembers.Any(m => m.UserId == u.Id))
+            .OrderBy(u => u.CreatedAt).ToListAsync(ct);
+        var main = mains.FirstOrDefault(u => u.Id == member.AddedById) ?? mains.FirstOrDefault()
+                   ?? throw new ValidationException("There is no main administrator to approve this sign-in.");
+        var purpose = $"Admin-{user.Id:N}";
+        var to = main.Email.ToLowerInvariant();
+
+        if (string.IsNullOrWhiteSpace(ownerCode))
+        {
+            var recent = DateTime.UtcNow.AddSeconds(-45);
+            // Pressing the button twice must not cancel the code that is already on its way.
+            if (!await _context.EmailOtpRecords.AnyAsync(o => o.Email == to && o.Purpose == purpose && o.ConsumedAt == null && o.CreatedAt > recent, ct))
+                await SendCodeAsync(main.Id, to, main.FullName, purpose, $"Admin sign-in of {user.FullName} ({user.Email})", ct);
+            throw new ValidationException("OWNER_CODE_REQUIRED");
+        }
+
+        await UseCodeAsync(to, purpose, ownerCode, ct);
+        member.LastApprovedAt = DateTime.UtcNow;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorId = user.Id, ActorEmail = user.Email, Action = "ADMIN_SIGN_IN_APPROVED", TargetType = "User", TargetId = user.Id.ToString(),
+            Details = $"Signed in with the code sent to {main.Email}."
+        });
+        await _context.SaveChangesAsync(ct);
     }
 
     public static string HashPassword(string password)
