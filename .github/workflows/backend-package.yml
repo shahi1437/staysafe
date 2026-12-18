@@ -50,7 +50,7 @@ jobs:
           python3 .github/scripts/live_check.py old
           counts > /tmp/before.txt; stop
           echo not-a-real-key > publish_backend/barikoi-key.txt
-          start "$PWD/publish_backend" Production new
+          Email__AllowSandboxOtpPreview=true start "$PWD/publish_backend" Production new
           counts > /tmp/after.txt
           echo "Rows that changed in the update (lines with < would be lost or altered data):"; diff /tmp/before.txt /tmp/after.txt || true
           python3 .github/scripts/live_check.py new || { grep -nE "fail:|crit:|Exception" /tmp/new.log | head -40; exit 1; }
@@ -68,7 +68,7 @@ jobs:
           test ! -e publish_backend/barikoi-key.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: stayspace-backend-v8
+          name: stayspace-backend-v9
           path: publish_backend
 
   windows:
@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: stayspace-backend-v8
+          name: stayspace-backend-v9
           path: site
       - name: Start the package on Windows
         env:

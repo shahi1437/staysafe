@@ -6,5 +6,7 @@ public class LoginRequest
     public string Password { get; set; } = string.Empty;
     /// <summary>Six digits from an authenticator app, for administrators who switched it on.</summary>
     public string? Code { get; set; }
+    /// <summary>For an added administrator: the six digits that the main administrator received by email.</summary>
+    public string? OwnerCode { get; set; }
 }
 

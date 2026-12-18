@@ -48,7 +48,12 @@ export default function AdminMapPage() {
       queryClient.setQueryData(['map-key'], result)
       toast.success(isBn ? 'সেভ হয়েছে।' : 'Saved.')
     },
-    onError: () => toast.error(isBn ? 'সেভ হয়নি। আবার চেষ্টা করুন।' : 'Not saved. Try again.'),
+    onError: (e: any) =>
+      toast.error(
+        e?.response?.data?.message === 'Only the main administrator can do this.'
+          ? isBn ? 'শুধু মূল অ্যাডমিন key বদলাতে পারেন।' : e.response.data.message
+          : isBn ? 'সেভ হয়নি। আবার চেষ্টা করুন।' : 'Not saved. Try again.',
+      ),
   })
 
   return (

@@ -25,8 +25,9 @@ public class AdminMapController : ControllerBase
     public async Task<IActionResult> Status(CancellationToken ct) => Ok(new { status = await _service.MapKeyStatusAsync(ct) });
 
     [HttpPut]
-    public async Task<IActionResult> Save([FromBody] MapKeyRequest req, CancellationToken ct)
+    public async Task<IActionResult> Save([FromBody] MapKeyRequest req, [FromServices] StaySpace.Infrastructure.Services.AdminTeamService team, CancellationToken ct)
     {
+        await team.MainAsync(User.GetUserId(), ct);
         var status = await _service.SaveMapKeyAsync(req.Key, ct);
         if (status != "invalid")
         {

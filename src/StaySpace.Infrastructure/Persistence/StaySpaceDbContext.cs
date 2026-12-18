@@ -20,6 +20,7 @@ public class StaySpaceDbContext : DbContext
     public StaySpaceDbContext(DbContextOptions<StaySpaceDbContext> options) : base(options) { }
 
     public DbSet<ApplicationUser> Users => Set<ApplicationUser>();
+    public DbSet<AdminMember> AdminMembers => Set<AdminMember>();
     public DbSet<EmailOtpRecord> EmailOtpRecords => Set<EmailOtpRecord>();
     public DbSet<OwnerKycDocument> OwnerKycDocuments => Set<OwnerKycDocument>();
     public DbSet<Property> Properties => Set<Property>();

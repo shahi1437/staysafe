@@ -13,7 +13,7 @@ namespace StaySpace.API.Controllers.Admin;
 
 public record TwoFactorRequest(string? Secret, string? Code);
 
-public record LoginChangeRequest(string? CurrentPassword, string? Email, string? NewPassword, string? Code);
+public record LoginChangeRequest(string? CurrentPassword, string? Email, string? NewPassword, string? EmailCode, string? Code);
 
 /// <summary>The administrator's own sign-in: address, password and second step.</summary>
 [ApiController]
@@ -67,12 +67,20 @@ public class AdminSecurityController : ControllerBase
     [HttpGet("login")]
     public async Task<IActionResult> Login(CancellationToken ct) => Ok(new { email = (await MeAsync(ct)).Email });
 
+    /// <summary>Sends a code to the new address, so that a typing mistake cannot lock anybody out.</summary>
+    [HttpPost("login/code")]
+    public async Task<IActionResult> SendLoginCode([FromBody] LoginChangeRequest req, [FromServices] AdminLoginChange change, CancellationToken ct)
+    {
+        await change.SendCodeAsync(await MeAsync(ct), req.CurrentPassword, req.Email, ct);
+        return Ok(new { sent = true });
+    }
+
     /// <summary>Changes the address and the password together. Every earlier sign-in ends.</summary>
     [HttpPut("login")]
-    public async Task<IActionResult> ChangeLogin([FromBody] LoginChangeRequest req, CancellationToken ct)
+    public async Task<IActionResult> ChangeLogin([FromBody] LoginChangeRequest req, [FromServices] AdminLoginChange change, CancellationToken ct)
     {
         var me = await MeAsync(ct);
-        await AdminLoginChange.ApplyAsync(_context, me, req.CurrentPassword, req.Email, req.NewPassword, req.Code, ct);
+        await change.ApplyAsync(me, req.CurrentPassword, req.Email, req.NewPassword, req.EmailCode, req.Code, ct);
         // The sign-in check remembers accounts for half a minute, which would turn the new sign-in away.
         _cache.Remove($"account:{me.Id}");
         return Ok(new { email = me.Email });

@@ -12,6 +12,9 @@ public static class CommunitySchema
 
     private static readonly string[] Statements =
     {
+        $@"CREATE TABLE IF NOT EXISTS ""AdminMembers"" (""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""AddedById"" {{uuid}} NOT NULL, ""LastApprovedAt"" {{ts}} NULL, {Common})",
+        @"CREATE UNIQUE INDEX IF NOT EXISTS ""IX_AdminMembers_UserId"" ON ""AdminMembers"" (""UserId"")",
+
         $@"CREATE TABLE IF NOT EXISTS ""RoommateProfiles"" (
             ""Id"" {{uuid}} NOT NULL PRIMARY KEY, ""UserId"" {{uuid}} NOT NULL, ""Gender"" {{v10}} NOT NULL,
             ""SleepSchedule"" integer NOT NULL, ""FoodHabit"" integer NOT NULL, ""Smokes"" {{bool}} NOT NULL,
