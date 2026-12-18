@@ -28,7 +28,7 @@ public sealed class RecordSignInAttribute : Attribute, IAsyncActionFilter
         var signedIn = !string.IsNullOrEmpty(auth?.Token) && auth.User != null;
         // Asking for a further code is a step of the sign-in, not a failure.
         var typed = context.ActionArguments.Values.OfType<LoginRequest>().FirstOrDefault()?.Email;
-        var refused = Failures && typed != null && done.Exception is ValidationException e && e.Message is not ("TWO_FACTOR_REQUIRED" or "OWNER_CODE_REQUIRED");
+        var refused = Failures && typed != null && done.Exception is ValidationException e && e.Message is not ("TWO_FACTOR_REQUIRED" or "OWNER_CODE_REQUIRED" or "EMAIL_CODE_REQUIRED");
         if (!signedIn && !refused) return;
 
         var http = context.HttpContext;

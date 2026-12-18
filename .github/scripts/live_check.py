@@ -225,6 +225,11 @@ if sys.argv[1] == "new":
     boss = (check("new admin sign-in", call("POST", "/admin/auth/login", body={"email": boss_mail, "password": "a-long-test-password"})) or {}).get("token")
     check("new admin sign-in works at once", call("GET", "/admin/security/login", boss))
     __import__("time").sleep(61)  # sign-in pages answer twenty times a minute
+    officer = {"email": "officer@example.com", "password": "officer-long-password"}
+    check("new officer", call("POST", "/admin/police/officers", boss, {"fullName": "SI Test", "phone": "01700000009", "badgeNumber": "BP-9", "thanaName": "Savar", **officer}))
+    check("officer without the code", call("POST", "/police/auth/login", body=officer), 400)
+    badge = (check("officer with the code", call("POST", "/police/auth/login", body={**officer, "emailCode": emailed_code(officer["email"], "PoliceSignIn")})) or {}).get("token")
+    check("officer's own page", call("GET", "/police/profile", badge))
     team = check("add a helper", call("POST", "/admin/team", boss, {"fullName": "Helper", **helper})) or [{}]
     check("helper without the code", call("POST", "/admin/auth/login", body=helper), 400)
     inside = (check("helper with the code", call("POST", "/admin/auth/login", body={**helper, "ownerCode": emailed_code(boss_mail, "Admin-")})) or {}).get("token")

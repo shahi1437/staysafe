@@ -121,7 +121,14 @@ var policeProvisioned = await policeService.CreatePoliceOfficerAsync(new CreateP
     ThanaName = "Mirpur Model Thana",
     AutoVerify = false
 }, admin.Id, admin.Email);
-var policeLogin = await authService.PoliceLoginAsync(new LoginRequest { Email = "pending.police@dmp.gov.bd", Password = "Police@12345" });
+// The officer's sign-in needs the code from their mailbox; here the code is put in place directly.
+db.EmailOtpRecords.Add(new StaySpace.Domain.Entities.Identity.EmailOtpRecord
+{
+    Email = "pending.police@dmp.gov.bd", Purpose = "PoliceSignIn", ExpiresAt = DateTime.UtcNow.AddMinutes(10),
+    OtpHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("pending.police@dmp.gov.bd|PoliceSignIn|123456|STAYSPACE_OTP_2026"))).ToLowerInvariant()
+});
+await db.SaveChangesAsync();
+var policeLogin = await authService.PoliceLoginAsync(new LoginRequest { Email = "pending.police@dmp.gov.bd", Password = "Police@12345", EmailCode = "123456" });
 Assert(policeLogin.User.Role == UserRole.Police, "Police-01: SuperAdmin provisions Police Officer and dedicated PoliceLogin succeeds");
 
 await AssertThrowsAsync<ValidationException>(() => policeService.SearchAsync(policeProvisioned.UserId, new PoliceSearchRequestDto
