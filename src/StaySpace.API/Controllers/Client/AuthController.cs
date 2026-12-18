@@ -1,3 +1,4 @@
+using StaySpace.API.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -15,6 +16,7 @@ namespace StaySpace.API.Controllers.Client;
 [EnableRateLimiting("auth")]
 [Route("api/v1/client/[controller]")]
 [Produces("application/json")]
+[RecordSignIn]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;

@@ -99,6 +99,7 @@ public class PrivacyService : IPrivacyService
         await _context.PushSubscriptions.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.RoommateRequests.Where(x => x.FromUserId == userId || x.ToUserId == userId).ExecuteDeleteAsync(ct);
         await _context.RoommateProfiles.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+        await _context.SignInRecords.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
         await _context.EmailOtpRecords.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
 
         await _context.ListingReports.Where(x => x.ReporterId == userId).ExecuteDeleteAsync(ct);
