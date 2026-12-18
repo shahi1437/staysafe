@@ -224,6 +224,7 @@ if sys.argv[1] == "new":
     check("old admin password refused", call("POST", "/admin/auth/login", body={"email": "admin@stayspace.com", "password": "Admin@12345"}), 400)
     boss = (check("new admin sign-in", call("POST", "/admin/auth/login", body={"email": boss_mail, "password": "a-long-test-password"})) or {}).get("token")
     check("new admin sign-in works at once", call("GET", "/admin/security/login", boss))
+    __import__("time").sleep(61)  # sign-in pages answer twenty times a minute
     team = check("add a helper", call("POST", "/admin/team", boss, {"fullName": "Helper", **helper})) or [{}]
     check("helper without the code", call("POST", "/admin/auth/login", body=helper), 400)
     inside = (check("helper with the code", call("POST", "/admin/auth/login", body={**helper, "ownerCode": emailed_code(boss_mail, "Admin-")})) or {}).get("token")
