@@ -203,5 +203,14 @@ if sys.argv[1] == "new":
         failed.append("mess turns")
     print("bachelor homes:", (check("bachelor filter", call("GET", "/client/search?bachelorsOk=true&pageSize=50")) or {}).get("totalCount"))
 
+if sys.argv[1] == "new":
+    change = {"currentPassword": "Admin@12345", "email": "boss@example.com", "newPassword": "a-long-test-password"}
+    check("admin sign-in, short password", call("PUT", "/admin/security/login", admin, {**change, "newPassword": "short"}), 400)
+    check("admin sign-in changed", call("PUT", "/admin/security/login", admin, change))
+    check("earlier admin sign-in ended", call("GET", "/admin/security/login", admin), 401)
+    check("old admin password refused", call("POST", "/admin/auth/login", body={"email": "admin@stayspace.com", "password": "Admin@12345"}), 400)
+    fresh = check("new admin sign-in", call("POST", "/admin/auth/login", body={"email": "boss@example.com", "password": "a-long-test-password"})) or {}
+    check("new admin sign-in works at once", call("GET", "/admin/security/login", fresh.get("token") or fresh.get("accessToken")))
+
 print("\nFAILED: " + ", ".join(failed) if failed else "\nALL FINE")
 sys.exit(bool(failed))

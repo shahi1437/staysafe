@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { useAdminUiStore } from '../../store/adminUiStore'
 import apiClient from '../../lib/apiClient'
+import { ChangeLogin } from './ChangeLogin'
 
 const BASE = '/admin/security/two-factor'
 const message = (err: any) => err?.response?.data?.message || 'Could not reach the server.'
@@ -73,6 +74,7 @@ export default function AdminSecurityPage() {
           {isBn ? 'এই প্যানেলে সবার NID দেখা যায়। তাই শুধু পাসওয়ার্ডের ওপর ভরসা করবেন না।' : "This panel opens everyone's NID, so a password alone is not enough."}
         </p>
       </div>
+      <ChangeLogin isBn={isBn} needsCode={data?.enabled ?? false} />
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-bold text-slate-900">
