@@ -5,7 +5,7 @@ name: Backend package
 # appsettings.Production.json and the uploads stay on the server.
 on:
   push:
-    branches: [feature/police-code]
+    branches: [feature/admin-email-code]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Build the new version
-        run: dotnet publish src/StaySpace.API/StaySpace.API.csproj -c Release -o publish_backend
+        run: dotnet publish src/StaySpace.API/StaySpace.API.csproj -c Release -o publish_backend -p:UseAppHost=false  # the server starts the .dll; an unknown .exe only alarms browsers
       - name: Build the previous version
         run: |
           git worktree add /tmp/previous "$PREVIOUS_VERSION"
@@ -66,9 +66,10 @@ jobs:
           du -sh publish_backend
           test ! -e publish_backend/appsettings.Production.json
           test ! -e publish_backend/barikoi-key.txt
+          if find publish_backend -name "*.exe" | grep .; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: stayspace-backend-v11
+          name: stayspace-backend-v13
           path: publish_backend
 
   windows:
@@ -80,7 +81,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: stayspace-backend-v11
+          name: stayspace-backend-v13
           path: site
       - name: Start the package on Windows
         env:
@@ -91,3 +92,17 @@ jobs:
           cd site && (dotnet StaySpace.API.dll > ../site.log 2>&1 &)
           for i in $(seq 1 40); do curl -fs http://127.0.0.1:5080/api/v1/health && curl -fs http://127.0.0.1:5080/api/v1/client/market/coming && exit 0; sleep 3; done
           tail -50 ../site.log; exit 1
+      - name: Scan the package with Windows Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          Start-Service WinDefend -ErrorAction SilentlyContinue
+          & $mp -SignatureUpdate | Out-Host
+          # The harmless standard test file shows that the scanner really finds things.
+          New-Item -ItemType Directory C:\control -Force | Out-Null
+          [IO.File]::WriteAllText('C:\control\test.com', 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
+          & $mp -Scan -ScanType 3 -File C:\control -DisableRemediation | Out-Null; $control = $LASTEXITCODE
+          & $mp -Scan -ScanType 3 -File (Resolve-Path site).Path -DisableRemediation | Out-Host; $files = $LASTEXITCODE
+          "DEFENDER test file $control (2 = found), package $files (0 = clean)"
+          if ($control -ne 2 -or $files -ne 0) { exit 1 }
+          exit 0

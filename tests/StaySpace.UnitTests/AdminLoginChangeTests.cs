@@ -30,9 +30,12 @@ public sealed class AdminTeamTests : IDisposable
     private sealed class Post : IEmailDeliveryService
     {
         public List<(string To, string Label, string Code)> Sent { get; } = new();
+        public bool Down { get; set; }
+        public bool CanSend { get; set; } = true;
         public Task<(bool IsValid, string? Error)> ValidateEmailDeliverabilityAsync(string email, CancellationToken ct = default) => Task.FromResult((true, (string?)null));
         public Task<EmailSendResult> SendOtpEmailAsync(string toEmail, string recipientName, string purposeLabel, string otpCode, CancellationToken ct = default)
         {
+            if (Down) return Task.FromResult(new EmailSendResult(false, "test"));
             Sent.Add((toEmail, purposeLabel, otpCode));
             return Task.FromResult(new EmailSendResult(true, "test"));
         }
@@ -47,18 +50,16 @@ public sealed class AdminTeamTests : IDisposable
         return main;
     }
 
-    private Task<AuthResponse> SignIn(string email, string password, string? ownerCode = null) =>
-        _auth.AdminLoginAsync(new LoginRequest { Email = email, Password = password, OwnerCode = ownerCode });
+    private Task<AuthResponse> SignIn(string email, string password, string? ownerCode = null, string? emailCode = null, string? code = null) =>
+        _auth.AdminLoginAsync(new LoginRequest { Email = email, Password = password, OwnerCode = ownerCode, EmailCode = emailCode, Code = code });
 
     private static async Task Refused(string message, Func<Task> act) =>
         Assert.Contains(message, (await Assert.ThrowsAsync<ValidationException>(act)).Message);
 
     [Fact]
-    public async Task The_main_admin_signs_in_alone_and_an_added_one_needs_the_code_from_the_main_one()
+    public async Task An_added_admin_needs_the_code_from_the_main_one()
     {
         var main = await MainAsync("main1@site.com");
-        Assert.NotEmpty((await SignIn(main.Email, "Old@12345678")).Token);
-        Assert.Empty(_post.Sent);
         await _team.AddAsync(main.Id, "Rahim", "Rahim1@Site.com", Pass);
 
         await Refused("OWNER_CODE_REQUIRED", () => SignIn("rahim1@site.com", Pass));
@@ -144,7 +145,50 @@ public sealed class AdminTeamTests : IDisposable
 
         await change.ApplyAsync(main, "Old@12345678", "me@site.com", Pass, mail.Code, null);
         Assert.Equal(("me@site.com", 1), (main.Email, main.TokenVersion));
-        Assert.NotEmpty((await SignIn("me@site.com", Pass)).Token);
+        await Refused("EMAIL_CODE_REQUIRED", () => SignIn("me@site.com", Pass));
+        Assert.NotEmpty((await SignIn("me@site.com", Pass, emailCode: _post.Sent[^1].Code)).Token);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_main_admin_needs_the_code_from_their_own_mailbox(bool hasApp)
+    {
+        var main = await MainAsync("main8@site.com");
+        if (hasApp) main.TotpSecret = TwoFactor.NewSecret();
+        await _t.Db.SaveChangesAsync();
+
+        await Refused("Invalid administrator credentials", () => SignIn(main.Email, "wrong password"));
+        Assert.Empty(_post.Sent);
+        await Refused("EMAIL_CODE_REQUIRED", () => SignIn(main.Email, "Old@12345678"));
+        await Refused("EMAIL_CODE_REQUIRED", () => SignIn(main.Email, "Old@12345678"));
+        var mail = Assert.Single(_post.Sent);
+        Assert.Equal(main.Email, mail.To);
+        await Refused("Invalid verification code", () => SignIn(main.Email, "Old@12345678", emailCode: mail.Code == "111111" ? "222222" : "111111"));
+        // A wrong app code is refused even when a good email code lies beside it, and never counts without the app.
+        await Refused(hasApp ? "authenticator app" : "EMAIL_CODE_REQUIRED", () => SignIn(main.Email, "Old@12345678", code: "abcdef"));
+        Assert.NotEmpty((await SignIn(main.Email, "Old@12345678", emailCode: mail.Code)).Token);
+        await Refused("expired or not found", () => SignIn(main.Email, "Old@12345678", emailCode: mail.Code));
+    }
+
+    [Fact]
+    public async Task Without_email_the_app_still_opens_the_door_and_an_added_admin_keeps_both_steps()
+    {
+        var main = await MainAsync("main9@site.com");
+        await _team.AddAsync(main.Id, "Rahim", "rahim9@site.com", Pass);
+        (await _t.Db.Users.SingleAsync(u => u.Email == "rahim9@site.com")).TotpSecret = TwoFactor.NewSecret();
+        await _t.Db.SaveChangesAsync();
+        await Refused("TWO_FACTOR_REQUIRED", () => SignIn("rahim9@site.com", Pass, emailCode: "123456"));
+        Assert.Empty(_post.Sent);
+
+        _post.CanSend = false;
+        Assert.NotEmpty((await SignIn(main.Email, "Old@12345678")).Token);
+        _post.CanSend = true;
+        _post.Down = true;
+        await Refused("could not be sent", () => SignIn(main.Email, "Old@12345678"));
+        main.TotpSecret = TwoFactor.NewSecret();
+        await _t.Db.SaveChangesAsync();
+        await Refused("TWO_FACTOR_REQUIRED", () => SignIn(main.Email, "Old@12345678"));
     }
 
     [Fact]
