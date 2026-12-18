@@ -15,6 +15,7 @@ namespace StaySpace.API.Controllers.Police;
 [Authorize(Roles = "Police")]
 [Route("api/v1/police")]
 [Produces("application/json")]
+[RecordSignIn(Failures = true)]
 public class PolicePortalController : ControllerBase
 {
     private readonly IPolicePortalService _policeService;

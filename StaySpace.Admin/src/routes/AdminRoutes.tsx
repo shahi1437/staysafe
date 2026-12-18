@@ -14,6 +14,7 @@ import AuditLogsPage from '../features/audit/AuditLogsPage'
 import AdminSecurityPage from '../features/security/AdminSecurityPage'
 import AdminMapPage from '../features/map/AdminMapPage'
 import AdminTeamPage from '../features/team/AdminTeamPage'
+import SignInsPage from '../features/sign-ins/SignInsPage'
 import { PolicePortalLayout } from '../features/police-portal/PolicePortalLayout'
 import PoliceVerifyPage from '../features/police-portal/PoliceVerifyPage'
 
@@ -37,6 +38,7 @@ export function AdminRoutes() {
           <Route path="safety" element={<AdminSafetyPage />} />
           <Route path="subscriptions" element={<SubscriptionsPage />} />
           <Route path="audit" element={<AuditLogsPage />} />
+          <Route path="sign-ins" element={<SignInsPage />} />
           <Route path="team" element={<AdminTeamPage />} />
           <Route path="map" element={<AdminMapPage />} />
           <Route path="security" element={<AdminSecurityPage />} />

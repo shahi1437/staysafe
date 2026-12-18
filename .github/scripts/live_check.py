@@ -229,6 +229,11 @@ if sys.argv[1] == "new":
     check("helper without the code", call("POST", "/admin/auth/login", body=helper), 400)
     inside = (check("helper with the code", call("POST", "/admin/auth/login", body={**helper, "ownerCode": emailed_code(boss_mail, "Admin-")})) or {}).get("token")
     check("helper sees the panel", call("GET", "/admin/map-key", inside))
+    seen = check("who signed in", call("GET", "/admin/sign-ins?pageSize=100", boss)) or {}
+    came, refused = {r["email"] for r in seen.get("items", []) if r["success"]}, {r["email"] for r in seen.get("items", []) if not r["success"]}
+    if not {"karim@stayspace.com", boss_mail, helper["email"]} <= came or "admin@stayspace.com" not in refused or helper["email"] in refused:
+        failed.append("list of sign-ins")
+    check("sign-in list, not for a tenant", call("GET", "/admin/sign-ins", tenant), 403)
     check("helper cannot add", call("GET", "/admin/team", inside), 400)
     check("helper cannot change the key", call("PUT", "/admin/map-key", inside, {"key": ""}), 400)
     check("remove the helper", call("DELETE", f"/admin/team/{team[0].get('id')}", boss))
